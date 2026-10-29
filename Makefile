@@ -108,6 +108,7 @@ vuln:
 
 lint: staticcheck vuln
 
+# Ротация: BACKUP_KEEP (по умолчанию 7) последних копий в backups/.
 backup:
 	scripts/backup.sh
 

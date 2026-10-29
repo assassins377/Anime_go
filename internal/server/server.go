@@ -117,7 +117,7 @@ func New(d Deps) *echo.Echo {
 				h = loaded
 			}
 		}
-		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf}, h))
+		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf, Section: "home"}, h))
 	})
 	// listing: каталог, поиск, жанр и год. fix задаёт фильтр из пути.
 	listing := func(action string, fix func(c echo.Context, q *catalog.Query) (string, error)) echo.HandlerFunc {
@@ -147,7 +147,7 @@ func New(d Deps) *echo.Echo {
 			}
 			cp := catalog.BuildPage(act, q, l)
 			cp.Heading = title
-			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf}, cp))
+			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf, Section: "catalog"}, cp))
 		}
 	}
 	notFound := echo.NewHTTPError(http.StatusNotFound)
@@ -174,7 +174,7 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return err
 		}
-		return render(c, http.StatusOK, templates.Genres(view.Page{Title: "Жанры", Flags: vf}, gs))
+		return render(c, http.StatusOK, templates.Genres(view.Page{Title: "Жанры", Flags: vf, Section: "genres"}, gs))
 	}))
 	e.GET("/genres/:slug", listing("/catalog", func(c echo.Context, q *catalog.Query) (string, error) {
 		slug := c.Param("slug")
@@ -207,7 +207,7 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return pageErr(err)
 		}
-		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf}, a))
+		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog"}, a))
 	}))
 	e.GET("/anime/:slug/episodes/:n", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
@@ -219,7 +219,7 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return pageErr(err)
 		}
-		return render(c, http.StatusOK, templates.Episode(view.Page{Title: ep.AnimeTitle, Flags: vf}, ep))
+		return render(c, http.StatusOK, templates.Episode(view.Page{Title: ep.AnimeTitle, Flags: vf, Section: "catalog"}, ep))
 	}))
 	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
 		kind, t := path[1:], title
@@ -268,6 +268,9 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 		var he *echo.HTTPError
 		if errors.As(err, &he) {
 			code = he.Code
+		} else if dbUnavailable(err) {
+			code = http.StatusServiceUnavailable
+			c.Response().Header().Set("Retry-After", RetryAfterSeconds)
 		}
 		title, msg := "Ошибка сервера", "Что-то пошло не так. Попробуйте позже."
 		switch code {
@@ -275,6 +278,8 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 			title, msg = "Страница не найдена", "Такой страницы нет или она недоступна."
 		case http.StatusMethodNotAllowed:
 			title, msg = "Метод не разрешён", "Этот запрос не поддерживается."
+		case http.StatusServiceUnavailable:
+			title, msg = "Сервис временно недоступен", "Попробуйте обновить страницу через минуту."
 		case http.StatusForbidden:
 			title, msg = "Доступ запрещён", "У вас нет доступа к этой странице."
 		case http.StatusBadRequest:

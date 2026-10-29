@@ -50,3 +50,18 @@ func TestLikePattern(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestParseControlChars(t *testing.T) {
+	for _, raw := range []string{"q=a%00b", "q=%0A", "q=a%0Db", "q=%09x", "q=%7F", "q=%C2%85", "genre=drama%00", "sort=new%00", "page=1%00", "q=%FF"} {
+		v, err := url.ParseQuery(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse(v); err == nil {
+			t.Errorf("%s: ожидалась ошибка", raw)
+		}
+	}
+	if _, err := Parse(url.Values{"q": {"Фонарь после дождя"}}); err != nil {
+		t.Fatal(err)
+	}
+}

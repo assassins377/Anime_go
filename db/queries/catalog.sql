@@ -95,7 +95,7 @@ FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE a.slug = $1 AND a.status = 'published' AND e.number = $2 AND e.status = 'published';
 
 -- name: ListLatestEpisodes :many
-SELECT e.number, e.title, e.published_at, a.slug AS anime_slug, a.title AS anime_title
+SELECT e.number, e.title, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE e.status = 'published' AND a.status = 'published'
 ORDER BY e.published_at DESC, e.id DESC

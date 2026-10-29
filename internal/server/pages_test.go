@@ -3,9 +3,14 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"strings"
+	"syscall"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"goanime/internal/catalog"
 	"goanime/web/view"
@@ -100,5 +105,38 @@ func TestPagesDBError500(t *testing.T) {
 	rec := req(t, Deps{Pages: fakePages{err: errors.New("pg secret")}}, http.MethodGet, "/anime/lantern")
 	if rec.Code != 500 || strings.Contains(rec.Body.String(), "secret") {
 		t.Fatalf("%d", rec.Code)
+	}
+}
+
+type unavailablePages struct{}
+
+func (unavailablePages) Anime(context.Context, string) (view.AnimePage, error) {
+	return view.AnimePage{}, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+}
+func (unavailablePages) Episode(context.Context, string, int) (view.EpisodePage, error) {
+	return view.EpisodePage{}, fmt.Errorf("query: %w", context.DeadlineExceeded)
+}
+func (unavailablePages) Genres(context.Context) ([]view.Facet, error) {
+	return nil, &pgconn.PgError{Code: "57P03"}
+}
+func (unavailablePages) GenreName(context.Context, string) (string, error) {
+	return "", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+}
+
+func TestDBUnavailable503(t *testing.T) {
+	d := Deps{Pages: unavailablePages{}, Catalog: fakeCatalog{err: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}, Home: fakeHome{err: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}}
+	for _, p := range []string{"/catalog", "/search?q=a", "/genres", "/genres/drama", "/years/2021", "/anime/lantern", "/anime/lantern/episodes/1"} {
+		rec := req(t, d, http.MethodGet, p)
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != RetryAfterSeconds ||
+			!strings.Contains(rec.Body.String(), "временно недоступен") || strings.Contains(rec.Body.String(), "dial") {
+			t.Errorf("%s: %d Retry-After=%q", p, rec.Code, rec.Header().Get("Retry-After"))
+		}
+	}
+	if c := req(t, d, http.MethodGet, "/").Code; c != 200 {
+		t.Errorf("главная при недоступной БД: %d, ждали 200 (пустая)", c)
+	}
+	// Ошибка запроса (не соединения) остаётся 500.
+	if c := req(t, Deps{Pages: fakePages{err: &pgconn.PgError{Code: "42P01"}}}, http.MethodGet, "/anime/lantern").Code; c != 500 {
+		t.Errorf("ошибка SQL: %d, ждали 500", c)
 	}
 }

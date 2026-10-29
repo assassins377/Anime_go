@@ -8,20 +8,22 @@ import (
 
 templ Home(p view.Page, h view.Home) {
 	@Layout(p) {
+		<h1 class="sr">Hentaiplus — каталог аниме 18+</h1>
 		<div class="home-grid">
 			<div class="home-main">
 				<section class="block" aria-labelledby="latest-h">
-					<h2 id="latest-h">Последние серии</h2>
+					@blockHead("latest-h", "Последние серии", "Недавно опубликованные серии.", false)
 					if len(h.LatestEpisodes) == 0 {
 						<p class="empty">Пока нет опубликованных серий.</p>
 					} else {
-						<ol class="episodes">
+						<ol class="cards ep-cards">
 							for _, e := range h.LatestEpisodes {
-								<li>
-									<a href={ templ.SafeURL(e.URL()) }>{ e.AnimeTitle }</a>
-									<span class="ep">{ strconv.Itoa(e.Number) } серия</span>
-									<time datetime={ e.DateISO }>{ e.Date }</time>
-									<span class="marker" aria-hidden="true">•</span>
+								<li class="card">
+									<a href={ templ.SafeURL(e.URL()) }>
+										<img src={ e.CoverURL } alt="" width="200" height="300" loading="lazy"/>
+										<strong class="card-title">{ e.AnimeTitle }</strong>
+										<small>{ strconv.Itoa(e.Number) } серия · <time datetime={ e.DateISO }>{ e.Date }</time></small>
+									</a>
 								</li>
 							}
 						</ol>
@@ -29,12 +31,12 @@ templ Home(p view.Page, h view.Home) {
 				</section>
 				if len(h.Featured) > 0 {
 					<section class="block" aria-labelledby="featured-h">
-						<h2 id="featured-h">Подборка</h2>
+						@blockHead("featured-h", "Подборка", "Тайтлы, выбранные редакцией.", true)
 						@cards(h.Featured)
 					</section>
 				}
 				<section class="block" aria-labelledby="new-h">
-					<h2 id="new-h">Новые в каталоге</h2>
+					@blockHead("new-h", "Новые в каталоге", "Недавно добавленные тайтлы.", true)
 					if len(h.NewInCatalog) == 0 {
 						<p class="empty">Каталог пока пуст.</p>
 					} else {
@@ -42,13 +44,37 @@ templ Home(p view.Page, h view.Home) {
 					}
 				</section>
 			</div>
-			<aside class="sidebar" aria-label="Фильтры">
+			<aside class="sidebar" aria-label="Разделы каталога">
 				@facets("Жанры", h.Genres)
-				@facets("Годы", h.Years)
-				@facets("Типы", h.Kinds)
+				if len(h.Years) > 0 {
+					<section class="facet">
+						<h2>Годы</h2>
+						for _, g := range h.YearGroups() {
+							<h3>{ g.Label }</h3>
+							<ul>
+								for _, y := range g.Years {
+									<li><a href={ templ.SafeURL(y.URL) }>{ y.Label }</a> <span class="count">{ strconv.Itoa(y.Count) }</span></li>
+								}
+							</ul>
+						}
+					</section>
+				}
+				@facets("Тип", h.Kinds)
 			</aside>
 		</div>
 	}
+}
+
+templ blockHead(id, title, sub string, all bool) {
+	<div class="block-head">
+		<div>
+			<h2 id={ id }>{ title }</h2>
+			<p class="block-sub">{ sub }</p>
+		</div>
+		if all {
+			<a class="all-link" href="/catalog">Все аниме →</a>
+		}
+	</div>
 }
 
 templ cards(cs []view.Card) {
@@ -71,13 +97,13 @@ templ cards(cs []view.Card) {
 
 templ facets(title string, fs []view.Facet) {
 	if len(fs) > 0 {
-		<details class="facet" open>
-			<summary>{ title }</summary>
+		<section class="facet">
+			<h2>{ title }</h2>
 			<ul>
 				for _, f := range fs {
 					<li><a href={ templ.SafeURL(f.URL) }>{ f.Label }</a> <span class="count">{ strconv.Itoa(f.Count) }</span></li>
 				}
 			</ul>
-		</details>
+		</section>
 	}
 }

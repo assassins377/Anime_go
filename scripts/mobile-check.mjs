@@ -8,7 +8,9 @@ import { join } from "node:path";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8081";
 const OUT = process.env.OUT || join(homedir(), "anime_go_screens");
-const W = 375, H = 812;
+// WIDTH — ширина вьюпорта (по умолчанию 375), PREFIX/SUFFIX — имя файла скриншота.
+const W = Number(process.env.WIDTH || 375), H = W > 720 ? 900 : 812;
+const PREFIX = process.env.PREFIX || "", SUFFIX = process.env.SUFFIX || "";
 const pages = [
   ["age", "/age", false], ["home", "/", true], ["catalog", "/catalog", true],
   ["title", "/anime/lantern-after-rain", true], ["episode", "/anime/lantern-after-rain/episodes/1", true],
@@ -51,7 +53,7 @@ const { targetId } = await send("Target.createTarget", { url: "about:blank" });
 const { sessionId: s } = await send("Target.attachToTarget", { targetId, flatten: true });
 await send("Page.enable", {}, s);
 await send("Network.enable", {}, s);
-await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true }, s);
+await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: W > 720 ? 1 : 2, mobile: W <= 720 }, s);
 let fail = 0; const report = [];
 for (const [name, path, adult] of pages) {
   await send("Network.clearBrowserCookies", {}, s);
@@ -68,7 +70,7 @@ for (const [name, path, adult] of pages) {
   if (!ok) fail = 1;
   const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true,
     clip: { x: 0, y: 0, width: W, height: Math.min(m.h, 4000), scale: 1 } }, s);
-  const file = join(OUT, `${name}-375.png`);
+  const file = join(OUT, `${PREFIX}${name}-${W}${SUFFIX}.png`);
   writeFileSync(file, Buffer.from(shot.data, "base64"));
   report.push(`${ok ? "OK  " : "FAIL"} ${name.padEnd(8)} ${path.padEnd(42)} scrollWidth=${m.sw} viewport=${m.cw}${ok ? "" : " шире: " + m.wide.join(", ")}  ${file}`);
 }

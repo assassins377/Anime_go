@@ -8,11 +8,30 @@ import (
 
 templ Anime(p view.Page, a view.AnimePage) {
 	@Layout(p) {
+		<nav class="crumbs" aria-label="Навигационная цепочка"><a href="/">Главная</a> / <a href="/catalog">Каталог</a> / <span aria-current="page">{ a.Title }</span></nav>
 		<article class="title-page">
 			<img class="title-cover" src={ a.CoverURL } alt="" width="240" height="360"/>
-			<div>
+			<div class="title-body">
 				<h1>{ a.Title }</h1>
-				<p class="meta">{ a.KindLabel } · { strconv.Itoa(a.Year) } · <span class="age-inline">{ a.AgeRating }</span></p>
+				<dl class="facts">
+					<dt>Тип</dt>
+					<dd>{ a.KindLabel }</dd>
+					<dt>Год</dt>
+					<dd><a href={ templ.SafeURL("/years/" + strconv.Itoa(a.Year)) }>{ strconv.Itoa(a.Year) }</a></dd>
+					<dt>Возраст</dt>
+					<dd><span class="age-inline">{ a.AgeRating }</span></dd>
+					if len(a.Studios) > 0 {
+						<dt>Студия</dt>
+						<dd>
+							for i, s := range a.Studios {
+								if i > 0 {
+									,
+								}
+								{ s.Name }
+							}
+						</dd>
+					}
+				</dl>
 				if len(a.Genres) > 0 {
 					<p class="chips">
 						for _, g := range a.Genres {
@@ -20,25 +39,17 @@ templ Anime(p view.Page, a view.AnimePage) {
 						}
 					</p>
 				}
-				if len(a.Studios) > 0 {
-					<p class="meta">
-						Студия:
-						for i, s := range a.Studios {
-							if i > 0 {
-								,
-							}
-							{ s.Name }
-						}
-					</p>
-				}
+				<h2>Описание</h2>
 				if a.Synopsis != "" {
 					<p class="synopsis">{ a.Synopsis }</p>
+				} else {
+					<p class="empty">Описание пока не добавлено.</p>
 				}
 				<h2>Эпизоды</h2>
 				if len(a.Episodes) == 0 {
 					<p class="empty">Эпизоды пока не опубликованы.</p>
 				} else {
-					<ol class="episodes">
+					<ol class="ep-list">
 						for _, e := range a.Episodes {
 							<li><a href={ templ.SafeURL(e.URL) }>{ strconv.Itoa(e.Number) } серия</a> <span class="ep">{ e.Title }</span> <time>{ e.Date }</time></li>
 						}
@@ -74,12 +85,19 @@ templ Episode(p view.Page, e view.EpisodePage) {
 templ Genres(p view.Page, gs []view.Facet) {
 	@Layout(p) {
 		<h1>Жанры</h1>
+		<p class="block-sub">Выберите жанр, чтобы открыть подборку тайтлов.</p>
 		if len(gs) == 0 {
 			<p class="empty">Жанров пока нет.</p>
 		} else {
-			<ul class="genre-list">
-				for _, g := range gs {
-					<li><a href={ templ.SafeURL(g.URL) }>{ g.Label }</a> <span class="count">{ strconv.Itoa(g.Count) }</span></li>
+			<ul class="genre-grid">
+				for i, g := range gs {
+					<li>
+						<a href={ templ.SafeURL(g.URL) }>
+							<img src={ view.FrameURL(i) } alt="" width="320" height="180" loading="lazy"/>
+							<strong>{ g.Label }</strong>
+							<small>Тайтлов: { strconv.Itoa(g.Count) }</small>
+						</a>
+					</li>
 				}
 			</ul>
 		}

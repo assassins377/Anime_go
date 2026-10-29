@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -42,6 +43,9 @@ func Parse(v url.Values) (Query, error) {
 		}
 		if len(vs) != 1 {
 			return "", false, ErrBadParam
+		}
+		if !utf8.ValidString(vs[0]) || strings.IndexFunc(vs[0], unicode.IsControl) >= 0 {
+			return "", false, ErrBadParam // NUL, \r, \n, \t и прочие управляющие символы
 		}
 		s := strings.TrimSpace(vs[0])
 		return s, s != "", nil

@@ -394,7 +394,7 @@ func (q *Queries) ListLatestAnime(ctx context.Context, arg ListLatestAnimeParams
 }
 
 const listLatestEpisodes = `-- name: ListLatestEpisodes :many
-SELECT e.number, e.title, e.published_at, a.slug AS anime_slug, a.title AS anime_title
+SELECT e.number, e.title, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE e.status = 'published' AND a.status = 'published'
 ORDER BY e.published_at DESC, e.id DESC
@@ -405,6 +405,7 @@ type ListLatestEpisodesRow struct {
 	Number      int32
 	Title       string
 	PublishedAt pgtype.Timestamptz
+	AnimeID     int64
 	AnimeSlug   string
 	AnimeTitle  string
 }
@@ -422,6 +423,7 @@ func (q *Queries) ListLatestEpisodes(ctx context.Context, limit int32) ([]ListLa
 			&i.Number,
 			&i.Title,
 			&i.PublishedAt,
+			&i.AnimeID,
 			&i.AnimeSlug,
 			&i.AnimeTitle,
 		); err != nil {

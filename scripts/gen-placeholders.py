@@ -5,7 +5,9 @@ python3 scripts/gen-placeholders.py  ->  web/static/placeholders/cover-01..20.sv
 """
 import colorsys, os, random
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "web", "static", "placeholders")
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+# Сайт (web/static) и макет (preview/placeholders — относительные пути работают и через file://, и с веб-сервером в корне preview/).
+OUTS = [os.path.join(ROOT, "web", "static", "placeholders"), os.path.join(ROOT, "preview", "placeholders")]
 
 def hexc(h, s, l):
     r, g, b = colorsys.hls_to_rgb(h % 1, l, s)
@@ -31,8 +33,9 @@ def svg(w, h, seed, label):
 </svg>
 '''
 
-os.makedirs(OUT, exist_ok=True)
-for i in range(1, 21):
-    open(os.path.join(OUT, f"cover-{i:02d}.svg"), "w").write(svg(400, 600, f"cover{i}", f"обложка {i:02d}"))
-for i in range(1, 9):
-    open(os.path.join(OUT, f"frame-{i:02d}.svg"), "w").write(svg(640, 360, f"frame{i}", f"кадр {i:02d}"))
+for OUT in OUTS:
+    os.makedirs(OUT, exist_ok=True)
+    for i in range(1, 21):
+        open(os.path.join(OUT, f"cover-{i:02d}.svg"), "w").write(svg(400, 600, f"cover{i}", f"обложка {i:02d}"))
+    for i in range(1, 9):
+        open(os.path.join(OUT, f"frame-{i:02d}.svg"), "w").write(svg(640, 360, f"frame{i}", f"кадр {i:02d}"))

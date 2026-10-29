@@ -17,28 +17,31 @@ templ Layout(p view.Page) {
 		<body>
 			<a class="skip" href="#main">К содержимому</a>
 			<header class="site-header">
-				<div class="container header-row">
+				<div class="container header-top">
 					<a class="brand" href="/">Hentaiplus</a>
 					<form class="search" action="/search" method="get" role="search">
 						<label class="sr" for="q">Поиск</label>
-						<input id="q" name="q" type="search" maxlength="100" placeholder="Поиск аниме"/>
+						<input id="q" name="q" type="search" maxlength="100" placeholder="Поиск по названию" aria-describedby="q-hint"/>
 						<button type="submit">Найти</button>
+						<span id="q-hint" class="search-hint">Enter — искать</span>
 					</form>
-					<nav class="main-nav" aria-label="Основная навигация">
-						<a href="/">Главная</a>
-						<a href="/catalog">Каталог</a>
-						<a href="/genres">Жанры</a>
-						if p.Flags.Articles {
-							<a href="/articles">Статьи</a>
+					<div class="header-end">
+						if p.Flags.I18nEN {
+							<a class="lang" href="/en">EN</a>
 						}
-					</nav>
-					if p.Flags.I18nEN {
-						<a class="lang" href="/en">EN</a>
-					}
-					if p.Flags.AuthUI {
-						<a class="login" href="/login">Войти</a>
-					}
+						if p.Flags.AuthUI {
+							<a class="login" href="/login">Войти</a>
+						}
+					</div>
 				</div>
+				<nav class="container main-nav" aria-label="Основная навигация">
+					@navLink("/", "Главная", p.Section == "home")
+					@navLink("/catalog", "Каталог", p.Section == "catalog")
+					@navLink("/genres", "Жанры", p.Section == "genres")
+					if p.Flags.Articles {
+						@navLink("/articles", "Статьи", p.Section == "articles")
+					}
+				</nav>
 			</header>
 			if p.Flags.SiteNotice {
 				<div class="site-notice container">Сайт работает в тестовом режиме.</div>
@@ -59,4 +62,12 @@ templ Layout(p view.Page) {
 			</footer>
 		</body>
 	</html>
+}
+
+templ navLink(href, label string, active bool) {
+	if active {
+		<a href={ templ.SafeURL(href) } aria-current="page">{ label }</a>
+	} else {
+		<a href={ templ.SafeURL(href) }>{ label }</a>
+	}
 }

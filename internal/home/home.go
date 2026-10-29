@@ -32,7 +32,7 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 			d = e.PublishedAt.Time.Format("02.01.2006")
 			iso = e.PublishedAt.Time.Format("2006-01-02")
 		}
-		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d, DateISO: iso})
+		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d, DateISO: iso, CoverURL: view.CoverURL(e.AnimeID)})
 	}
 	fs, err := s.Q.ListFeaturedAnime(ctx, featured)
 	if err != nil {

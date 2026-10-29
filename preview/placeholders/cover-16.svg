@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600" role="img" aria-label="Заглушка обложка 16">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#24747e"/><stop offset="1" stop-color="#121b49"/></linearGradient></defs>
+<rect width="400" height="600" fill="url(#g)"/>
+<circle cx="196" cy="578" r="116" fill="#e1695a" opacity="0.06"/>
+<circle cx="258" cy="342" r="66" fill="#e1695a" opacity="0.21"/>
+<circle cx="221" cy="81" r="75" fill="#e1695a" opacity="0.19"/>
+<circle cx="23" cy="132" r="89" fill="#e1695a" opacity="0.16"/>
+<circle cx="338" cy="13" r="115" fill="#e1695a" opacity="0.11"/>
+<circle cx="309" cy="585" r="106" fill="#e1695a" opacity="0.21"/>
+<rect x="-10" y="428" width="420" height="18" fill="#fff" opacity=".07" transform="rotate(-22 200 428)"/>
+<rect x="-10" y="471" width="420" height="6" fill="#fff" opacity=".07" transform="rotate(-5 200 471)"/>
+<rect x="-10" y="437" width="420" height="18" fill="#fff" opacity=".07" transform="rotate(11 200 437)"/>
+<text x="200" y="561" text-anchor="middle" font-family="system-ui,sans-serif" font-size="28" fill="#fff" opacity=".55">обложка 16</text>
+</svg>

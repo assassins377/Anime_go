@@ -1,7 +1,10 @@
 // Package view содержит DTO для шаблонов. Шаблоны и хэндлеры не видят моделей БД.
 package view
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 // Flags — видимость элементов матрицы 1.3 (только то, что нужно шаблонам).
 type Flags struct {
@@ -34,6 +37,7 @@ type EpisodeItem struct {
 	Number     int
 	Date       string
 	DateISO    string // для <time datetime>
+	CoverURL   string
 }
 
 // URL — ссылка на страницу эпизода.
@@ -62,6 +66,36 @@ type Page struct {
 	Flags Flags
 	// Indexable — страница разрешена к индексации (только /help, /privacy, /terms; ADR 0001).
 	Indexable bool
+	// Section — активный пункт навигации: home, catalog, genres.
+	Section string
+}
+
+// YearGroup — годы одного десятилетия для боковой колонки.
+type YearGroup struct {
+	Label string // «2020-е»
+	Years []Facet
+}
+
+// YearGroups группирует h.Years (по убыванию) по десятилетиям.
+func (h Home) YearGroups() []YearGroup {
+	var gs []YearGroup
+	for _, y := range h.Years {
+		n, err := strconv.Atoi(y.Label)
+		if err != nil {
+			continue
+		}
+		l := strconv.Itoa(n/10*10) + "-е"
+		if len(gs) == 0 || gs[len(gs)-1].Label != l {
+			gs = append(gs, YearGroup{Label: l})
+		}
+		gs[len(gs)-1].Years = append(gs[len(gs)-1].Years, y)
+	}
+	return gs
+}
+
+// FrameURL — собственная заглушка кадра (для плиток жанров) по порядковому номеру.
+func FrameURL(i int) string {
+	return fmt.Sprintf("/static/placeholders/frame-%02d.svg", i%8+1)
 }
 
 // KindLabel переводит тип тайтла.
