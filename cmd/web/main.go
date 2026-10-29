@@ -39,7 +39,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir}
+	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, SecureCookies: cfg.Env != "dev"}
 	if cfg.DatabaseURL != "" {
 		pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -50,6 +50,7 @@ func run() error {
 		q := db.New(pool)
 		deps.Home = home.Service{Q: q}
 		deps.Catalog = catalog.Service{Q: q}
+		deps.Pages = catalog.Service{Q: q}
 	} else {
 		slog.Warn("DATABASE_URL not set; /readyz unavailable, home is empty")
 	}

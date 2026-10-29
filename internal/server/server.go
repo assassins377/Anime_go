@@ -34,14 +34,25 @@ type CatalogLoader interface {
 	List(ctx context.Context, q catalog.Query) (view.Listing, error)
 }
 
+// PagesLoader — страницы тайтла, эпизода и жанров. Отсутствие/черновик → catalog.ErrNotFound.
+type PagesLoader interface {
+	Anime(ctx context.Context, slug string) (view.AnimePage, error)
+	Episode(ctx context.Context, slug string, n int) (view.EpisodePage, error)
+	Genres(ctx context.Context) ([]view.Facet, error)
+	GenreName(ctx context.Context, slug string) (string, error)
+}
+
 // Deps — зависимости сервера. DB и Home могут быть nil (тесты, запуск без БД).
 type Deps struct {
 	BodyLimit string
 	DB        Pinger
 	Home      HomeLoader
 	Catalog   CatalogLoader
-	Flags     flags.File
-	StaticDir string // по умолчанию web/static
+	Pages     PagesLoader
+	// SecureCookies — флаг Secure у cookie (всё, кроме APP_ENV=dev).
+	SecureCookies bool
+	Flags         flags.File
+	StaticDir     string // по умолчанию web/static
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -72,6 +83,7 @@ func New(d Deps) *echo.Echo {
 	e.Use(middleware.Recover())
 	e.Use(middleware.BodyLimit(d.BodyLimit))
 	e.Use(securityHeaders)
+	e.Use(ageGate)
 	e.HTTPErrorHandler = errorHandler(vf)
 
 	e.GET("/livez", func(c echo.Context) error {
@@ -104,25 +116,115 @@ func New(d Deps) *echo.Echo {
 		}
 		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf}, h))
 	})
-	listing := func(action, title string) echo.HandlerFunc {
+	// listing: каталог, поиск, жанр и год. fix задаёт фильтр из пути.
+	listing := func(action string, fix func(c echo.Context, q *catalog.Query) (string, error)) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			q, err := catalog.Parse(c.QueryParams())
 			if err != nil {
 				return echo.NewHTTPError(http.StatusBadRequest)
 			}
+			ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+			defer cancel()
+			title := "Каталог"
+			if action == "/search" {
+				title = "Поиск"
+			}
+			act := action
+			if fix != nil {
+				if title, err = fix(c, &q); err != nil {
+					return err
+				}
+				act = c.Request().URL.Path
+			}
 			var l view.Listing
 			if d.Catalog != nil && !(action == "/search" && q.Q == "") {
-				ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
-				defer cancel()
 				if l, err = d.Catalog.List(ctx, q); err != nil {
 					return err // → 500 без деталей
 				}
 			}
-			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf}, catalog.BuildPage(action, q, l)))
+			cp := catalog.BuildPage(act, q, l)
+			cp.Heading = title
+			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf}, cp))
 		}
 	}
-	e.GET("/catalog", listing("/catalog", "Каталог"))
-	e.GET("/search", listing("/search", "Поиск"))
+	notFound := echo.NewHTTPError(http.StatusNotFound)
+	pageErr := func(err error) error {
+		if errors.Is(err, catalog.ErrNotFound) {
+			return notFound
+		}
+		return err
+	}
+	withPages := func(h func(c echo.Context, ctx context.Context, p PagesLoader) error) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if d.Pages == nil {
+				return notFound
+			}
+			ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+			defer cancel()
+			return h(c, ctx, d.Pages)
+		}
+	}
+	e.GET("/catalog", listing("/catalog", nil))
+	e.GET("/search", listing("/search", nil))
+	e.GET("/genres", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
+		gs, err := p.Genres(ctx)
+		if err != nil {
+			return err
+		}
+		return render(c, http.StatusOK, templates.Genres(view.Page{Title: "Жанры", Flags: vf}, gs))
+	}))
+	e.GET("/genres/:slug", listing("/catalog", func(c echo.Context, q *catalog.Query) (string, error) {
+		slug := c.Param("slug")
+		if !catalog.ValidGenreSlug(slug) || d.Pages == nil {
+			return "", notFound
+		}
+		ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+		defer cancel()
+		name, err := d.Pages.GenreName(ctx, slug)
+		if err != nil {
+			return "", pageErr(err)
+		}
+		q.Genre = slug
+		return "Жанр: " + name, nil
+	}))
+	e.GET("/years/:year", listing("/catalog", func(c echo.Context, q *catalog.Query) (string, error) {
+		y, ok := catalog.ParseIntStrict(c.Param("year"), catalog.MinYear, catalog.MaxYear)
+		if !ok {
+			return "", notFound
+		}
+		q.Year = y
+		return "Аниме " + c.Param("year") + " года", nil
+	}))
+	e.GET("/anime/:slug", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
+		slug := c.Param("slug")
+		if !catalog.ValidAnimeSlug(slug) {
+			return notFound
+		}
+		a, err := p.Anime(ctx, slug)
+		if err != nil {
+			return pageErr(err)
+		}
+		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf}, a))
+	}))
+	e.GET("/anime/:slug/episodes/:n", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
+		slug := c.Param("slug")
+		n, ok := catalog.ParseIntStrict(c.Param("n"), 1, 10000)
+		if !catalog.ValidAnimeSlug(slug) || !ok {
+			return notFound
+		}
+		ep, err := p.Episode(ctx, slug, n)
+		if err != nil {
+			return pageErr(err)
+		}
+		return render(c, http.StatusOK, templates.Episode(view.Page{Title: ep.AnimeTitle, Flags: vf}, ep))
+	}))
+	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
+		kind, t := path[1:], title
+		e.GET(path, func(c echo.Context) error {
+			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf}, kind))
+		})
+	}
+	registerAge(e, vf, d.SecureCookies)
 	e.Static("/static", d.StaticDir)
 	return e
 }
@@ -169,6 +271,8 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 			title, msg = "Страница не найдена", "Такой страницы нет или она недоступна."
 		case http.StatusMethodNotAllowed:
 			title, msg = "Метод не разрешён", "Этот запрос не поддерживается."
+		case http.StatusForbidden:
+			title, msg = "Доступ запрещён", "У вас нет доступа к этой странице."
 		case http.StatusBadRequest:
 			title, msg = "Неверный запрос", "Проверьте параметры запроса."
 		case http.StatusRequestEntityTooLarge:

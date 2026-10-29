@@ -75,7 +75,7 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 
 	// HTML главной с флагами из config/flags.yaml не содержит элементов старших уровней.
 	rec := httptest.NewRecorder()
-	server.New(server.Deps{Flags: f, Home: fixture{}}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	server.New(server.Deps{Flags: f, Home: fixture{}}).ServeHTTP(rec, server.Adult(httptest.NewRequest(http.MethodGet, "/", nil)))
 	body := rec.Body.String()
 	for _, s := range []string{"/static/placeholders/cover-02.svg", "ТОП-1", "Орбита"} {
 		if !strings.Contains(body, s) {
@@ -112,7 +112,7 @@ func TestPaginationUpperLimit(t *testing.T) {
 	}
 	for _, p := range []string{"/catalog?page=501", "/search?q=a&page=501"} {
 		rec := httptest.NewRecorder()
-		server.New(server.Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		server.New(server.Deps{}).ServeHTTP(rec, server.Adult(httptest.NewRequest(http.MethodGet, p, nil)))
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", p, rec.Code)
 		}

@@ -207,3 +207,48 @@ func TestCatalogServiceOnSeed(t *testing.T) {
 		t.Fatal("на seed всего одна страница")
 	}
 }
+
+func TestPagesServiceOnSeed(t *testing.T) {
+	url := tempDB(t)
+	ctx := context.Background()
+	p, _ := provider(t, url)
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, dbfiles.Seed); err != nil {
+		t.Fatal(err)
+	}
+	svc := catalog.Service{Q: db.New(pool)}
+	a, err := svc.Anime(ctx, "lantern-after-rain")
+	if err != nil || len(a.Episodes) == 0 || len(a.Genres) == 0 || len(a.Studios) == 0 {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if _, err := svc.Anime(ctx, "draft-unreleased-one"); err != catalog.ErrNotFound {
+		t.Fatalf("черновик: %v", err)
+	}
+	if _, err := svc.Anime(ctx, "no-such"); err != catalog.ErrNotFound {
+		t.Fatalf("нет тайтла: %v", err)
+	}
+	if _, err := svc.Episode(ctx, "lantern-after-rain", a.Episodes[0].Number); err != nil {
+		t.Fatal(err)
+	}
+	// Последний эпизод у части тайтлов — черновик (seed): номер за последним опубликованным → 404.
+	last := a.Episodes[len(a.Episodes)-1].Number
+	if _, err := svc.Episode(ctx, "lantern-after-rain", last+1); err != catalog.ErrNotFound {
+		t.Fatalf("черновой эпизод: %v", err)
+	}
+	if _, err := svc.Episode(ctx, "draft-unreleased-one", 1); err != catalog.ErrNotFound {
+		t.Fatalf("эпизод черновика тайтла: %v", err)
+	}
+	if n, err := svc.GenreName(ctx, "drama"); err != nil || n != "Драма" {
+		t.Fatalf("%q %v", n, err)
+	}
+	if _, err := svc.GenreName(ctx, "nope"); err != catalog.ErrNotFound {
+		t.Fatal(err)
+	}
+}

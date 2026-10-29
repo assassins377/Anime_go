@@ -16,18 +16,18 @@
 | `/readyz` | GET | все | — | — | L0 | есть |
 | `/static*` | GET | все | — | — | L0 | есть |
 | `/` | GET | age gate | — | — | L1 | есть |
-| `/age` | GET | все | — | — | L1 | план |
-| `/age` | POST | все | да | — | L1 | план |
+| `/age` | GET | все | — | — | L1 | есть |
+| `/age` | POST | все | да | — | L1 | есть |
 | `/catalog` | GET | age gate | — | — | L1 | есть |
 | `/search` | GET | age gate | — | — | L1 | есть |
-| `/genres` | GET | age gate | — | — | L1 | план |
-| `/genres/{slug}` | GET | age gate | — | — | L1 | план |
-| `/years/{year}` | GET | age gate | — | — | L1 | план |
-| `/anime/{slug}` | GET | age gate | — | — | L1 | план |
-| `/anime/{slug}/episodes/{n}` | GET | age gate | — | — | L1 | план |
-| `/help` | GET | все | — | — | L1 | план |
-| `/privacy` | GET | все | — | — | L1 | план |
-| `/terms` | GET | все | — | — | L1 | план |
+| `/genres` | GET | age gate | — | — | L1 | есть |
+| `/genres/{slug}` | GET | age gate | — | — | L1 | есть |
+| `/years/{year}` | GET | age gate | — | — | L1 | есть |
+| `/anime/{slug}` | GET | age gate | — | — | L1 | есть |
+| `/anime/{slug}/episodes/{n}` | GET | age gate | — | — | L1 | есть |
+| `/help` | GET | все | — | — | L1 | есть |
+| `/privacy` | GET | все | — | — | L1 | есть |
+| `/terms` | GET | все | — | — | L1 | есть |
 | `/robots.txt` | GET | все | — | — | L1 | план |
 | `/sitemap.xml` | GET | все | — | — | L1 | план |
 | `/login` | GET | все | — | `auth_ui` | L2 | скрыт |
@@ -71,6 +71,8 @@
 `/livez` → 200; `/readyz` → 200 или 503 без деталей ошибки.
 
 БД недоступна или схема не применена: `/` → 200 с пустыми блоками (ошибка только в лог), `/readyz` → 503.
+
+Age gate (срез 7): cookie `age_ok` (HttpOnly, SameSite=Lax, Secure вне dev, 30 дней). Вне барьера: `/livez`, `/readyz`, `/static/*`, `/age`, `/help`, `/privacy`, `/terms`, `/robots.txt`. Без cookie GET/HEAD → 303 `/age?next=<локальный путь>`, прочие методы → 403. CSRF на `/age`: cookie `_csrf` (Path=/age, SameSite=Strict), поле `_csrf`; неверный/отсутствующий → 403. `next` — только локальный путь, иначе `/`. На `/genres/{slug}` жанр задаётся путём (параметр `genre` игнорируется); `/years/{year}` аналогично.
 
 HEAD обслуживается для всех GET-маршрутов тем же обработчиком без тела ответа (отдельных строк в реестре не требует).
 

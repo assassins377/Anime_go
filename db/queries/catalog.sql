@@ -100,3 +100,6 @@ FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE e.status = 'published' AND a.status = 'published'
 ORDER BY e.published_at DESC, e.id DESC
 LIMIT $1;
+
+-- name: GetGenreBySlug :one
+SELECT id, slug, name FROM genres WHERE slug = $1;

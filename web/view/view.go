@@ -117,3 +117,47 @@ type CatalogPage struct {
 	Page        int
 	TotalPages  int
 }
+
+// Named — slug + имя (жанр, студия).
+type Named struct {
+	Slug string
+	Name string
+}
+
+// EpisodeRef — эпизод в списке тайтла.
+type EpisodeRef struct {
+	Number int
+	Title  string
+	Date   string
+	URL    string
+}
+
+// AnimePage — страница тайтла.
+type AnimePage struct {
+	Slug      string
+	Title     string
+	Synopsis  string
+	KindLabel string
+	Year      int
+	AgeRating string
+	CoverURL  string
+	Genres    []Named
+	Studios   []Named
+	Episodes  []EpisodeRef
+}
+
+// EpisodePage — страница эпизода (только метаданные, видео в L1 нет).
+type EpisodePage struct {
+	AnimeSlug  string
+	AnimeTitle string
+	Number     int
+	Title      string
+	Date       string
+	Prev, Next string // URL соседних опубликованных эпизодов или ""
+}
+
+// AgePage — форма подтверждения возраста.
+type AgePage struct {
+	Next string
+	CSRF string
+}

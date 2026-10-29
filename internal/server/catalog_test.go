@@ -29,7 +29,7 @@ func (f fakeCatalog) List(_ context.Context, q catalog.Query) (view.Listing, err
 func req(t *testing.T, d Deps, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New(d).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	New(d).ServeHTTP(rec, Adult(httptest.NewRequest(method, path, nil)))
 	return rec
 }
 

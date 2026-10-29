@@ -43,6 +43,23 @@ func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int
 	return count, err
 }
 
+const getGenreBySlug = `-- name: GetGenreBySlug :one
+SELECT id, slug, name FROM genres WHERE slug = $1
+`
+
+type GetGenreBySlugRow struct {
+	ID   int64
+	Slug string
+	Name string
+}
+
+func (q *Queries) GetGenreBySlug(ctx context.Context, slug string) (GetGenreBySlugRow, error) {
+	row := q.db.QueryRow(ctx, getGenreBySlug, slug)
+	var i GetGenreBySlugRow
+	err := row.Scan(&i.ID, &i.Slug, &i.Name)
+	return i, err
+}
+
 const getPublishedAnimeBySlug = `-- name: GetPublishedAnimeBySlug :one
 
 SELECT id, slug, title, synopsis, kind, year, age_rating, published_at

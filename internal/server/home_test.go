@@ -30,7 +30,7 @@ func sample() view.Home {
 func get(t *testing.T, d Deps, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New(d).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	New(d).ServeHTTP(rec, Adult(httptest.NewRequest(http.MethodGet, path, nil)))
 	return rec
 }
 
@@ -69,13 +69,13 @@ func TestHomeLoadErrorRendersEmptyHome(t *testing.T) {
 func TestHeadServedLikeGetWithoutBody(t *testing.T) {
 	for _, p := range []string{"/", "/livez", "/static/placeholders/cover-01.svg"} {
 		rec := httptest.NewRecorder()
-		New(Deps{StaticDir: "../../web/static"}).ServeHTTP(rec, httptest.NewRequest(http.MethodHead, p, nil))
+		New(Deps{StaticDir: "../../web/static"}).ServeHTTP(rec, Adult(httptest.NewRequest(http.MethodHead, p, nil)))
 		if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
 			t.Errorf("HEAD %s: code %d, body %d байт", p, rec.Code, rec.Body.Len())
 		}
 	}
 	rec := httptest.NewRecorder()
-	New(Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/nope", nil))
+	New(Deps{}).ServeHTTP(rec, Adult(httptest.NewRequest(http.MethodHead, "/nope", nil)))
 	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
 		t.Errorf("HEAD /nope: code %d, body %d", rec.Code, rec.Body.Len())
 	}

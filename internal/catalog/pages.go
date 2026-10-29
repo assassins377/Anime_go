@@ -1,0 +1,135 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"goanime/internal/db"
+	"goanime/web/view"
+)
+
+// ErrNotFound — сущности нет или она не опубликована (наружу неотличимо → 404).
+var ErrNotFound = errors.New("not found")
+
+var animeSlugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// ValidAnimeSlug — формат slug тайтла (до 128 символов).
+func ValidAnimeSlug(s string) bool { return len(s) <= 128 && animeSlugRe.MatchString(s) }
+
+// ValidGenreSlug — формат slug жанра (до 64 символов).
+func ValidGenreSlug(s string) bool { return len(s) <= 64 && genreRe.MatchString(s) }
+
+// ParseIntStrict — только десятичные цифры (без знака, пробелов, ведущих нулей) в диапазоне [lo, hi].
+func ParseIntStrict(s string, lo, hi int) (int, bool) {
+	if s == "" || len(s) > 6 || (len(s) > 1 && s[0] == '0') {
+		return 0, false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil && n >= lo && n <= hi
+}
+
+func date(t pgtype.Timestamptz) string {
+	if !t.Valid {
+		return ""
+	}
+	return t.Time.Format("02.01.2006")
+}
+
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// Anime загружает опубликованный тайтл с жанрами, студиями и опубликованными эпизодами.
+func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error) {
+	var p view.AnimePage
+	a, err := s.Q.GetPublishedAnimeBySlug(ctx, slug)
+	if err != nil {
+		return p, notFound(err)
+	}
+	p = view.AnimePage{Slug: a.Slug, Title: a.Title, Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
+		Year: int(a.Year), AgeRating: a.AgeRating, CoverURL: view.CoverURL(a.ID)}
+	gs, err := s.Q.ListGenresForAnime(ctx, a.ID)
+	if err != nil {
+		return p, fmt.Errorf("genres: %w", err)
+	}
+	for _, g := range gs {
+		p.Genres = append(p.Genres, view.Named{Slug: g.Slug, Name: g.Name})
+	}
+	ss, err := s.Q.ListStudiosForAnime(ctx, a.ID)
+	if err != nil {
+		return p, fmt.Errorf("studios: %w", err)
+	}
+	for _, st := range ss {
+		p.Studios = append(p.Studios, view.Named{Slug: st.Slug, Name: st.Name})
+	}
+	es, err := s.Q.ListPublishedEpisodes(ctx, a.ID)
+	if err != nil {
+		return p, fmt.Errorf("episodes: %w", err)
+	}
+	for _, e := range es {
+		p.Episodes = append(p.Episodes, view.EpisodeRef{Number: int(e.Number), Title: e.Title, Date: date(e.PublishedAt),
+			URL: fmt.Sprintf("/anime/%s/episodes/%d", a.Slug, e.Number)})
+	}
+	return p, nil
+}
+
+// Episode загружает метаданные опубликованного эпизода опубликованного тайтла.
+func (s Service) Episode(ctx context.Context, slug string, n int) (view.EpisodePage, error) {
+	var p view.EpisodePage
+	a, err := s.Anime(ctx, slug)
+	if err != nil {
+		return p, err
+	}
+	e, err := s.Q.GetPublishedEpisode(ctx, db.GetPublishedEpisodeParams{Slug: slug, Number: int32(n)})
+	if err != nil {
+		return p, notFound(err)
+	}
+	p = view.EpisodePage{AnimeSlug: a.Slug, AnimeTitle: a.Title, Number: int(e.Number), Title: e.Title, Date: date(e.PublishedAt)}
+	for i, r := range a.Episodes {
+		if r.Number == n {
+			if i > 0 {
+				p.Prev = a.Episodes[i-1].URL
+			}
+			if i+1 < len(a.Episodes) {
+				p.Next = a.Episodes[i+1].URL
+			}
+		}
+	}
+	return p, nil
+}
+
+// Genres — все жанры со счётчиками опубликованных тайтлов.
+func (s Service) Genres(ctx context.Context) ([]view.Facet, error) {
+	gs, err := s.Q.ListGenresWithCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []view.Facet{}
+	for _, g := range gs {
+		out = append(out, view.Facet{Label: g.Name, URL: "/genres/" + g.Slug, Count: int(g.AnimeCount)})
+	}
+	return out, nil
+}
+
+// GenreName возвращает название жанра или ErrNotFound.
+func (s Service) GenreName(ctx context.Context, slug string) (string, error) {
+	g, err := s.Q.GetGenreBySlug(ctx, slug)
+	if err != nil {
+		return "", notFound(err)
+	}
+	return g.Name, nil
+}

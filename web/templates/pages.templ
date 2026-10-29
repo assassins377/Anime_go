@@ -1,0 +1,130 @@
+package templates
+
+import (
+	"strconv"
+
+	"goanime/web/view"
+)
+
+templ Anime(p view.Page, a view.AnimePage) {
+	@Layout(p) {
+		<article class="title-page">
+			<img class="title-cover" src={ a.CoverURL } alt="" width="240" height="360"/>
+			<div>
+				<h1>{ a.Title }</h1>
+				<p class="meta">{ a.KindLabel } · { strconv.Itoa(a.Year) } · <span class="age-inline">{ a.AgeRating }</span></p>
+				if len(a.Genres) > 0 {
+					<p class="chips">
+						for _, g := range a.Genres {
+							<a href={ templ.SafeURL("/genres/" + g.Slug) }>{ g.Name }</a>
+						}
+					</p>
+				}
+				if len(a.Studios) > 0 {
+					<p class="meta">
+						Студия:
+						for i, s := range a.Studios {
+							if i > 0 {
+								,
+							}
+							{ s.Name }
+						}
+					</p>
+				}
+				if a.Synopsis != "" {
+					<p class="synopsis">{ a.Synopsis }</p>
+				}
+				<h2>Эпизоды</h2>
+				if len(a.Episodes) == 0 {
+					<p class="empty">Эпизоды пока не опубликованы.</p>
+				} else {
+					<ol class="episodes">
+						for _, e := range a.Episodes {
+							<li><a href={ templ.SafeURL(e.URL) }>{ strconv.Itoa(e.Number) } серия</a> <span class="ep">{ e.Title }</span> <time>{ e.Date }</time></li>
+						}
+					</ol>
+				}
+			</div>
+		</article>
+	}
+}
+
+templ Episode(p view.Page, e view.EpisodePage) {
+	@Layout(p) {
+		<article class="episode-page">
+			<p><a href={ templ.SafeURL("/anime/" + e.AnimeSlug) }>← { e.AnimeTitle }</a></p>
+			<h1>{ e.AnimeTitle }: { strconv.Itoa(e.Number) } серия</h1>
+			if e.Title != "" {
+				<p class="meta">{ e.Title }</p>
+			}
+			<p class="meta">Опубликовано: <time>{ e.Date }</time></p>
+			<p class="notice">Просмотр видео появится на следующих этапах. Сейчас доступны только сведения об эпизоде.</p>
+			<nav class="pager" aria-label="Эпизоды">
+				if e.Prev != "" {
+					<a href={ templ.SafeURL(e.Prev) }>← Предыдущая</a>
+				}
+				if e.Next != "" {
+					<a href={ templ.SafeURL(e.Next) }>Следующая →</a>
+				}
+			</nav>
+		</article>
+	}
+}
+
+templ Genres(p view.Page, gs []view.Facet) {
+	@Layout(p) {
+		<h1>Жанры</h1>
+		if len(gs) == 0 {
+			<p class="empty">Жанров пока нет.</p>
+		} else {
+			<ul class="genre-list">
+				for _, g := range gs {
+					<li><a href={ templ.SafeURL(g.URL) }>{ g.Label }</a> <span class="count">{ strconv.Itoa(g.Count) }</span></li>
+				}
+			</ul>
+		}
+	}
+}
+
+templ Age(p view.Page, a view.AgePage) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="robots" content="noindex, nofollow"/>
+			<title>Подтверждение возраста — Hentaiplus</title>
+			<link rel="stylesheet" href="/static/app.css"/>
+		</head>
+		<body class="age-gate">
+			<main id="main" class="container age-box">
+				<h1>Только для совершеннолетних</h1>
+				<p>Сайт содержит материалы для лиц старше 18 лет. Подтвердите, что вам исполнилось 18 лет.</p>
+				<form method="post" action="/age">
+					<input type="hidden" name="_csrf" value={ a.CSRF }/>
+					<input type="hidden" name="next" value={ a.Next }/>
+					<button type="submit" name="confirm" value="yes">Мне есть 18 лет</button>
+				</form>
+				<p class="meta">Если вам нет 18 лет, закройте эту страницу.</p>
+				<p class="meta"><a href="/help">Помощь</a> · <a href="/privacy">Конфиденциальность</a> · <a href="/terms">Соглашение</a></p>
+			</main>
+		</body>
+	</html>
+}
+
+templ Legal(p view.Page, kind string) {
+	@Layout(p) {
+		<article class="legal">
+			<h1>{ p.Title }</h1>
+			<p class="draft-banner"><strong>Черновик.</strong> Текст-заглушка, не является юридическим документом и требует юридической проверки до L3 (ADR 0001, launch gates).</p>
+			switch kind {
+				case "help":
+					<p>Каталог аниме для совершеннолетних. Поиск и фильтры работают без JavaScript. Вопросы — по контакту владельца сайта (будет указан).</p>
+				case "privacy":
+					<p>Сайт хранит cookie подтверждения возраста (около 30 дней) и технический cookie защиты формы. Учётных записей и сбора персональных данных на этом этапе нет.</p>
+				case "terms":
+					<p>Используя сайт, вы подтверждаете, что вам исполнилось 18 лет. Материалы размещаются владельцем сайта на основании собственных прав (ADR 0002).</p>
+			}
+		</article>
+	}
+}
