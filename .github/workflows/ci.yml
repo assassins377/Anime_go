@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Download modules
+        run: go mod download
+      - name: go.mod tidy
+        run: go mod tidy -diff
+      - name: gofmt
+        run: make fmt-check
+      - name: templ generate diff
+        run: make generate-check
+      - name: Build
+        run: make build
+      - name: Vet
+        run: make vet
+      - name: Test
+        run: make test

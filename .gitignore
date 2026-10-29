@@ -10,6 +10,7 @@ reference/
 # Секреты и окружение
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 
@@ -26,3 +27,6 @@ coverage.out
 Thumbs.db
 .idea/
 .vscode/
+
+# Собранный CSS (make css)
+/web/static/app.css
