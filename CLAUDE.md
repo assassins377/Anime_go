@@ -51,7 +51,7 @@ web/static/         собранный CSS, собственные заглуш�
 config/flags.yaml   feature flags по матрице 1.3
 docs/spec/          спецификация по разделам (единственный источник правды)
 docs/adr/           принятые решения
-docs/design/        макет и preview
+preview/            HTML-макет сайта (главная index.html)
 docs/archive/       монолит v1.4, только чтение
 docs/route-matrix.md  маршруты
 docs/STATUS.md      прогресс
