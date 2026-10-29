@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# make check-rules: автоматические запреты из CLAUDE.md / docs/spec/rules.md.
+# Исключение для строки: комментарий `check-rules:allow <причина>` (оформляется письменно, см. rules.md).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+fail=0
+files() { { git ls-files "$@"; git ls-files --others --exclude-standard "$@"; } | sort -u | grep -v '^preview/' | grep -v '^reference/' | grep -v '^docs/'; }
+GO_FILES=$(files '*.go' | grep -v '_templ\.go$')
+TPL_FILES=$(files '*.templ' '*_templ.go')
+ALL_CODE="$GO_FILES $TPL_FILES"
+
+check() { # $1 имя правила, $2 regex, остальное файлы
+  local name=$1 re=$2; shift 2
+  [ $# -eq 0 ] && return
+  local hits
+  hits=$(grep -nPH -- "$re" "$@" 2>/dev/null | grep -v 'check-rules:allow' || true)
+  if [ -n "$hits" ]; then echo "✗ $name"; echo "$hits" | sed 's/^/    /'; fail=1; else echo "✓ $name"; fi
+}
+
+# R1. Небезопасный HTML в шаблонах и коде.
+check "R1 templ.Raw / template.HTML|JS|URL|CSS|HTMLAttr запрещены" \
+  '\btempl\.Raw\b|\btemplate\.(HTML|JS|JSStr|URL|CSS|HTMLAttr|Srcset)\s*\(' $ALL_CODE
+# R2. SQL через fmt.Sprintf / Fprintf.
+SQLKW='(?i)\b(select\s|insert\s+into|update\s+\w+\s+set|delete\s+from|\swhere\s|order\s+by|limit\s+%|values\s*\()'
+check "R2 SQL через fmt.Sprintf запрещён (только sqlc / параметры \$1)" \
+  "fmt\.(Sprintf|Fprintf|Sprint)\s*\(.*\"[^\"]*$SQLKW" $GO_FILES
+# R3. SQL строковой конкатенацией.
+check "R3 SQL конкатенацией строк запрещён" \
+  "\"[^\"]*$SQLKW[^\"]*\"\s*\+|\+\s*\"[^\"]*$SQLKW|\`[^\`]*$SQLKW[^\`]*\`\s*\+" $GO_FILES
+# R4. Внешние скрипты/стили с CDN в шаблонах (CSP 'self').
+check "R4 внешние <script src>/<link href> на http(s) запрещены" \
+  '<(script|link)[^>]+(src|href)="(https?:)?//' $(files '*.templ')
+# R5. Секреты не в репозитории.
+if git ls-files --error-unmatch .env >/dev/null 2>&1 || [ -n "$(git ls-files '*.pem' '*.key' 'id_rsa*')" ]; then
+  echo "✗ R5 в git попали .env или ключи"; fail=1; else echo "✓ R5 нет .env и ключей в git"; fi
+# R6/R7. sqlc: сгенерированный код синхронен, sqlc vet (активируется с появлением sqlc.yaml в срезе 2).
+if [ -f sqlc.yaml ] || [ -f sqlc.yml ]; then
+  SQLC=${SQLC:-sqlc}
+  if ! command -v "$SQLC" >/dev/null; then echo "✗ R6 sqlc не установлен (см. Makefile)"; fail=1
+  else
+    "$SQLC" generate && git diff --exit-code --stat -- internal/ >/dev/null \
+      && echo "✓ R6 sqlc generate без диффа" || { echo "✗ R6 sqlc-код устарел: make sqlc"; fail=1; }
+    "$SQLC" vet && echo "✓ R7 sqlc vet" || { echo "✗ R7 sqlc vet"; fail=1; }
+  fi
+else
+  echo "- R6/R7 sqlc diff и sqlc vet: пропущено, sqlc.yaml ещё нет (срез 2)"
+fi
+[ $fail -eq 0 ] && echo "check-rules: OK" || echo "check-rules: НАРУШЕНИЯ"
+exit $fail

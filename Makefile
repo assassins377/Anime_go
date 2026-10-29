@@ -11,7 +11,7 @@ CSS_OUT := web/static/app.css
 -include .env
 export
 
-.PHONY: dev run build test fmt fmt-check vet generate generate-check css db-up db-down check clean
+.PHONY: dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean
 
 dev: run
 
@@ -55,7 +55,10 @@ db-up:
 db-down:
 	docker compose down
 
-check: fmt-check vet test
+check-rules:
+	@bash scripts/check-rules.sh
+
+check: fmt-check vet check-rules test
 
 clean:
 	rm -rf bin $(CSS_OUT)
