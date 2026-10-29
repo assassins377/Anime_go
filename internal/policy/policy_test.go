@@ -1,13 +1,53 @@
 // Package policy содержит сквозные проверки правил спецификации.
-// Заготовки наполняются в следующих срезах (см. PLAN_L0_L1.md, срез 1б).
 package policy
 
-import "testing"
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
 
-// Флаги уровней выше текущего (матрица 1.3) должны быть выключены по умолчанию.
-// Наполняется в срезе 3 (config/flags.yaml) и срезе 5 (HTML главной).
+	"goanime/internal/flags"
+)
+
+const root = "../../"
+
+// Флаги уровней выше текущего (матрица 1.3) выключены, и каждый флаг матрицы есть в config/flags.yaml.
 func TestHigherLevelFlagsDisabled(t *testing.T) {
-	t.Skip("заготовка: config/flags.yaml появится в срезе 3")
+	f, err := flags.Load(root + "config/flags.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := flags.LevelNum(f.CurrentLevel)
+	for name, fl := range f.Flags {
+		lvl, _ := flags.LevelNum(fl.Level)
+		if lvl > cur && fl.Default {
+			t.Errorf("флаг %s уровня %s включён при текущем %s", name, fl.Level, f.CurrentLevel)
+		}
+	}
+	md, err := os.ReadFile(root + "docs/spec/matrix-1.3.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Строки таблицы: | элемент | уровень | `флаг` | поведение |
+	row := regexp.MustCompile("(?m)^\\|[^|]+\\|\\s*(L\\d)([^|]*)\\|\\s*`([a-z0-9_]+)`")
+	seen := 0
+	for _, m := range row.FindAllStringSubmatch(string(md), -1) {
+		seen++
+		name, qualified := m[3], strings.TrimSpace(m[2]) != ""
+		fl, ok := f.Flags[name]
+		if !ok {
+			t.Errorf("флаг %s из матрицы 1.3 отсутствует в config/flags.yaml", name)
+			continue
+		}
+		// «L1 в виде ручной подборки»: уровень относится к ручному варианту, флаг — к автоматическому.
+		if !qualified && fl.Level != m[1] {
+			t.Errorf("флаг %s: уровень в матрице %s, в flags.yaml %s", name, m[1], fl.Level)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("в матрице 1.3 не найдено ни одного флага: формат таблицы изменился?")
+	}
 }
 
 // Любой список с пагинацией обязан ограничивать per_page сверху.

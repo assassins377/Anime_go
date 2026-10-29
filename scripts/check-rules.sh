@@ -33,6 +33,10 @@ check "R4 внешние <script src>/<link href> на http(s) запрещен�
 # R5. Секреты не в репозитории.
 if git ls-files --error-unmatch .env >/dev/null 2>&1 || [ -n "$(git ls-files '*.pem' '*.key' 'id_rsa*')" ]; then
   echo "✗ R5 в git попали .env или ключи"; fail=1; else echo "✓ R5 нет .env и ключей в git"; fi
+# R8. Макет и шаблоны не ссылаются на растровые изображения (сторонние постеры); только собственные SVG-заглушки.
+PREVIEW=$({ git ls-files 'preview/*.html' 'preview/*.js' 'preview/*.css'; git ls-files --others --exclude-standard 'preview/*.html' 'preview/*.js' 'preview/*.css'; } | sort -u)
+check "R8 нет ссылок на растровые постеры в preview/ и шаблонах (web/static/placeholders)" \
+  '["'"'"'(][^"'"'"'()]*\.(jpe?g|webp|png|avif)["'"'"')]' $PREVIEW $(files '*.templ')
 # R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
 if [ -f sqlc.yaml ]; then
   if scripts/sqlc.sh generate && git diff --quiet -- internal/db \

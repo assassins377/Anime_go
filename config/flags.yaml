@@ -1,0 +1,33 @@
+# Feature flags по матрице 1.3 (docs/spec/matrix-1.3.md).
+# Правило: флаг уровня выше current_level обязан быть false (проверяет internal/policy).
+# Выключенный флаг = нет ссылок, маршрутов, записей sitemap и текстов-обещаний.
+current_level: L1
+flags:
+  site_notice:
+    level: L1
+    default: false
+    element: "Баннер объявления под шапкой (только общее статическое объявление)"
+  auth_ui:
+    level: L2
+    default: false
+    element: "Кнопка «Войти» (в alpha вход по прямой ссылке)"
+  feedback:
+    level: L3
+    default: false
+    element: "Подвал: «Обратная связь»"
+  i18n_en:
+    level: L4
+    default: false
+    element: "Выбор языка"
+  articles:
+    level: L4
+    default: false
+    element: "Раздел «Статьи» в навигации, маршруты и sitemap"
+  trending_auto:
+    level: L4
+    default: false
+    element: "Автоматический «В тренде» и бейджи; до L4 — ручная «Подборка»"
+  ratings:
+    level: L4
+    default: false
+    element: "Оценки ★ на карточках и блок «Топ по оценкам»"

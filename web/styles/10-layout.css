@@ -1,1 +1,1 @@
-.container{max-width:1200px;margin:0 auto;padding:16px}
+.container{max-width:var(--page-max);margin:0 auto;padding:var(--space-4) var(--gutter)}

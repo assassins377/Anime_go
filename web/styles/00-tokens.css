@@ -1,0 +1,15 @@
+/* Дизайн-токены (из preview/site.css, design.md). Меняются только здесь. */
+:root{
+  --color-text:#1a1a1a;--color-muted:#5c5c5c;--color-line:#efefef;
+  --color-bg:#fff;--color-chip:#f3f3f4;--color-chip-hover:#e7e7e9;
+  --color-accent:#1a73e8;--color-focus:#111;--color-age:#c62828;
+  --font-sans:Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --font-display:"Google Sans Flex",Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --fs-sm:.875rem;--fs-base:1rem;--fs-lg:1.25rem;--fs-xl:1.75rem;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--space-10:40px;
+  --radius-sm:6px;--radius-md:10px;--radius-pill:999px;
+  --page-max:1440px;--gutter:40px;--gutter-mobile:16px;
+  --cover-ratio:2/3;--frame-ratio:16/9;
+  color-scheme:light;
+}
+@media (max-width:720px){:root{--gutter:var(--gutter-mobile)}}
