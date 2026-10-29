@@ -9,7 +9,7 @@ WHERE slug = $1 AND status = 'published';
 SELECT id, slug, title, kind, year, age_rating
 FROM anime
 WHERE status = 'published'
-ORDER BY created_at DESC, id DESC
+ORDER BY published_at DESC, id DESC
 LIMIT $1 OFFSET $2;
 
 -- name: ListFeaturedAnime :many

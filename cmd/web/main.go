@@ -38,7 +38,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl}
+	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir}
 	if cfg.DatabaseURL != "" {
 		pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -55,7 +55,7 @@ func run() error {
 		Addr:              cfg.Addr,
 		Handler:           server.New(deps),
 		ReadTimeout:       cfg.ReadTimeout,
-		ReadHeaderTimeout: cfg.ReadTimeout,
+		ReadHeaderTimeout: cfg.ReadHeaderTimeout(),
 		WriteTimeout:      cfg.WriteTimeout,
 		IdleTimeout:       cfg.IdleTimeout,
 		MaxHeaderBytes:    1 << 20,

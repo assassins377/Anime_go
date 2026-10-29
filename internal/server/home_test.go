@@ -50,13 +50,34 @@ func TestHomeRendersSections(t *testing.T) {
 	}
 }
 
-func TestHomeLoadErrorIs500WithoutDetails(t *testing.T) {
-	rec := get(t, Deps{Home: fakeHome{err: errors.New("pg: secret dsn")}}, "/")
-	if rec.Code != http.StatusInternalServerError {
+// БД недоступна или схема не применена: пустая главная 200 без деталей, /readyz — 503.
+func TestHomeLoadErrorRendersEmptyHome(t *testing.T) {
+	d := Deps{Home: fakeHome{err: errors.New("pg: secret dsn")}, DB: fakeDB{errors.New("down")}}
+	rec := get(t, d, "/")
+	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
-	if strings.Contains(rec.Body.String(), "secret") || !strings.Contains(rec.Body.String(), "Ошибка сервера") {
-		t.Fatal("500 раскрывает детали или не HTML")
+	b := rec.Body.String()
+	if strings.Contains(b, "secret") || !strings.Contains(b, "Каталог пока пуст") {
+		t.Fatal("главная раскрывает детали или нет пустого состояния")
+	}
+	if c := get(t, d, "/readyz").Code; c != http.StatusServiceUnavailable {
+		t.Fatalf("readyz %d", c)
+	}
+}
+
+func TestHeadServedLikeGetWithoutBody(t *testing.T) {
+	for _, p := range []string{"/", "/livez", "/static/placeholders/cover-01.svg"} {
+		rec := httptest.NewRecorder()
+		New(Deps{StaticDir: "../../web/static"}).ServeHTTP(rec, httptest.NewRequest(http.MethodHead, p, nil))
+		if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+			t.Errorf("HEAD %s: code %d, body %d байт", p, rec.Code, rec.Body.Len())
+		}
+	}
+	rec := httptest.NewRecorder()
+	New(Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/nope", nil))
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Errorf("HEAD /nope: code %d, body %d", rec.Code, rec.Body.Len())
 	}
 }
 

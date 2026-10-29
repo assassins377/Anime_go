@@ -33,6 +33,7 @@ type EpisodeItem struct {
 	AnimeTitle string
 	Number     int
 	Date       string
+	DateISO    string // для <time datetime>
 }
 
 // URL — ссылка на страницу эпизода.

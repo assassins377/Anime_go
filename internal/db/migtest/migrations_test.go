@@ -39,12 +39,19 @@ func provider(t *testing.T, url string) (*goose.Provider, *sql.DB) {
 func tempDB(t *testing.T) string {
 	t.Helper()
 	base := os.Getenv("DATABASE_URL")
+	required := os.Getenv("CI") == "true" || os.Getenv("REQUIRE_DB") == "1"
 	if base == "" {
+		if required {
+			t.Fatal("DATABASE_URL не задан, а CI=true или REQUIRE_DB=1: тесты БД обязательны")
+		}
 		t.Skip("DATABASE_URL не задан: запустите make db-up")
 	}
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, base)
 	if err != nil {
+		if required {
+			t.Fatalf("БД недоступна: %v", err)
+		}
 		t.Skipf("БД недоступна: %v", err)
 	}
 	name := fmt.Sprintf("goanime_migtest_%d", time.Now().UnixNano())

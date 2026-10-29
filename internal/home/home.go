@@ -27,11 +27,12 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 		return h, fmt.Errorf("latest episodes: %w", err)
 	}
 	for _, e := range eps {
-		d := ""
+		d, iso := "", ""
 		if e.PublishedAt.Valid {
 			d = e.PublishedAt.Time.Format("02.01.2006")
+			iso = e.PublishedAt.Time.Format("2006-01-02")
 		}
-		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d})
+		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d, DateISO: iso})
 	}
 	fs, err := s.Q.ListFeaturedAnime(ctx, featured)
 	if err != nil {

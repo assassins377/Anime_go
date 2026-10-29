@@ -20,7 +20,7 @@ templ Home(p view.Page, h view.Home) {
 								<li>
 									<a href={ templ.SafeURL(e.URL()) }>{ e.AnimeTitle }</a>
 									<span class="ep">{ strconv.Itoa(e.Number) } серия</span>
-									<time>{ e.Date }</time>
+									<time datetime={ e.DateISO }>{ e.Date }</time>
 									<span class="marker" aria-hidden="true">•</span>
 								</li>
 							}

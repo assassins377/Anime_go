@@ -10,7 +10,15 @@ CSS_OUT := web/static/app.css
 -include .env
 export
 
-.PHONY: dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet
+.PHONY: setup dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet
+
+# Одна команда с чистого окружения: .env из примера (если нет), БД, миграции, seed.
+setup:
+	@test -f .env || { cp .env.example .env; echo "создан .env из .env.example — смените POSTGRES_PASSWORD"; }
+	$(MAKE) db-up
+	$(MAKE) migrate-up
+	$(MAKE) seed
+	@echo "готово: make run → http://127.0.0.1:8081"
 
 dev: run
 
@@ -81,7 +89,7 @@ sqlc:
 sqlc-vet:
 	scripts/sqlc.sh vet
 
-check: fmt-check vet check-rules test
+check: fmt-check generate-check vet check-rules test
 
 clean:
 	rm -rf bin $(CSS_OUT)

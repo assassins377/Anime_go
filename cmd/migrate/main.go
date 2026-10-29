@@ -1,6 +1,8 @@
 // Command migrate применяет миграции goose (библиотека, без внешнего CLI) и seed.
 //
-//	go run ./cmd/migrate up|down|status|reset|seed
+//	go run ./cmd/migrate [--force] up|down|status|reset|seed
+//
+// Разрушающие команды (down, reset, seed) выполняются только при APP_ENV=dev или с --force.
 package main
 
 import (
@@ -17,9 +19,21 @@ import (
 	"goanime/internal/migrate"
 )
 
+// destructive — команды, меняющие или стирающие данные.
+var destructive = map[string]bool{"down": true, "reset": true, "seed": true}
+
 func main() {
-	if len(os.Args) != 2 {
-		log.Fatal("usage: migrate up|down|status|reset|seed")
+	args := os.Args[1:]
+	force := false
+	if len(args) > 0 && args[0] == "--force" {
+		force, args = true, args[1:]
+	}
+	if len(args) != 1 {
+		log.Fatal("usage: migrate [--force] up|down|status|reset|seed")
+	}
+	cmd := args[0]
+	if destructive[cmd] && os.Getenv("APP_ENV") != "dev" && !force {
+		log.Fatalf("%s запрещён: нужен APP_ENV=dev (сейчас %q) или флаг --force", cmd, os.Getenv("APP_ENV"))
 	}
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
@@ -31,10 +45,7 @@ func main() {
 	}
 	defer db.Close()
 	ctx := context.Background()
-	if os.Args[1] == "seed" {
-		if os.Getenv("APP_ENV") == "production" {
-			log.Fatal("seed запрещён в production")
-		}
+	if cmd == "seed" {
 		if _, err := db.ExecContext(ctx, dbfiles.Seed); err != nil {
 			log.Fatal(err)
 		}
@@ -45,7 +56,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	switch os.Args[1] {
+	switch cmd {
 	case "up":
 		_, err = p.Up(ctx)
 	case "down":
@@ -60,7 +71,7 @@ func main() {
 			}
 		}
 	default:
-		err = fmt.Errorf("неизвестная команда %q", os.Args[1])
+		err = fmt.Errorf("неизвестная команда %q", cmd)
 	}
 	if err != nil {
 		log.Fatal(err)

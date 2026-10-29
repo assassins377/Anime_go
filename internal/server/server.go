@@ -2,6 +2,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -33,6 +34,7 @@ type Deps struct {
 	DB        Pinger
 	Home      HomeLoader
 	Flags     flags.File
+	StaticDir string // по умолчанию web/static
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -52,10 +54,14 @@ func New(d Deps) *echo.Echo {
 	if d.BodyLimit == "" {
 		d.BodyLimit = "1M"
 	}
+	if d.StaticDir == "" {
+		d.StaticDir = "web/static"
+	}
 	vf := ViewFlags(d.Flags)
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
+	e.Pre(headAsGet)
 	e.Use(middleware.Recover())
 	e.Use(middleware.BodyLimit(d.BodyLimit))
 	e.Use(securityHeaders)
@@ -81,22 +87,44 @@ func New(d Deps) *echo.Echo {
 		if d.Home != nil {
 			ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
 			defer cancel()
-			var err error
-			if h, err = d.Home.Load(ctx); err != nil {
-				return err // → 500 без деталей
+			loaded, err := d.Home.Load(ctx)
+			if err != nil {
+				// БД недоступна или схема не применена: пустая главная (200), ошибка в лог; /readyz отдаёт 503.
+				slog.Error("home: load failed, rendering empty home", "err", err)
+			} else {
+				h = loaded
 			}
 		}
 		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf}, h))
 	})
-	e.Static("/static", "web/static")
+	e.Static("/static", d.StaticDir)
 	return e
 }
 
 func render(c echo.Context, code int, t templ.Component) error {
-	c.Response().Header().Set(echo.HeaderContentType, echo.MIMETextHTMLCharsetUTF8)
-	c.Response().WriteHeader(code)
-	return t.Render(c.Request().Context(), c.Response())
+	// Рендер в буфер: ошибка шаблона превращается в 500, а не в обрезанную страницу с 200.
+	var buf bytes.Buffer
+	if err := t.Render(c.Request().Context(), &buf); err != nil {
+		return err
+	}
+	return c.HTMLBlob(code, buf.Bytes())
 }
+
+// headAsGet обслуживает HEAD обработчиками GET без тела ответа (мониторинг, краулеры, кэши).
+func headAsGet(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		r := c.Request()
+		if r.Method == http.MethodHead {
+			r.Method = http.MethodGet
+			c.Response().Writer = headWriter{c.Response().Writer}
+		}
+		return next(c)
+	}
+}
+
+type headWriter struct{ http.ResponseWriter }
+
+func (w headWriter) Write(b []byte) (int, error) { return len(b), nil }
 
 // errorHandler отдаёт HTML-страницы 404/405/500 без внутренних деталей.
 func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
@@ -123,11 +151,10 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 		if code >= 500 {
 			slog.Error("request failed", "path", c.Path(), "err", err)
 		}
-		if c.Request().Method == http.MethodHead {
-			_ = c.NoContent(code)
-			return
+		if err := render(c, code, templates.Error(view.Page{Title: title, Flags: vf}, code, msg)); err != nil {
+			slog.Error("error page render failed", "err", err)
+			_ = c.String(code, title)
 		}
-		_ = render(c, code, templates.Error(view.Page{Title: title, Flags: vf}, code, msg))
 	}
 }
 

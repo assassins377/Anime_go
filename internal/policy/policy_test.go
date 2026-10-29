@@ -2,6 +2,7 @@
 package policy
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,7 +12,25 @@ import (
 
 	"goanime/internal/flags"
 	"goanime/internal/server"
+	"goanime/web/view"
 )
+
+// fixture — главная с карточками во всех блоках, чтобы проверка видела реальную разметку карточек.
+type fixture struct{}
+
+func (fixture) Load(context.Context) (view.Home, error) {
+	c := view.Card{Slug: "orbit", Title: "Орбита", KindLabel: "ТВ-сериал", Year: 2025, AgeRating: "18+", CoverURL: view.CoverURL(1)}
+	f := c
+	f.Badge = "ТОП-1"
+	return view.Home{
+		LatestEpisodes: []view.EpisodeItem{{AnimeSlug: "orbit", AnimeTitle: "Орбита", Number: 1, Date: "01.10.2026", DateISO: "2026-10-01"}},
+		Featured:       []view.Card{f},
+		NewInCatalog:   []view.Card{c, c},
+		Genres:         []view.Facet{{Label: "Драма", URL: "/genres/drama", Count: 1}},
+		Years:          []view.Facet{{Label: "2025", URL: "/years/2025", Count: 1}},
+		Kinds:          []view.Facet{{Label: "ТВ-сериал", URL: "/catalog?kind=tv", Count: 1}},
+	}, nil
+}
 
 const root = "../../"
 
@@ -54,8 +73,13 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 
 	// HTML главной с флагами из config/flags.yaml не содержит элементов старших уровней.
 	rec := httptest.NewRecorder()
-	server.New(server.Deps{Flags: f}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	server.New(server.Deps{Flags: f, Home: fixture{}}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := rec.Body.String()
+	for _, s := range []string{"/static/placeholders/cover-02.svg", "ТОП-1", "Орбита"} {
+		if !strings.Contains(body, s) {
+			t.Fatalf("фикстура не отрисована: нет %q (проверка флагов была бы пустой)", s)
+		}
+	}
 	for _, s := range []string{"Топ по оценкам", "Статьи", "★", "Войти", "Обратная связь", "/articles", "/login", "/top"} {
 		if strings.Contains(body, s) {
 			t.Errorf("на главной виден элемент старшего уровня: %q", s)

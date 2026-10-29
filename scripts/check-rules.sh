@@ -24,14 +24,23 @@ check "R1 templ.Raw / template.HTML|JS|URL|CSS|HTMLAttr запрещены" \
 SQLKW='(?i)\b(select\s|insert\s+into|update\s+\w+\s+set|delete\s+from|\swhere\s|order\s+by|limit\s+%|values\s*\()'
 check "R2 SQL через fmt.Sprintf запрещён (только sqlc / параметры \$1)" \
   "fmt\.(Sprintf|Fprintf|Sprint)\s*\(.*\"[^\"]*$SQLKW" $GO_FILES
+# R2b. То же, если строка с SQL начинается на следующих строках после fmt.Sprintf( (многострочный вызов).
+R2B=$(for f in $GO_FILES; do perl -0777 -ne '
+  while (/fmt\.(?:Sprintf|Fprintf|Sprint)\s*\((?:\s*\w+\s*,)?\s*\n\s*["`][^"`]*(?i:\b(?:select\s|insert\s+into|update\s+\w+\s+set|delete\s+from|\swhere\s|order\s+by|values\s*\())/g) {
+    my $pre = substr($_, 0, $-[0]); my $ln = ($pre =~ tr/\n//) + 1;
+    my ($line) = (split /\n/, $_)[$ln-1];
+    print "$ARGV:$ln: $line\n" unless $line =~ /check-rules:allow/;
+  }' "$f"; done)
+if [ -n "$R2B" ]; then echo "✗ R2b многострочный fmt.Sprintf с SQL"; echo "$R2B" | sed 's/^/    /'; fail=1; else echo "✓ R2b многострочный fmt.Sprintf с SQL"; fi
 # R3. SQL строковой конкатенацией.
 check "R3 SQL конкатенацией строк запрещён" \
   "\"[^\"]*$SQLKW[^\"]*\"\s*\+|\+\s*\"[^\"]*$SQLKW|\`[^\`]*$SQLKW[^\`]*\`\s*\+" $GO_FILES
 # R4. Внешние скрипты/стили с CDN в шаблонах (CSP 'self').
 check "R4 внешние <script src>/<link href> на http(s) запрещены" \
-  '<(script|link)[^>]+(src|href)="(https?:)?//' $(files '*.templ')
+  '<(script|link)[^>]+(src|href)=\\?"(https?:)?//' $(files '*.templ' '*.go')
 # R5. Секреты не в репозитории.
-if git ls-files --error-unmatch .env >/dev/null 2>&1 || [ -n "$(git ls-files '*.pem' '*.key' 'id_rsa*')" ]; then
+SECRETS=$(git ls-files '.env' '.env.*' '*/.env' '*/.env.*' '*.pem' '*.key' '*.p12' '*.pfx' 'id_rsa*' 'id_ed25519*' | grep -vE '(^|/)\.env\.example$' || true)
+if [ -n "$SECRETS" ]; then echo "$SECRETS" | sed 's/^/    /'
   echo "✗ R5 в git попали .env или ключи"; fail=1; else echo "✓ R5 нет .env и ключей в git"; fi
 # R8. Макет и шаблоны не ссылаются на растровые изображения (сторонние постеры); только собственные SVG-заглушки.
 PREVIEW=$({ git ls-files 'preview/*.html' 'preview/*.js' 'preview/*.css'; git ls-files --others --exclude-standard 'preview/*.html' 'preview/*.js' 'preview/*.css'; } | sort -u)

@@ -19,6 +19,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U goanime" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      APP_ENV: dev
+      REQUIRE_DB: "1"
       DATABASE_URL: postgres://goanime:ci-only-password@127.0.0.1:5433/goanime?sslmode=disable
     steps:
       - uses: actions/checkout@v4

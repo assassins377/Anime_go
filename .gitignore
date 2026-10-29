@@ -13,6 +13,8 @@ reference/
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
 
 # Сборка и инструменты
 /bin/

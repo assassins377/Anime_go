@@ -4,11 +4,13 @@ package config
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"time"
 )
 
 // Config holds runtime settings. Secrets are never logged.
 type Config struct {
+	Env             string
 	Addr            string
 	DatabaseURL     string
 	ReadTimeout     time.Duration
@@ -17,30 +19,60 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	BodyLimit       string
 	FlagsPath       string
+	StaticDir       string
 }
 
-// Load reads configuration from the environment with safe defaults.
+// Envs — допустимые значения APP_ENV.
+var Envs = map[string]bool{"dev": true, "staging": true, "production": true}
+
+// bodyLimitRe совпадает с форматом middleware.BodyLimit Echo (например 1M, 512K).
+var bodyLimitRe = regexp.MustCompile(`^[1-9][0-9]*[BKMGTP]?$`)
+
+// Load reads configuration from the environment and validates it.
 func Load() (Config, error) {
 	c := Config{
-		Addr:        getenv("APP_ADDR", "127.0.0.1:8080"),
+		Env:         os.Getenv("APP_ENV"),
+		Addr:        getenv("APP_ADDR", "127.0.0.1:8081"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		BodyLimit:   getenv("APP_BODY_LIMIT", "1M"),
 		FlagsPath:   getenv("APP_FLAGS", "config/flags.yaml"),
+		StaticDir:   getenv("APP_STATIC_DIR", "web/static"),
 	}
-	var err error
-	if c.ReadTimeout, err = dur("APP_READ_TIMEOUT", 10*time.Second); err != nil {
-		return c, err
+	if !Envs[c.Env] {
+		return c, fmt.Errorf("config: APP_ENV должен быть dev, staging или production, получено %q", c.Env)
 	}
-	if c.WriteTimeout, err = dur("APP_WRITE_TIMEOUT", 15*time.Second); err != nil {
-		return c, err
+	if !bodyLimitRe.MatchString(c.BodyLimit) {
+		return c, fmt.Errorf("config: APP_BODY_LIMIT %q: ожидается число с суффиксом B/K/M/G/T/P", c.BodyLimit)
 	}
-	if c.IdleTimeout, err = dur("APP_IDLE_TIMEOUT", 60*time.Second); err != nil {
-		return c, err
+	for _, d := range []struct {
+		k   string
+		def time.Duration
+		dst *time.Duration
+	}{
+		{"APP_READ_TIMEOUT", 10 * time.Second, &c.ReadTimeout},
+		{"APP_WRITE_TIMEOUT", 15 * time.Second, &c.WriteTimeout},
+		{"APP_IDLE_TIMEOUT", 60 * time.Second, &c.IdleTimeout},
+		{"APP_SHUTDOWN_TIMEOUT", 10 * time.Second, &c.ShutdownTimeout},
+	} {
+		v, err := dur(d.k, d.def)
+		if err != nil {
+			return c, err
+		}
+		*d.dst = v
 	}
-	if c.ShutdownTimeout, err = dur("APP_SHUTDOWN_TIMEOUT", 10*time.Second); err != nil {
-		return c, err
+	st, err := os.Stat(c.StaticDir)
+	if err != nil || !st.IsDir() {
+		return c, fmt.Errorf("config: APP_STATIC_DIR %q не найден или не каталог", c.StaticDir)
 	}
 	return c, nil
+}
+
+// ReadHeaderTimeout — короче ReadTimeout (защита от медленных заголовков).
+func (c Config) ReadHeaderTimeout() time.Duration {
+	if c.ReadTimeout < 5*time.Second {
+		return c.ReadTimeout
+	}
+	return 5 * time.Second
 }
 
 func getenv(k, def string) string {
@@ -58,6 +90,9 @@ func dur(k string, def time.Duration) (time.Duration, error) {
 	d, err := time.ParseDuration(v)
 	if err != nil {
 		return 0, fmt.Errorf("config: %s: %w", k, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("config: %s должен быть > 0", k)
 	}
 	return d, nil
 }
