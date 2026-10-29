@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 
+	"goanime/internal/catalog"
 	"goanime/internal/flags"
 	"goanime/web/templates"
 	"goanime/web/view"
@@ -28,11 +29,17 @@ type HomeLoader interface {
 	Load(ctx context.Context) (view.Home, error)
 }
 
+// CatalogLoader возвращает данные каталога/поиска по проверенному запросу.
+type CatalogLoader interface {
+	List(ctx context.Context, q catalog.Query) (view.Listing, error)
+}
+
 // Deps — зависимости сервера. DB и Home могут быть nil (тесты, запуск без БД).
 type Deps struct {
 	BodyLimit string
 	DB        Pinger
 	Home      HomeLoader
+	Catalog   CatalogLoader
 	Flags     flags.File
 	StaticDir string // по умолчанию web/static
 }
@@ -97,6 +104,25 @@ func New(d Deps) *echo.Echo {
 		}
 		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf}, h))
 	})
+	listing := func(action, title string) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			q, err := catalog.Parse(c.QueryParams())
+			if err != nil {
+				return echo.NewHTTPError(http.StatusBadRequest)
+			}
+			var l view.Listing
+			if d.Catalog != nil && !(action == "/search" && q.Q == "") {
+				ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+				defer cancel()
+				if l, err = d.Catalog.List(ctx, q); err != nil {
+					return err // → 500 без деталей
+				}
+			}
+			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf}, catalog.BuildPage(action, q, l)))
+		}
+	}
+	e.GET("/catalog", listing("/catalog", "Каталог"))
+	e.GET("/search", listing("/search", "Поиск"))
 	e.Static("/static", d.StaticDir)
 	return e
 }

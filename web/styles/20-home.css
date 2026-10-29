@@ -26,3 +26,11 @@ a{color:inherit}
 .site-footer{border-top:1px solid var(--color-line);margin-top:var(--space-10)}
 .footer-row{display:flex;flex-wrap:wrap;gap:var(--space-4);color:var(--color-muted)}
 .error-page{padding:var(--space-10) 0}
+.filters{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:flex-end;margin-bottom:var(--space-6)}
+.filters label{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--fs-sm);color:var(--color-muted)}
+.filters input,.filters select{padding:var(--space-2);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text)}
+.filters button{padding:var(--space-2) var(--space-4);border:0;border-radius:var(--radius-pill);background:var(--color-accent);color:#fff}
+.found{color:var(--color-muted)}
+.pager{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-6)}
+.pager a,.pager span{padding:var(--space-1) var(--space-3);border-radius:var(--radius-sm);background:var(--color-chip);text-decoration:none}
+.pager span[aria-current]{background:var(--color-accent);color:#fff}

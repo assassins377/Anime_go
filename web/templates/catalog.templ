@@ -1,0 +1,75 @@
+package templates
+
+import (
+	"strconv"
+
+	"goanime/web/view"
+)
+
+templ Catalog(p view.Page, c view.CatalogPage) {
+	@Layout(p) {
+		<h1>{ c.Heading }</h1>
+		<form class="filters" action={ templ.SafeURL(c.Action) } method="get">
+			<label>
+				Название
+				<input name="q" type="search" maxlength="100" value={ c.Q }/>
+			</label>
+			<label>
+				Жанр
+				<select name="genre">
+					<option value="">Все</option>
+					for _, o := range c.GenreOptions {
+						<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+					}
+				</select>
+			</label>
+			<label>
+				Год
+				<select name="year">
+					<option value="">Все</option>
+					for _, o := range c.YearOptions {
+						<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+					}
+				</select>
+			</label>
+			<label>
+				Тип
+				<select name="kind">
+					<option value="">Все</option>
+					for _, o := range c.KindOptions {
+						<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+					}
+				</select>
+			</label>
+			<label>
+				Сортировка
+				<select name="sort">
+					for _, o := range c.SortOptions {
+						<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+					}
+				</select>
+			</label>
+			<button type="submit">Показать</button>
+			<a class="reset" href={ templ.SafeURL(c.Action) }>Сбросить</a>
+		</form>
+		if c.Action == "/search" && !c.Searched {
+			<p class="empty">Введите название, чтобы начать поиск.</p>
+		} else if len(c.Cards) == 0 {
+			<p class="empty">Ничего не найдено.</p>
+		} else {
+			<p class="found">Найдено: { strconv.Itoa(c.Total) }</p>
+			@cards(c.Cards)
+			if len(c.Pages) > 0 {
+				<nav class="pager" aria-label="Страницы">
+					for _, l := range c.Pages {
+						if l.Current {
+							<span aria-current="page">{ l.Label }</span>
+						} else {
+							<a href={ templ.SafeURL(l.URL) }>{ l.Label }</a>
+						}
+					}
+				</nav>
+			}
+		}
+	}
+}

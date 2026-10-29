@@ -20,6 +20,7 @@ ORDER BY featured_rank
 LIMIT $1;
 
 -- name: ListCatalog :many
+-- Сортировка только из allowlist: new | year | title (параметр, а не подстановка в SQL).
 SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating
 FROM anime a
 WHERE a.status = 'published'
@@ -28,7 +29,12 @@ WHERE a.status = 'published'
   AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
-ORDER BY a.created_at DESC, a.id DESC
+  -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
+  AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE '%' || sqlc.narg(q)::text || '%')
+ORDER BY
+  CASE WHEN sqlc.arg(sort)::text = 'year'  THEN a.year  END DESC,
+  CASE WHEN sqlc.arg(sort)::text = 'title' THEN a.title END ASC,
+  a.published_at DESC, a.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: CountCatalog :one
@@ -39,7 +45,9 @@ WHERE a.status = 'published'
   AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
   AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text));
+        WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
+  -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
+  AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE '%' || sqlc.narg(q)::text || '%');
 
 -- name: ListGenresWithCounts :many
 SELECT g.slug, g.name, count(a.id) AS anime_count

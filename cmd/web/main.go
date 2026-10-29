@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"goanime/internal/catalog"
 	"goanime/internal/config"
 	"goanime/internal/db"
 	"goanime/internal/flags"
@@ -46,7 +47,9 @@ func run() error {
 		}
 		defer pool.Close()
 		deps.DB = pool
-		deps.Home = home.Service{Q: db.New(pool)}
+		q := db.New(pool)
+		deps.Home = home.Service{Q: q}
+		deps.Catalog = catalog.Service{Q: q}
 	} else {
 		slog.Warn("DATABASE_URL not set; /readyz unavailable, home is empty")
 	}

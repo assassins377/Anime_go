@@ -17,6 +17,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	dbfiles "goanime/db"
+	"goanime/internal/catalog"
 	"goanime/internal/db"
 	"goanime/internal/migrate"
 )
@@ -139,5 +140,70 @@ func TestSeedAndPublishedOnly(t *testing.T) {
 	// Удаление жанра, на который ссылаются, запрещено (RESTRICT).
 	if _, err := pool.Exec(ctx, `DELETE FROM genres WHERE id = (SELECT genre_id FROM anime_genres LIMIT 1)`); err == nil {
 		t.Fatal("ON DELETE RESTRICT для жанров не сработал")
+	}
+}
+
+func TestCatalogServiceOnSeed(t *testing.T) {
+	url := tempDB(t)
+	ctx := context.Background()
+	p, _ := provider(t, url)
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, dbfiles.Seed); err != nil {
+		t.Fatal(err)
+	}
+	svc := catalog.Service{Q: db.New(pool)}
+	all, err := svc.List(ctx, catalog.Query{Sort: "new", Page: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all.Total != 16 || len(all.Cards) != 16 {
+		t.Fatalf("total %d cards %d", all.Total, len(all.Cards))
+	}
+	for _, q := range []catalog.Query{
+		{Sort: "new", Page: 1}, {Sort: "title", Page: 1}, {Sort: "year", Page: 1},
+		{Q: "Черновик", Sort: "new", Page: 1}, {Q: "draft", Sort: "new", Page: 1},
+	} {
+		l, err := svc.List(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range l.Cards {
+			if strings.HasPrefix(c.Slug, "draft-") {
+				t.Fatalf("%+v: черновик %s в выдаче", q, c.Slug)
+			}
+		}
+	}
+	byYear, _ := svc.List(ctx, catalog.Query{Sort: "year", Page: 1})
+	for i := 1; i < len(byYear.Cards); i++ {
+		if byYear.Cards[i].Year > byYear.Cards[i-1].Year {
+			t.Fatal("sort=year не по убыванию")
+		}
+	}
+	s, _ := svc.List(ctx, catalog.Query{Q: "фонарь", Sort: "new", Page: 1})
+	if s.Total != 1 || s.Cards[0].Slug != "lantern-after-rain" {
+		t.Fatalf("поиск без учёта регистра: %+v", s)
+	}
+	pct, _ := svc.List(ctx, catalog.Query{Q: "%", Sort: "new", Page: 1})
+	if pct.Total != 0 {
+		t.Fatalf("%% должен экранироваться, найдено %d", pct.Total)
+	}
+	ova, _ := svc.List(ctx, catalog.Query{Kind: "ova", Year: 2019, Sort: "new", Page: 1})
+	if ova.Total != 1 || ova.Cards[0].Slug != "salt-and-honey" {
+		t.Fatalf("фильтр kind+year: %+v", ova)
+	}
+	g, _ := svc.List(ctx, catalog.Query{Genre: "no-such-genre", Sort: "new", Page: 1})
+	if g.Total != 0 {
+		t.Fatal("несуществующий жанр должен давать пустой список")
+	}
+	p2, _ := svc.List(ctx, catalog.Query{Sort: "new", Page: 2})
+	if len(p2.Cards) != 0 {
+		t.Fatal("на seed всего одна страница")
 	}
 }

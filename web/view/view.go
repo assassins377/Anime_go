@@ -81,3 +81,39 @@ func KindLabel(kind string) string {
 func CoverURL(id int64) string {
 	return fmt.Sprintf("/static/placeholders/cover-%02d.svg", id%20+1)
 }
+
+// Option — пункт <select> фильтра.
+type Option struct {
+	Value    string
+	Label    string
+	Selected bool
+}
+
+// Listing — данные из БД для страницы каталога/поиска.
+type Listing struct {
+	Cards        []Card
+	Total        int
+	GenreOptions []Option
+	YearOptions  []Option
+}
+
+// PageLink — ссылка пагинации.
+type PageLink struct {
+	Label   string
+	URL     string
+	Current bool
+}
+
+// CatalogPage — всё для шаблона каталога/поиска.
+type CatalogPage struct {
+	Listing
+	Action      string // /catalog или /search
+	Heading     string
+	Q           string
+	Searched    bool // /search: был ли запрос
+	KindOptions []Option
+	SortOptions []Option
+	Pages       []PageLink
+	Page        int
+	TotalPages  int
+}

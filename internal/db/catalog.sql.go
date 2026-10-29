@@ -20,16 +20,24 @@ WHERE a.status = 'published'
   AND ($3::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = $3::text))
+  -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
+  AND ($4::text IS NULL OR a.title ILIKE '%' || $4::text || '%')
 `
 
 type CountCatalogParams struct {
 	Kind      NullAnimeKind
 	Year      pgtype.Int2
 	GenreSlug pgtype.Text
+	Q         pgtype.Text
 }
 
 func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countCatalog, arg.Kind, arg.Year, arg.GenreSlug)
+	row := q.db.QueryRow(ctx, countCatalog,
+		arg.Kind,
+		arg.Year,
+		arg.GenreSlug,
+		arg.Q,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -109,14 +117,21 @@ WHERE a.status = 'published'
   AND ($3::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = $3::text))
-ORDER BY a.created_at DESC, a.id DESC
-LIMIT $5 OFFSET $4
+  -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
+  AND ($4::text IS NULL OR a.title ILIKE '%' || $4::text || '%')
+ORDER BY
+  CASE WHEN $5::text = 'year'  THEN a.year  END DESC,
+  CASE WHEN $5::text = 'title' THEN a.title END ASC,
+  a.published_at DESC, a.id DESC
+LIMIT $7 OFFSET $6
 `
 
 type ListCatalogParams struct {
 	Kind      NullAnimeKind
 	Year      pgtype.Int2
 	GenreSlug pgtype.Text
+	Q         pgtype.Text
+	Sort      string
 	Off       int32
 	Lim       int32
 }
@@ -130,11 +145,14 @@ type ListCatalogRow struct {
 	AgeRating string
 }
 
+// Сортировка только из allowlist: new | year | title (параметр, а не подстановка в SQL).
 func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]ListCatalogRow, error) {
 	rows, err := q.db.Query(ctx, listCatalog,
 		arg.Kind,
 		arg.Year,
 		arg.GenreSlug,
+		arg.Q,
+		arg.Sort,
 		arg.Off,
 		arg.Lim,
 	)

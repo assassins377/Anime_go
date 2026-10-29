@@ -1,0 +1,92 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"goanime/internal/catalog"
+	"goanime/web/view"
+)
+
+type fakeCatalog struct {
+	got   *catalog.Query
+	err   error
+	total int
+}
+
+func (f fakeCatalog) List(_ context.Context, q catalog.Query) (view.Listing, error) {
+	if f.got != nil {
+		*f.got = q
+	}
+	cards := []view.Card{{Slug: "orbit", Title: "Орбита <b>", KindLabel: "OVA", Year: 2025, AgeRating: "18+", CoverURL: view.CoverURL(3)}}
+	return view.Listing{Cards: cards, Total: f.total, GenreOptions: []view.Option{{Value: "drama", Label: "Драма"}}}, f.err
+}
+
+func req(t *testing.T, d Deps, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	New(d).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	return rec
+}
+
+func TestCatalogFiltersPassedAndPaged(t *testing.T) {
+	var got catalog.Query
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 100}}, http.MethodGet, "/catalog?genre=drama&kind=ova&year=2020&sort=year&page=2&foo=bar")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if got.Genre != "drama" || got.Kind != "ova" || got.Year != 2020 || got.Sort != "year" || got.Page != 2 {
+		t.Fatalf("%+v", got)
+	}
+	b := rec.Body.String()
+	for _, w := range []string{"Каталог", "Найдено: 100", `aria-current="page"`, "page=3", "/anime/orbit", `method="get"`} {
+		if !strings.Contains(b, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	if strings.Contains(b, "<b>") || strings.Contains(b, "foo=bar") {
+		t.Error("неэкранированные данные или протёкший неизвестный параметр")
+	}
+}
+
+func TestCatalogBadParams400(t *testing.T) {
+	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=rating", "/catalog?kind=x", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2"} {
+		if c := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodGet, p).Code; c != http.StatusBadRequest {
+			t.Errorf("%s: %d", p, c)
+		}
+	}
+}
+
+func TestSearchWithoutQueryDoesNotHitDB(t *testing.T) {
+	rec := req(t, Deps{Catalog: fakeCatalog{err: errors.New("must not be called")}}, http.MethodGet, "/search")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Введите название") {
+		t.Fatalf("code %d", rec.Code)
+	}
+}
+
+func TestCatalogDBError500(t *testing.T) {
+	rec := req(t, Deps{Catalog: fakeCatalog{err: errors.New("pg secret")}}, http.MethodGet, "/catalog")
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "secret") {
+		t.Fatalf("code %d", rec.Code)
+	}
+}
+
+func TestCatalogHead(t *testing.T) {
+	rec := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodHead, "/catalog")
+	if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+		t.Fatalf("code %d len %d", rec.Code, rec.Body.Len())
+	}
+}
+
+func TestRatingsHiddenInCatalog(t *testing.T) {
+	b := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodGet, "/catalog").Body.String()
+	for _, s := range []string{"★", "rating", "Топ по оценкам", "/articles", "/login"} {
+		if strings.Contains(b, s) {
+			t.Errorf("в каталоге элемент старшего уровня %q", s)
+		}
+	}
+}

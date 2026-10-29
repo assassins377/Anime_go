@@ -5,11 +5,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 
+	"goanime/internal/catalog"
 	"goanime/internal/flags"
 	"goanime/internal/server"
 	"goanime/web/view"
@@ -87,8 +89,32 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 	}
 }
 
-// Любой список с пагинацией обязан ограничивать per_page сверху.
-// Наполняется в срезе 6 (каталог, поиск).
+// Любой список с пагинацией ограничивает размер и номер страницы сверху; per_page не принимается.
 func TestPaginationUpperLimit(t *testing.T) {
-	t.Skip("заготовка: пагинация появится в срезе 6")
+	if catalog.PageSize > catalog.MaxPageSize {
+		t.Fatalf("PageSize %d > MaxPageSize %d", catalog.PageSize, catalog.MaxPageSize)
+	}
+	for _, raw := range []string{"", "page=500", "per_page=100000", "limit=100000"} {
+		v, _ := url.ParseQuery(raw)
+		q, err := catalog.Parse(v)
+		if err != nil {
+			t.Fatalf("%q: %v", raw, err)
+		}
+		if q.Limit() > catalog.MaxPageSize {
+			t.Fatalf("%q: limit %d", raw, q.Limit())
+		}
+	}
+	for _, raw := range []string{"page=501", "page=99999999999999999999"} {
+		v, _ := url.ParseQuery(raw)
+		if _, err := catalog.Parse(v); err == nil {
+			t.Fatalf("%q: ожидалась ошибка", raw)
+		}
+	}
+	for _, p := range []string{"/catalog?page=501", "/search?q=a&page=501"} {
+		rec := httptest.NewRecorder()
+		server.New(server.Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d", p, rec.Code)
+		}
+	}
 }

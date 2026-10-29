@@ -1,0 +1,65 @@
+package catalog
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"goanime/internal/db"
+	"goanime/web/view"
+)
+
+// Service загружает страницы каталога и поиска из БД.
+type Service struct{ Q *db.Queries }
+
+// List возвращает DTO страницы списка. Видны только опубликованные записи (фильтр в SQL).
+func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
+	var l view.Listing
+	f := db.CountCatalogParams{}
+	if q.Kind != "" {
+		f.Kind = db.NullAnimeKind{AnimeKind: db.AnimeKind(q.Kind), Valid: true}
+	}
+	if q.Year != 0 {
+		f.Year = pgtype.Int2{Int16: int16(q.Year), Valid: true}
+	}
+	if q.Genre != "" {
+		f.GenreSlug = pgtype.Text{String: q.Genre, Valid: true}
+	}
+	if q.Q != "" {
+		f.Q = pgtype.Text{String: LikePattern(q.Q), Valid: true}
+	}
+	total, err := s.Q.CountCatalog(ctx, f)
+	if err != nil {
+		return l, fmt.Errorf("count catalog: %w", err)
+	}
+	rows, err := s.Q.ListCatalog(ctx, db.ListCatalogParams{
+		Kind: f.Kind, Year: f.Year, GenreSlug: f.GenreSlug, Q: f.Q,
+		Sort: q.Sort, Lim: int32(q.Limit()), Off: int32(q.Offset()),
+	})
+	if err != nil {
+		return l, fmt.Errorf("list catalog: %w", err)
+	}
+	for _, a := range rows {
+		l.Cards = append(l.Cards, view.Card{Slug: a.Slug, Title: a.Title, KindLabel: view.KindLabel(string(a.Kind)),
+			Year: int(a.Year), AgeRating: a.AgeRating, CoverURL: view.CoverURL(a.ID)})
+	}
+	l.Total = int(total)
+	gs, err := s.Q.ListGenresWithCounts(ctx)
+	if err != nil {
+		return l, fmt.Errorf("genres: %w", err)
+	}
+	for _, g := range gs {
+		l.GenreOptions = append(l.GenreOptions, view.Option{Value: g.Slug, Label: g.Name, Selected: g.Slug == q.Genre})
+	}
+	ys, err := s.Q.ListYearsWithCounts(ctx)
+	if err != nil {
+		return l, fmt.Errorf("years: %w", err)
+	}
+	for _, y := range ys {
+		v := strconv.Itoa(int(y.Year))
+		l.YearOptions = append(l.YearOptions, view.Option{Value: v, Label: v, Selected: int(y.Year) == q.Year})
+	}
+	return l, nil
+}
