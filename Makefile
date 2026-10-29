@@ -1,7 +1,6 @@
 # templ закреплён в go.mod директивой `tool`: `go tool templ` работает без глобальной установки.
-# goose и sqlc понадобятся в срезе 2; закреплённые версии (ставятся по требованию):
-#   go install github.com/pressly/goose/v3/cmd/goose@v3.26.0
-#   go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
+# goose v3.26.0 — библиотекой в go.mod (cmd/migrate, миграции встроены), CLI не нужен.
+# sqlc v1.30.0 — scripts/sqlc.sh: локальный бинарник той же версии или docker-образ sqlc/sqlc:1.30.0.
 SHELL := /bin/bash
 GO    ?= go
 BIN   := bin/web
@@ -11,7 +10,7 @@ CSS_OUT := web/static/app.css
 -include .env
 export
 
-.PHONY: dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean
+.PHONY: dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet
 
 dev: run
 
@@ -57,6 +56,30 @@ db-down:
 
 check-rules:
 	@bash scripts/check-rules.sh
+
+migrate-up:
+	$(GO) run ./cmd/migrate up
+
+migrate-down:
+	$(GO) run ./cmd/migrate down
+
+migrate-status:
+	$(GO) run ./cmd/migrate status
+
+migrate-reset:
+	$(GO) run ./cmd/migrate reset
+
+seed:
+	$(GO) run ./cmd/migrate seed
+
+# Чистая схема + seed (только разработка).
+db-reset: migrate-reset migrate-up seed
+
+sqlc:
+	scripts/sqlc.sh generate
+
+sqlc-vet:
+	scripts/sqlc.sh vet
 
 check: fmt-check vet check-rules test
 

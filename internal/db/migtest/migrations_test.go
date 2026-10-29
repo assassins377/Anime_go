@@ -1,0 +1,136 @@
+// Package migtest проверяет миграции goose вверх и вниз и seed на отдельной временной БД.
+// Требует DATABASE_URL (make db-up); без него тест пропускается.
+package migtest
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
+	dbfiles "goanime/db"
+	"goanime/internal/db"
+	"goanime/internal/migrate"
+)
+
+func provider(t *testing.T, url string) (*goose.Provider, *sql.DB) {
+	t.Helper()
+	sqldb, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqldb.Close() })
+	p, err := migrate.NewProvider(sqldb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, sqldb
+}
+
+// tempDB создаёт пустую БД и возвращает её URL; удаляет её по завершении теста.
+func tempDB(t *testing.T) string {
+	t.Helper()
+	base := os.Getenv("DATABASE_URL")
+	if base == "" {
+		t.Skip("DATABASE_URL не задан: запустите make db-up")
+	}
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, base)
+	if err != nil {
+		t.Skipf("БД недоступна: %v", err)
+	}
+	name := fmt.Sprintf("goanime_migtest_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
+		admin.Close(ctx)
+	})
+	cfg, err := pgx.ParseConfig(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Database = name
+	return cfg.ConnString()
+}
+
+func tables(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'goose_db_version'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestMigrationsUpDownUp(t *testing.T) {
+	p, sqldb := provider(t, tempDB(t))
+	ctx := context.Background()
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	if n := tables(t, sqldb); n != 6 {
+		t.Fatalf("после up ожидалось 6 таблиц, есть %d", n)
+	}
+	if _, err := p.DownTo(ctx, 0); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if n := tables(t, sqldb); n != 0 {
+		t.Fatalf("после down остались таблицы: %d", n)
+	}
+	if _, err := p.Up(ctx); err != nil { // повторное применение после отката
+		t.Fatalf("up again: %v", err)
+	}
+}
+
+func TestSeedAndPublishedOnly(t *testing.T) {
+	url := tempDB(t)
+	ctx := context.Background()
+	p, _ := provider(t, url)
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	for i := 0; i < 2; i++ { // seed идемпотентен
+		if _, err := pool.Exec(ctx, dbfiles.Seed); err != nil {
+			t.Fatalf("seed #%d: %v", i+1, err)
+		}
+	}
+	q := db.New(pool)
+	list, err := q.ListLatestAnime(ctx, db.ListLatestAnimeParams{Limit: 100, Offset: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) < 15 || len(list) > 20 {
+		t.Fatalf("опубликованных тайтлов %d, ожидалось 15–20", len(list))
+	}
+	for _, a := range list {
+		if strings.HasPrefix(a.Slug, "draft-") {
+			t.Fatalf("черновик %s попал в публичный список", a.Slug)
+		}
+	}
+	if _, err := q.GetPublishedAnimeBySlug(ctx, "draft-unreleased-one"); err != pgx.ErrNoRows {
+		t.Fatalf("черновик должен давать ErrNoRows, получено %v", err)
+	}
+	// Ограничение: published без published_at отвергается.
+	if _, err := pool.Exec(ctx, `INSERT INTO anime (slug,title,kind,year,status) VALUES ('bad','x','tv',2020,'published')`); err == nil {
+		t.Fatal("CHECK anime_published_at_chk не сработал")
+	}
+	// Удаление жанра, на который ссылаются, запрещено (RESTRICT).
+	if _, err := pool.Exec(ctx, `DELETE FROM genres WHERE id = (SELECT genre_id FROM anime_genres LIMIT 1)`); err == nil {
+		t.Fatal("ON DELETE RESTRICT для жанров не сработал")
+	}
+}

@@ -8,11 +8,27 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: goanime
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: goanime
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U goanime" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://goanime:ci-only-password@127.0.0.1:5433/goanime?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Install sqlc v1.30.0
+        run: |
+          curl -fsSL https://github.com/sqlc-dev/sqlc/releases/download/v1.30.0/sqlc_1.30.0_linux_amd64.tar.gz | sudo tar xz -C /usr/local/bin sqlc
+          sqlc version
       - name: Download modules
         run: go mod download
       - name: go.mod tidy
@@ -23,6 +39,8 @@ jobs:
         run: make generate-check
       - name: Rules (check-rules)
         run: make check-rules
+      - name: Migrations up, seed, status
+        run: make migrate-up seed migrate-status
       - name: Build
         run: make build
       - name: Vet

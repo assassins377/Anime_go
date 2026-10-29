@@ -1,0 +1,94 @@
+-- Публичные запросы видят только status = 'published'. Лимит пагинации ограничивается в коде (срез 6).
+
+-- name: GetPublishedAnimeBySlug :one
+SELECT id, slug, title, synopsis, kind, year, age_rating, published_at
+FROM anime
+WHERE slug = $1 AND status = 'published';
+
+-- name: ListLatestAnime :many
+SELECT id, slug, title, kind, year, age_rating
+FROM anime
+WHERE status = 'published'
+ORDER BY created_at DESC, id DESC
+LIMIT $1 OFFSET $2;
+
+-- name: ListFeaturedAnime :many
+SELECT id, slug, title, kind, year, age_rating, featured_rank
+FROM anime
+WHERE status = 'published' AND featured_rank IS NOT NULL
+ORDER BY featured_rank
+LIMIT $1;
+
+-- name: ListCatalog :many
+SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating
+FROM anime a
+WHERE a.status = 'published'
+  AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
+  AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
+  AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
+        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+        WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
+
+-- name: CountCatalog :one
+SELECT count(*)
+FROM anime a
+WHERE a.status = 'published'
+  AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
+  AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
+  AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
+        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+        WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text));
+
+-- name: ListGenresWithCounts :many
+SELECT g.slug, g.name, count(a.id) AS anime_count
+FROM genres g
+LEFT JOIN anime_genres ag ON ag.genre_id = g.id
+LEFT JOIN anime a ON a.id = ag.anime_id AND a.status = 'published'
+GROUP BY g.id
+ORDER BY g.name;
+
+-- name: ListYearsWithCounts :many
+SELECT year, count(*) AS anime_count
+FROM anime
+WHERE status = 'published'
+GROUP BY year
+ORDER BY year DESC;
+
+-- name: ListKindsWithCounts :many
+SELECT kind, count(*) AS anime_count
+FROM anime
+WHERE status = 'published'
+GROUP BY kind
+ORDER BY kind;
+
+-- name: ListGenresForAnime :many
+SELECT g.slug, g.name
+FROM genres g JOIN anime_genres ag ON ag.genre_id = g.id
+WHERE ag.anime_id = $1
+ORDER BY g.name;
+
+-- name: ListStudiosForAnime :many
+SELECT s.slug, s.name
+FROM studios s JOIN anime_studios ast ON ast.studio_id = s.id
+WHERE ast.anime_id = $1
+ORDER BY s.name;
+
+-- name: ListPublishedEpisodes :many
+SELECT id, number, title, published_at
+FROM episodes
+WHERE anime_id = $1 AND status = 'published'
+ORDER BY number;
+
+-- name: GetPublishedEpisode :one
+SELECT e.id, e.number, e.title, e.published_at
+FROM episodes e JOIN anime a ON a.id = e.anime_id
+WHERE a.slug = $1 AND a.status = 'published' AND e.number = $2 AND e.status = 'published';
+
+-- name: ListLatestEpisodes :many
+SELECT e.number, e.title, e.published_at, a.slug AS anime_slug, a.title AS anime_title
+FROM episodes e JOIN anime a ON a.id = e.anime_id
+WHERE e.status = 'published' AND a.status = 'published'
+ORDER BY e.published_at DESC, e.id DESC
+LIMIT $1;

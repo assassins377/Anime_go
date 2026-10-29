@@ -33,17 +33,15 @@ check "R4 внешние <script src>/<link href> на http(s) запрещен�
 # R5. Секреты не в репозитории.
 if git ls-files --error-unmatch .env >/dev/null 2>&1 || [ -n "$(git ls-files '*.pem' '*.key' 'id_rsa*')" ]; then
   echo "✗ R5 в git попали .env или ключи"; fail=1; else echo "✓ R5 нет .env и ключей в git"; fi
-# R6/R7. sqlc: сгенерированный код синхронен, sqlc vet (активируется с появлением sqlc.yaml в срезе 2).
-if [ -f sqlc.yaml ] || [ -f sqlc.yml ]; then
-  SQLC=${SQLC:-sqlc}
-  if ! command -v "$SQLC" >/dev/null; then echo "✗ R6 sqlc не установлен (см. Makefile)"; fail=1
-  else
-    "$SQLC" generate && git diff --exit-code --stat -- internal/ >/dev/null \
-      && echo "✓ R6 sqlc generate без диффа" || { echo "✗ R6 sqlc-код устарел: make sqlc"; fail=1; }
-    "$SQLC" vet && echo "✓ R7 sqlc vet" || { echo "✗ R7 sqlc vet"; fail=1; }
-  fi
+# R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
+if [ -f sqlc.yaml ]; then
+  if scripts/sqlc.sh generate && git diff --quiet -- internal/db \
+     && [ -z "$(git ls-files --others --exclude-standard -- internal/db)" ]; then
+    echo "✓ R6 sqlc generate без диффа"
+  else echo "✗ R6 sqlc-код устарел или не закоммичен: make sqlc и закоммитьте internal/db"; fail=1; fi
+  scripts/sqlc.sh vet && echo "✓ R7 sqlc vet" || { echo "✗ R7 sqlc vet"; fail=1; }
 else
-  echo "- R6/R7 sqlc diff и sqlc vet: пропущено, sqlc.yaml ещё нет (срез 2)"
+  echo "- R6/R7 sqlc: пропущено, нет sqlc.yaml"
 fi
 [ $fail -eq 0 ] && echo "check-rules: OK" || echo "check-rules: НАРУШЕНИЯ"
 exit $fail
