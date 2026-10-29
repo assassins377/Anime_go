@@ -21,6 +21,9 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 	if q.Kind != "" {
 		f.Kind = db.NullAnimeKind{AnimeKind: db.AnimeKind(q.Kind), Valid: true}
 	}
+	if q.Status != "" {
+		f.Release = db.NullReleaseStatus{ReleaseStatus: db.ReleaseStatus(q.Status), Valid: true}
+	}
 	if q.Year != 0 {
 		f.Year = pgtype.Int2{Int16: int16(q.Year), Valid: true}
 	}
@@ -35,7 +38,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 		return l, fmt.Errorf("count catalog: %w", err)
 	}
 	rows, err := s.Q.ListCatalog(ctx, db.ListCatalogParams{
-		Kind: f.Kind, Year: f.Year, GenreSlug: f.GenreSlug, Q: f.Q,
+		Kind: f.Kind, Year: f.Year, Release: f.Release, GenreSlug: f.GenreSlug, Q: f.Q,
 		Sort: q.Sort, Lim: int32(q.Limit()), Off: int32(q.Offset()),
 	})
 	if err != nil {
@@ -43,7 +46,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 	}
 	for _, a := range rows {
 		l.Cards = append(l.Cards, view.Card{Slug: a.Slug, Title: a.Title, KindLabel: view.KindLabel(string(a.Kind)),
-			Year: int(a.Year), AgeRating: a.AgeRating, CoverURL: view.Cover(a.ID, a.Slug)})
+			Year: int(a.Year), AgeRating: a.AgeRating, StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)})
 	}
 	l.Total = int(total)
 	gs, err := s.Q.ListGenresWithCounts(ctx)

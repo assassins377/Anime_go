@@ -22,8 +22,10 @@ type Query struct {
 	Genre string
 	Year  int // 0 = не задан
 	Kind  string
-	Sort  string
-	Page  int
+	// Status — статус выхода (release_status), пусто = любой.
+	Status string
+	Sort   string
+	Page   int
 }
 
 // Limit — размер страницы; всегда ≤ MaxPageSize.
@@ -86,6 +88,14 @@ func Parse(v url.Values) (Query, error) {
 		}
 		q.Kind = s
 	}
+	if s, ok, err = get("status"); err != nil {
+		return q, err
+	} else if ok {
+		if !slices.Contains(StatusValues, s) {
+			return q, ErrBadParam
+		}
+		q.Status = s
+	}
 	if s, ok, err = get("sort"); err != nil {
 		return q, err
 	} else if ok {
@@ -120,6 +130,9 @@ func (q Query) Values(page int) url.Values {
 	}
 	if q.Kind != "" {
 		v.Set("kind", q.Kind)
+	}
+	if q.Status != "" {
+		v.Set("status", q.Status)
 	}
 	if q.Sort != SortValues[0] {
 		v.Set("sort", q.Sort)

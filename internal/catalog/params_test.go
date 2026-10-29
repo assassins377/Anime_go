@@ -27,7 +27,7 @@ func TestAllowlistMatchesRouteMatrix(t *testing.T) {
 	if !slices.Equal(a, d) {
 		t.Fatalf("allowlist: код %v, документ %v", a, d)
 	}
-	for _, v := range append(slices.Clone(SortValues), KindValues...) {
+	for _, v := range append(append(slices.Clone(SortValues), KindValues...), StatusValues...) {
 		if !regexp.MustCompile("`" + v + "`").MatchString(s[i[0]:]) {
 			t.Errorf("значение %q не описано в route-matrix.md", v)
 		}

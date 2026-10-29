@@ -1,19 +1,19 @@
 -- Публичные запросы видят только status = 'published'. Лимит пагинации ограничивается в коде (срез 6).
 
 -- name: GetPublishedAnimeBySlug :one
-SELECT id, slug, title, synopsis, kind, year, age_rating, published_at
+SELECT id, slug, title, synopsis, kind, year, age_rating, release_status, published_at
 FROM anime
 WHERE slug = $1 AND status = 'published';
 
 -- name: ListLatestAnime :many
-SELECT id, slug, title, kind, year, age_rating
+SELECT id, slug, title, kind, year, age_rating, release_status
 FROM anime
 WHERE status = 'published'
 ORDER BY published_at DESC, id DESC
 LIMIT $1 OFFSET $2;
 
 -- name: ListFeaturedAnime :many
-SELECT id, slug, title, kind, year, age_rating, featured_rank
+SELECT id, slug, title, kind, year, age_rating, release_status, featured_rank
 FROM anime
 WHERE status = 'published' AND featured_rank IS NOT NULL
 ORDER BY featured_rank
@@ -21,11 +21,12 @@ LIMIT $1;
 
 -- name: ListCatalog :many
 -- Сортировка только из allowlist: new | year | title (параметр, а не подстановка в SQL).
-SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating
+SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status
 FROM anime a
 WHERE a.status = 'published'
   AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
   AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
+  AND (sqlc.narg(release)::release_status IS NULL OR a.release_status = sqlc.narg(release)::release_status)
   AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
@@ -43,6 +44,7 @@ FROM anime a
 WHERE a.status = 'published'
   AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
   AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
+  AND (sqlc.narg(release)::release_status IS NULL OR a.release_status = sqlc.narg(release)::release_status)
   AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
@@ -103,3 +105,10 @@ LIMIT $1;
 
 -- name: GetGenreBySlug :one
 SELECT id, slug, name FROM genres WHERE slug = $1;
+
+-- name: ListRelatedAnime :many
+-- Только опубликованные связанные тайтлы; порядок — по виду связи, затем по году.
+SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status, r.kind AS relation
+FROM anime_relations r JOIN anime a ON a.id = r.related_id
+WHERE r.anime_id = $1 AND a.status = 'published'
+ORDER BY r.kind, a.year, a.id;

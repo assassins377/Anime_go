@@ -17,16 +17,18 @@ FROM anime a
 WHERE a.status = 'published'
   AND ($1::anime_kind IS NULL OR a.kind = $1::anime_kind)
   AND ($2::smallint IS NULL OR a.year = $2::smallint)
-  AND ($3::text IS NULL OR EXISTS (
+  AND ($3::release_status IS NULL OR a.release_status = $3::release_status)
+  AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = $3::text))
+        WHERE ag.anime_id = a.id AND g.slug = $4::text))
   -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
-  AND ($4::text IS NULL OR a.title ILIKE '%' || $4::text || '%')
+  AND ($5::text IS NULL OR a.title ILIKE '%' || $5::text || '%')
 `
 
 type CountCatalogParams struct {
 	Kind      NullAnimeKind
 	Year      pgtype.Int2
+	Release   NullReleaseStatus
 	GenreSlug pgtype.Text
 	Q         pgtype.Text
 }
@@ -35,6 +37,7 @@ func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int
 	row := q.db.QueryRow(ctx, countCatalog,
 		arg.Kind,
 		arg.Year,
+		arg.Release,
 		arg.GenreSlug,
 		arg.Q,
 	)
@@ -62,20 +65,21 @@ func (q *Queries) GetGenreBySlug(ctx context.Context, slug string) (GetGenreBySl
 
 const getPublishedAnimeBySlug = `-- name: GetPublishedAnimeBySlug :one
 
-SELECT id, slug, title, synopsis, kind, year, age_rating, published_at
+SELECT id, slug, title, synopsis, kind, year, age_rating, release_status, published_at
 FROM anime
 WHERE slug = $1 AND status = 'published'
 `
 
 type GetPublishedAnimeBySlugRow struct {
-	ID          int64
-	Slug        string
-	Title       string
-	Synopsis    string
-	Kind        AnimeKind
-	Year        int16
-	AgeRating   string
-	PublishedAt pgtype.Timestamptz
+	ID            int64
+	Slug          string
+	Title         string
+	Synopsis      string
+	Kind          AnimeKind
+	Year          int16
+	AgeRating     string
+	ReleaseStatus ReleaseStatus
+	PublishedAt   pgtype.Timestamptz
 }
 
 // Публичные запросы видят только status = 'published'. Лимит пагинации ограничивается в коде (срез 6).
@@ -90,6 +94,7 @@ func (q *Queries) GetPublishedAnimeBySlug(ctx context.Context, slug string) (Get
 		&i.Kind,
 		&i.Year,
 		&i.AgeRating,
+		&i.ReleaseStatus,
 		&i.PublishedAt,
 	)
 	return i, err
@@ -126,26 +131,28 @@ func (q *Queries) GetPublishedEpisode(ctx context.Context, arg GetPublishedEpiso
 }
 
 const listCatalog = `-- name: ListCatalog :many
-SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating
+SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status
 FROM anime a
 WHERE a.status = 'published'
   AND ($1::anime_kind IS NULL OR a.kind = $1::anime_kind)
   AND ($2::smallint IS NULL OR a.year = $2::smallint)
-  AND ($3::text IS NULL OR EXISTS (
+  AND ($3::release_status IS NULL OR a.release_status = $3::release_status)
+  AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = $3::text))
+        WHERE ag.anime_id = a.id AND g.slug = $4::text))
   -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
-  AND ($4::text IS NULL OR a.title ILIKE '%' || $4::text || '%')
+  AND ($5::text IS NULL OR a.title ILIKE '%' || $5::text || '%')
 ORDER BY
-  CASE WHEN $5::text = 'year'  THEN a.year  END DESC,
-  CASE WHEN $5::text = 'title' THEN a.title END ASC,
+  CASE WHEN $6::text = 'year'  THEN a.year  END DESC,
+  CASE WHEN $6::text = 'title' THEN a.title END ASC,
   a.published_at DESC, a.id DESC
-LIMIT $7 OFFSET $6
+LIMIT $8 OFFSET $7
 `
 
 type ListCatalogParams struct {
 	Kind      NullAnimeKind
 	Year      pgtype.Int2
+	Release   NullReleaseStatus
 	GenreSlug pgtype.Text
 	Q         pgtype.Text
 	Sort      string
@@ -154,12 +161,13 @@ type ListCatalogParams struct {
 }
 
 type ListCatalogRow struct {
-	ID        int64
-	Slug      string
-	Title     string
-	Kind      AnimeKind
-	Year      int16
-	AgeRating string
+	ID            int64
+	Slug          string
+	Title         string
+	Kind          AnimeKind
+	Year          int16
+	AgeRating     string
+	ReleaseStatus ReleaseStatus
 }
 
 // Сортировка только из allowlist: new | year | title (параметр, а не подстановка в SQL).
@@ -167,6 +175,7 @@ func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]Lis
 	rows, err := q.db.Query(ctx, listCatalog,
 		arg.Kind,
 		arg.Year,
+		arg.Release,
 		arg.GenreSlug,
 		arg.Q,
 		arg.Sort,
@@ -187,6 +196,7 @@ func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]Lis
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,
+			&i.ReleaseStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -199,7 +209,7 @@ func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]Lis
 }
 
 const listFeaturedAnime = `-- name: ListFeaturedAnime :many
-SELECT id, slug, title, kind, year, age_rating, featured_rank
+SELECT id, slug, title, kind, year, age_rating, release_status, featured_rank
 FROM anime
 WHERE status = 'published' AND featured_rank IS NOT NULL
 ORDER BY featured_rank
@@ -207,13 +217,14 @@ LIMIT $1
 `
 
 type ListFeaturedAnimeRow struct {
-	ID           int64
-	Slug         string
-	Title        string
-	Kind         AnimeKind
-	Year         int16
-	AgeRating    string
-	FeaturedRank pgtype.Int2
+	ID            int64
+	Slug          string
+	Title         string
+	Kind          AnimeKind
+	Year          int16
+	AgeRating     string
+	ReleaseStatus ReleaseStatus
+	FeaturedRank  pgtype.Int2
 }
 
 func (q *Queries) ListFeaturedAnime(ctx context.Context, limit int32) ([]ListFeaturedAnimeRow, error) {
@@ -232,6 +243,7 @@ func (q *Queries) ListFeaturedAnime(ctx context.Context, limit int32) ([]ListFea
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,
+			&i.ReleaseStatus,
 			&i.FeaturedRank,
 		); err != nil {
 			return nil, err
@@ -345,7 +357,7 @@ func (q *Queries) ListKindsWithCounts(ctx context.Context) ([]ListKindsWithCount
 }
 
 const listLatestAnime = `-- name: ListLatestAnime :many
-SELECT id, slug, title, kind, year, age_rating
+SELECT id, slug, title, kind, year, age_rating, release_status
 FROM anime
 WHERE status = 'published'
 ORDER BY published_at DESC, id DESC
@@ -358,12 +370,13 @@ type ListLatestAnimeParams struct {
 }
 
 type ListLatestAnimeRow struct {
-	ID        int64
-	Slug      string
-	Title     string
-	Kind      AnimeKind
-	Year      int16
-	AgeRating string
+	ID            int64
+	Slug          string
+	Title         string
+	Kind          AnimeKind
+	Year          int16
+	AgeRating     string
+	ReleaseStatus ReleaseStatus
 }
 
 func (q *Queries) ListLatestAnime(ctx context.Context, arg ListLatestAnimeParams) ([]ListLatestAnimeRow, error) {
@@ -382,6 +395,7 @@ func (q *Queries) ListLatestAnime(ctx context.Context, arg ListLatestAnimeParams
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,
+			&i.ReleaseStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -465,6 +479,54 @@ func (q *Queries) ListPublishedEpisodes(ctx context.Context, animeID int64) ([]L
 			&i.Number,
 			&i.Title,
 			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRelatedAnime = `-- name: ListRelatedAnime :many
+SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status, r.kind AS relation
+FROM anime_relations r JOIN anime a ON a.id = r.related_id
+WHERE r.anime_id = $1 AND a.status = 'published'
+ORDER BY r.kind, a.year, a.id
+`
+
+type ListRelatedAnimeRow struct {
+	ID            int64
+	Slug          string
+	Title         string
+	Kind          AnimeKind
+	Year          int16
+	AgeRating     string
+	ReleaseStatus ReleaseStatus
+	Relation      RelationKind
+}
+
+// Только опубликованные связанные тайтлы; порядок — по виду связи, затем по году.
+func (q *Queries) ListRelatedAnime(ctx context.Context, animeID int64) ([]ListRelatedAnimeRow, error) {
+	rows, err := q.db.Query(ctx, listRelatedAnime, animeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRelatedAnimeRow{}
+	for rows.Next() {
+		var i ListRelatedAnimeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Title,
+			&i.Kind,
+			&i.Year,
+			&i.AgeRating,
+			&i.ReleaseStatus,
+			&i.Relation,
 		); err != nil {
 			return nil, err
 		}

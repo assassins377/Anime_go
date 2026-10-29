@@ -37,6 +37,16 @@ templ Catalog(p view.Page, c view.CatalogPage) {
 							<label><input type="radio" name="kind" value={ o.Value } checked?={ o.Selected }/> { o.Label }</label>
 						}
 					</fieldset>
+					<fieldset>
+						<legend>Статус</legend>
+						<label class="sr" for="f-status">Статус выхода</label>
+						<select id="f-status" name="status">
+							<option value="">Любой</option>
+							for _, o := range c.StatusOptions {
+								<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+							}
+						</select>
+					</fieldset>
 					<div class="filter-actions">
 						<button type="submit">Показать</button>
 						<a class="reset" href={ templ.SafeURL(c.Action) }>Сбросить</a>

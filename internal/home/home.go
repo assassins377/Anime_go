@@ -39,7 +39,7 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 		return h, fmt.Errorf("featured: %w", err)
 	}
 	for _, a := range fs {
-		c := card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating)
+		c := card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus))
 		if a.FeaturedRank.Valid && a.FeaturedRank.Int16 == 1 {
 			c.Badge = "ТОП-1"
 		}
@@ -50,7 +50,7 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 		return h, fmt.Errorf("new in catalog: %w", err)
 	}
 	for _, a := range ns {
-		h.NewInCatalog = append(h.NewInCatalog, card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating))
+		h.NewInCatalog = append(h.NewInCatalog, card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus)))
 	}
 	gs, err := s.Q.ListGenresWithCounts(ctx)
 	if err != nil {
@@ -77,6 +77,7 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 	return h, nil
 }
 
-func card(id int64, slug, title, kind string, year int16, age string) view.Card {
-	return view.Card{Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age, CoverURL: view.Cover(id, slug)}
+func card(id int64, slug, title, kind string, year int16, age, release string) view.Card {
+	return view.Card{Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age,
+		StatusLabel: view.ReleaseLabel(release), CoverURL: view.Cover(id, slug)}
 }

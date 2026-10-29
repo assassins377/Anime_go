@@ -69,12 +69,15 @@ for (const [name, path, adult] of pages) {
   events.length = 0;
   await send("Page.navigate", { url: BASE + path }, s);
   for (let i = 0; i < 100 && !events.some((e) => e.method === "Page.loadEventFired"); i++) await sleep(50);
+  // Ленивые картинки грузим сразу, ждём загрузки; битые картинки — ошибка.
+  await send("Runtime.evaluate", { expression: "Promise.all([...document.images].map(i => { i.loading = 'eager'; return i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 5000); }); }))", awaitPromise: true }, s);
   const { result } = await send("Runtime.evaluate", { expression:
-    "JSON.stringify({vp: !!document.querySelector('meta[name=viewport][content*=device-width]'), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, h: document.documentElement.scrollHeight," +
+    "JSON.stringify({broken: [...document.images].filter(i => !i.naturalWidth).map(i => i.getAttribute('src')).slice(0,3), vp: !!document.querySelector('meta[name=viewport][content*=device-width]'), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, h: document.documentElement.scrollHeight," +
     " wide: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).slice(0,5).map(e => e.tagName + '.' + e.className)})",
     returnByValue: true }, s);
   const m = JSON.parse(result.value);
-  const ok = m.sw <= m.cw && m.vp;
+  const ok = m.sw <= m.cw && m.vp && m.broken.length === 0;
+  if (m.broken.length) m.wide.unshift("битые img: " + m.broken.join(" "));
   if (!ok) fail = 1;
   const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true,
     clip: { x: 0, y: 0, width: W, height: Math.min(m.h, 4000), scale: phone ? 1 / 3 : 1 } }, s);

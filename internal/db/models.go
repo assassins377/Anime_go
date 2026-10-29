@@ -97,24 +97,124 @@ func (ns NullContentStatus) Value() (driver.Value, error) {
 	return string(ns.ContentStatus), nil
 }
 
+type RelationKind string
+
+const (
+	RelationKindSequel      RelationKind = "sequel"
+	RelationKindPrequel     RelationKind = "prequel"
+	RelationKindSideStory   RelationKind = "side_story"
+	RelationKindSpinOff     RelationKind = "spin_off"
+	RelationKindMovie       RelationKind = "movie"
+	RelationKindAlternative RelationKind = "alternative"
+	RelationKindOther       RelationKind = "other"
+)
+
+func (e *RelationKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = RelationKind(s)
+	case string:
+		*e = RelationKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for RelationKind: %T", src)
+	}
+	return nil
+}
+
+type NullRelationKind struct {
+	RelationKind RelationKind
+	Valid        bool // Valid is true if RelationKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullRelationKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.RelationKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.RelationKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullRelationKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.RelationKind), nil
+}
+
+type ReleaseStatus string
+
+const (
+	ReleaseStatusAnnounced ReleaseStatus = "announced"
+	ReleaseStatusOngoing   ReleaseStatus = "ongoing"
+	ReleaseStatusCompleted ReleaseStatus = "completed"
+	ReleaseStatusPaused    ReleaseStatus = "paused"
+	ReleaseStatusCancelled ReleaseStatus = "cancelled"
+)
+
+func (e *ReleaseStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ReleaseStatus(s)
+	case string:
+		*e = ReleaseStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ReleaseStatus: %T", src)
+	}
+	return nil
+}
+
+type NullReleaseStatus struct {
+	ReleaseStatus ReleaseStatus
+	Valid         bool // Valid is true if ReleaseStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReleaseStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ReleaseStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ReleaseStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReleaseStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ReleaseStatus), nil
+}
+
 type Anime struct {
-	ID           int64
-	Slug         string
-	Title        string
-	Synopsis     string
-	Kind         AnimeKind
-	Year         int16
-	AgeRating    string
-	Status       ContentStatus
-	FeaturedRank pgtype.Int2
-	PublishedAt  pgtype.Timestamptz
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID            int64
+	Slug          string
+	Title         string
+	Synopsis      string
+	Kind          AnimeKind
+	Year          int16
+	AgeRating     string
+	Status        ContentStatus
+	FeaturedRank  pgtype.Int2
+	PublishedAt   pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	ReleaseStatus ReleaseStatus
 }
 
 type AnimeGenre struct {
 	AnimeID int64
 	GenreID int64
+}
+
+type AnimeRelation struct {
+	AnimeID   int64
+	RelatedID int64
+	Kind      RelationKind
+	CreatedAt pgtype.Timestamptz
 }
 
 type AnimeStudio struct {

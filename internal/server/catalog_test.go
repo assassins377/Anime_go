@@ -35,15 +35,15 @@ func req(t *testing.T, d Deps, method, path string) *httptest.ResponseRecorder {
 
 func TestCatalogFiltersPassedAndPaged(t *testing.T) {
 	var got catalog.Query
-	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 100}}, http.MethodGet, "/catalog?genre=drama&kind=ova&year=2020&sort=year&page=2&foo=bar")
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 100}}, http.MethodGet, "/catalog?genre=drama&kind=ova&year=2020&status=ongoing&sort=year&page=2&foo=bar")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
-	if got.Genre != "drama" || got.Kind != "ova" || got.Year != 2020 || got.Sort != "year" || got.Page != 2 {
+	if got.Genre != "drama" || got.Kind != "ova" || got.Status != "ongoing" || got.Year != 2020 || got.Sort != "year" || got.Page != 2 {
 		t.Fatalf("%+v", got)
 	}
 	b := rec.Body.String()
-	for _, w := range []string{"Каталог", "Найдено: 100", `aria-current="page"`, "page=3", "/anime/orbit", `method="get"`} {
+	for _, w := range []string{"Каталог", "Найдено: 100", `aria-current="page"`, "page=3", "status=ongoing", `name="status"`, `<option value="ongoing" selected>Выходит</option>`, "/anime/orbit", `method="get"`} {
 		if !strings.Contains(b, w) {
 			t.Errorf("нет %q", w)
 		}
@@ -54,7 +54,7 @@ func TestCatalogFiltersPassedAndPaged(t *testing.T) {
 }
 
 func TestCatalogBadParams400(t *testing.T) {
-	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=rating", "/catalog?kind=x", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2"} {
+	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=rating", "/catalog?kind=x", "/catalog?status=x", "/search?q=a&status=finished", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2"} {
 		if c := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodGet, p).Code; c != http.StatusBadRequest {
 			t.Errorf("%s: %d", p, c)
 		}

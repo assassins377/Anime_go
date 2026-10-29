@@ -86,6 +86,7 @@ HEAD обслуживается для всех GET-маршрутов тем ж
 | `genre` | `/catalog`, `/search` | slug жанра `^[a-z0-9-]{1,64}$` | — |
 | `year` | `/catalog`, `/search` | целое 1950…2100 | — |
 | `kind` | `/catalog`, `/search` | `tv`, `movie`, `ova`, `ona` | — |
+| `status` | `/catalog`, `/search` | статус выхода: `announced`, `ongoing`, `completed`, `paused`, `cancelled` | — |
 | `sort` | `/catalog`, `/search`, `/genres/{slug}`, `/years/{year}` | `new`, `year`, `title` | `new` |
 | `page` | все списки | целое 1…500 | `1` |
 

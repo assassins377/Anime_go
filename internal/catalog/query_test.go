@@ -7,16 +7,19 @@ import (
 )
 
 func TestParseOK(t *testing.T) {
-	v, _ := url.ParseQuery("q=+Фонарь+&genre=slice-of-life&year=2021&kind=ova&sort=title&page=3&utm_source=x")
+	v, _ := url.ParseQuery("q=+Фонарь+&genre=slice-of-life&year=2021&kind=ova&status=ongoing&sort=title&page=3&utm_source=x")
 	q, err := Parse(v)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.Q != "Фонарь" || q.Genre != "slice-of-life" || q.Year != 2021 || q.Kind != "ova" || q.Sort != "title" || q.Page != 3 {
+	if q.Q != "Фонарь" || q.Genre != "slice-of-life" || q.Year != 2021 || q.Kind != "ova" || q.Status != "ongoing" || q.Sort != "title" || q.Page != 3 {
 		t.Fatalf("%+v", q)
 	}
 	if q.Offset() != 48 {
 		t.Fatalf("offset %d", q.Offset())
+	}
+	if got := q.Values(1).Get("status"); got != "ongoing" {
+		t.Fatalf("status не сохраняется в ссылках: %q", got)
 	}
 	if got := q.Values(1).Encode(); strings.Contains(got, "utm") || strings.Contains(got, "page") {
 		t.Fatalf("values %s", got)
@@ -35,6 +38,7 @@ func TestParseBad(t *testing.T) {
 		"page=0", "page=501", "page=abc", "page=-1", "page=1&page=2",
 		"year=1949", "year=2101", "year=20x1",
 		"kind=special", "sort=rating", "sort=popular",
+		"status=released", "status=ONGOING", "status=draft", "status=1", "status=completed&status=ongoing",
 		"genre=Drama", "genre=../x", "genre=a--b",
 		"q=" + strings.Repeat("я", 101),
 	} {

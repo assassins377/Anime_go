@@ -88,7 +88,12 @@ templ cards(cs []view.Card) {
 					}
 					<span class="age">{ c.AgeRating }</span>
 					<strong class="card-title">{ c.Title }</strong>
-					<small>{ c.KindLabel } · { strconv.Itoa(c.Year) }</small>
+					<small>
+						{ c.KindLabel } · { strconv.Itoa(c.Year) }
+						if c.StatusLabel != "" {
+							· { c.StatusLabel }
+						}
+					</small>
 				</a>
 			</li>
 		}

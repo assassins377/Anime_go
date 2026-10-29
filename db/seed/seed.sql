@@ -2,7 +2,7 @@
 -- Только фактические метаданные (названия, год, число серий, студия, жанры); описания написаны заново,
 -- обложки — SVG-заглушки, видео нет. Идемпотентен: перезаливает каталог целиком.
 BEGIN;
-TRUNCATE episodes, anime_genres, anime_studios, anime, genres, studios RESTART IDENTITY;
+TRUNCATE anime_relations, episodes, anime_genres, anime_studios, anime, genres, studios RESTART IDENTITY;
 
 INSERT INTO genres (slug, name) VALUES
  ('action','Экшен'),('adventure','Приключения'),('comedy','Комедия'),('drama','Драма'),('fantasy','Фэнтези'),
@@ -14,12 +14,14 @@ INSERT INTO studios (slug, name) VALUES
  ('cloverworks','CloverWorks'),('comix-wave-films','CoMix Wave Films'),('studio-ghibli','Studio Ghibli'),
  ('kyoto-animation','Kyoto Animation'),('gainax','Gainax'),('tatsunoko','Tatsunoko Production'),('ufotable','ufotable'),
  ('mappa','MAPPA'),('production-ig','Production I.G'),('a-1-pictures','A-1 Pictures'),('kinema-citrus','Kinema Citrus'),
- ('trigger','Trigger'),('science-saru','Science SARU'),('artland','Artland'),('satelight','Satelight');
+ ('trigger','Trigger'),('science-saru','Science SARU'),('artland','Artland'),('satelight','Satelight'),
+ ('jc-staff','J.C.Staff');
 
 -- n — порядок добавления (1 — самый старый), eps — число серий, studios/genres — слаги через запятую.
 CREATE TEMP TABLE seed_anime (n int, slug text, title text, synopsis text, kind anime_kind, year int, age text,
-  featured int, eps int, studios text, genres text, status content_status) ON COMMIT DROP;
-INSERT INTO seed_anime VALUES
+  featured int, eps int, studios text, genres text, status content_status,
+  release release_status DEFAULT 'completed') ON COMMIT DROP;
+INSERT INTO seed_anime (n, slug, title, synopsis, kind, year, age, featured, eps, studios, genres, status) VALUES
  (1,'fullmetal-alchemist-brotherhood','Стальной алхимик: Братство','Fullmetal Alchemist: Brotherhood. Два брата-алхимика платят страшную цену за попытку вернуть мать и отправляются искать философский камень, а находят заговор, охвативший всю страну.','tv',2009,'16+',1,64,'bones','action,adventure,fantasy,drama','published'),
  (2,'steins-gate','Врата Штейна','Steins;Gate. Чудаковатый изобретатель из Акихабары случайно собирает машину, отправляющую сообщения в прошлое, и быстро понимает, что каждое изменение имеет свою цену.','tv',2011,'16+',3,24,'white-fox','sci-fi,thriller,drama','published'),
  (3,'cowboy-bebop','Ковбой Бибоп','Cowboy Bebop. Команда охотников за головами на потрёпанном корабле летает по колонизированной Солнечной системе, гоняясь за наградами и собственным прошлым.','tv',1998,'16+',4,26,'sunrise','sci-fi,action,drama','published'),
@@ -44,13 +46,22 @@ INSERT INTO seed_anime VALUES
  (22,'spy-x-family','Семья шпиона','Spy x Family. Шпиону для задания нужна семья, и он берёт в дом девочку-телепата и жену, которая втайне работает наёмной убийцей.','tv',2022,'16+',NULL,25,'wit-studio,cloverworks','comedy,action,slice-of-life','published'),
  (23,'cyberpunk-edgerunners','Киберпанк: Бегущие по краю','Cyberpunk: Edgerunners. Уличный парень из Найт-Сити ставит военный имплант и становится наёмником, всё глубже погружаясь в кровавый мир корпораций.','ona',2022,'18+',NULL,10,'trigger','sci-fi,action','published'),
  (24,'frieren','Провожающая в последний путь Фрирен','Sousou no Frieren. Эльфийка-маг переживает своих товарищей по победе над Королём демонов и отправляется в новое путешествие, чтобы понять людей.','tv',2023,'16+',2,28,'madhouse','fantasy,adventure,drama','published'),
- (25,'draft-unreleased-one','Черновик: не опубликован','Скрытая запись для проверки 404.','tv',2026,'18+',NULL,3,'madhouse','drama','draft'),
- (26,'draft-unreleased-two','Черновик: второй','Скрытая запись для проверки 404.','ova',2026,'18+',NULL,2,'bones','comedy','draft');
+ (25,'one-punch-man-season-2','Ванпанчмен 2','One Punch Man 2nd Season. Сайтама всё так же скучает, а тем временем охотник на героев Гаро бросает вызов всей ассоциации.','tv',2019,'16+',NULL,12,'jc-staff','action,comedy','published'),
+ (26,'mob-psycho-100-ii','Моб Психо 100 II','Mob Psycho 100 II. Моб взрослеет, учится принимать собственные решения и сталкивается с организацией, которая хочет переделать мир с помощью экстрасенсов.','tv',2019,'16+',NULL,13,'bones','action,comedy,school','published'),
+ (27,'demon-slayer-mugen-train','Клинок, рассекающий демонов: Бесконечный поезд','Kimetsu no Yaiba: Mugen Ressha-hen. Танджиро и друзья вместе с одним из сильнейших мечников корпуса расследуют исчезновения пассажиров ночного поезда.','movie',2020,'16+',NULL,1,'ufotable','action,fantasy','published'),
+ (28,'jujutsu-kaisen-0','Магическая битва 0','Jujutsu Kaisen 0. Юноша, которого преследует проклятие погибшей подруги детства, поступает в токийскую школу магов. Предыстория основного сериала.','movie',2021,'16+',NULL,1,'mappa','action,fantasy,school','published'),
+ (29,'frieren-season-2','Провожающая в последний путь Фрирен 2','Sousou no Frieren 2nd Season. Путешествие Фрирен и её учеников продолжается на север, к месту, где покоятся души героев.','tv',2026,'16+',NULL,10,'madhouse','fantasy,adventure,drama','published'),
+ (30,'frieren-season-3','Провожающая в последний путь Фрирен 3','Sousou no Frieren 3rd Season. Третий сезон объявлен; серии на сайте появятся после выхода.','tv',2027,'16+',NULL,0,'madhouse','fantasy,adventure,drama','published'),
+ (31,'draft-unreleased-one','Черновик: не опубликован','Скрытая запись для проверки 404.','tv',2026,'18+',NULL,3,'madhouse','drama','draft'),
+ (32,'draft-unreleased-two','Черновик: второй','Скрытая запись для проверки 404.','ova',2026,'18+',NULL,2,'bones','comedy','draft');
 
-INSERT INTO anime (slug, title, synopsis, kind, year, age_rating, status, featured_rank, published_at, created_at)
-SELECT slug, title, synopsis, kind, year, age, status, featured,
-       CASE WHEN status = 'published' THEN now() - (30 - n) * interval '1 day' - interval '6 hour' END,
-       now() - (30 - n) * interval '1 day' - interval '6 hour'
+-- Статус выхода на октябрь 2026 (по AniList): всё вышло, кроме объявленного 3-го сезона «Фрирен».
+UPDATE seed_anime SET release = 'announced' WHERE slug = 'frieren-season-3';
+
+INSERT INTO anime (slug, title, synopsis, kind, year, age_rating, status, featured_rank, release_status, published_at, created_at)
+SELECT slug, title, synopsis, kind, year, age, status, featured, release,
+       CASE WHEN status = 'published' THEN now() - (40 - n) * interval '1 day' - interval '6 hour' END,
+       now() - (40 - n) * interval '1 day' - interval '6 hour'
 FROM seed_anime ORDER BY n;
 
 INSERT INTO anime_genres (anime_id, genre_id)
@@ -61,8 +72,21 @@ SELECT a.id, st.id FROM seed_anime s JOIN anime a USING (slug) JOIN studios st O
 -- Серии: у нечётных сериалов две последние серии ещё черновики (проверка 404 на неопубликованном эпизоде).
 INSERT INTO episodes (anime_id, number, title, status, published_at)
 SELECT a.id, e.n, CASE WHEN s.eps = 1 THEN 'Фильм' ELSE 'Серия ' || e.n END, st.status,
-       CASE WHEN st.status = 'published' THEN now() - ((s.eps - e.n) * 30 + (30 - s.n) * 5) * interval '1 hour' END
+       CASE WHEN st.status = 'published' THEN now() - ((s.eps - e.n) * 30 + (40 - s.n) * 5) * interval '1 hour' END
 FROM seed_anime s JOIN anime a USING (slug), generate_series(1, s.eps) AS e(n),
 LATERAL (SELECT CASE WHEN s.status = 'published' AND (s.eps = 1 OR s.n % 2 = 0 OR e.n <= s.eps - 2)
                      THEN 'published'::content_status ELSE 'draft' END AS status) st;
+
+-- Связанные тайтлы (в обе стороны). Связь с черновиком в выдачу не попадает.
+INSERT INTO anime_relations (anime_id, related_id, kind)
+SELECT a.id, b.id, r.kind::relation_kind
+FROM (VALUES
+  ('one-punch-man','one-punch-man-season-2','sequel'), ('one-punch-man-season-2','one-punch-man','prequel'),
+  ('mob-psycho-100','mob-psycho-100-ii','sequel'), ('mob-psycho-100-ii','mob-psycho-100','prequel'),
+  ('demon-slayer','demon-slayer-mugen-train','movie'), ('demon-slayer-mugen-train','demon-slayer','prequel'),
+  ('jujutsu-kaisen','jujutsu-kaisen-0','prequel'), ('jujutsu-kaisen-0','jujutsu-kaisen','sequel'),
+  ('frieren','frieren-season-2','sequel'), ('frieren-season-2','frieren','prequel'),
+  ('frieren-season-2','frieren-season-3','sequel'), ('frieren-season-3','frieren-season-2','prequel'),
+  ('frieren','draft-unreleased-one','other')
+) AS r(a, b, kind) JOIN anime a ON a.slug = r.a JOIN anime b ON b.slug = r.b;
 COMMIT;

@@ -35,7 +35,7 @@ var samples = map[string][]sample{
 	"GET /":              {{"/", 200, "published"}},
 	"GET /age":           {{"/age", 200, "static"}},
 	"POST /age":          {}, // поток подтверждения и CSRF — internal/server/age_test.go
-	"GET /catalog":       {{"/catalog", 200, "published"}, {"/catalog?kind=ova&sort=title", 200, "published"}, {"/catalog?page=501", 400, "bad"}},
+	"GET /catalog":       {{"/catalog", 200, "published"}, {"/catalog?kind=ova&sort=title", 200, "published"}, {"/catalog?status=announced", 200, "published"}, {"/catalog?status=finished", 400, "bad"}, {"/catalog?page=501", 400, "bad"}},
 	"GET /search":        {{"/search?q=%D1%84%D0%BE%D0%BD%D0%B0%D1%80%D1%8C", 200, "published"}, {"/search?q=draft", 200, "draft"}, {"/search", 200, "static"}},
 	"GET /genres":        {{"/genres", 200, "published"}},
 	"GET /genres/{slug}": {{"/genres/drama", 200, "published"}, {"/genres/no-such", 404, "missing"}, {"/genres/BAD!", 404, "bad"}},
@@ -189,8 +189,8 @@ func TestL1AcceptanceWalk(t *testing.T) {
 		t.Errorf("сумма счётчиков годов %d, опубликованных %d", sum, pubYears)
 	}
 	// Каталог: ровно опубликованные, черновиков нет на всех страницах выдачи.
-	if b := do(http.MethodGet, "/catalog", true).Body.String(); !strings.Contains(b, "Найдено: 24") {
-		t.Error("каталог: ожидалось 24 опубликованных")
+	if b := do(http.MethodGet, "/catalog", true).Body.String(); !strings.Contains(b, "Найдено: 30") {
+		t.Error("каталог: ожидалось 30 опубликованных")
 	}
 	if b := do(http.MethodGet, "/sitemap.xml", false).Body.String(); strings.Contains(b, "/anime/") || strings.Contains(b, "draft") {
 		t.Error("sitemap содержит тайтлы или черновики")

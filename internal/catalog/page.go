@@ -19,6 +19,9 @@ func BuildPage(action string, q Query, l view.Listing) view.CatalogPage {
 	for _, k := range KindValues {
 		p.KindOptions = append(p.KindOptions, view.Option{Value: k, Label: kindLabels[k], Selected: k == q.Kind})
 	}
+	for _, s := range StatusValues {
+		p.StatusOptions = append(p.StatusOptions, view.Option{Value: s, Label: view.ReleaseLabel(s), Selected: s == q.Status})
+	}
 	for _, s := range SortValues {
 		p.SortOptions = append(p.SortOptions, view.Option{Value: s, Label: sortLabels[s], Selected: s == q.Sort})
 	}

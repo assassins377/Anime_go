@@ -27,7 +27,9 @@ type Card struct {
 	Year      int
 	AgeRating string
 	CoverURL  string
-	Badge     string // ручной бейдж подборки, например «ТОП-1»
+	Badge     string // ручной бейдж подборки («ТОП-1») или вид связи («Сиквел»)
+	// StatusLabel — статус выхода по-русски («Вышел»); пусто — не показывать.
+	StatusLabel string
 }
 
 // URL — ссылка на страницу тайтла.
@@ -99,6 +101,42 @@ func (h Home) YearGroups() []YearGroup {
 // FrameURL — собственная заглушка кадра (для плиток жанров) по порядковому номеру.
 func FrameURL(i int) string {
 	return fmt.Sprintf("/static/placeholders/frame-%02d.svg", i%8+1)
+}
+
+// ReleaseLabel переводит статус выхода (enum release_status).
+func ReleaseLabel(s string) string {
+	switch s {
+	case "announced":
+		return "Анонсировано"
+	case "ongoing":
+		return "Выходит"
+	case "completed":
+		return "Вышел"
+	case "paused":
+		return "Пауза"
+	case "cancelled":
+		return "Отменён"
+	}
+	return ""
+}
+
+// RelationLabel переводит вид связи тайтлов (enum relation_kind).
+func RelationLabel(s string) string {
+	switch s {
+	case "sequel":
+		return "Сиквел"
+	case "prequel":
+		return "Приквел"
+	case "side_story":
+		return "Побочная история"
+	case "spin_off":
+		return "Спин-офф"
+	case "movie":
+		return "Фильм"
+	case "alternative":
+		return "Альтернативная версия"
+	}
+	return "Другое"
 }
 
 // KindLabel переводит тип тайтла.
@@ -183,15 +221,16 @@ type PageLink struct {
 // CatalogPage — всё для шаблона каталога/поиска.
 type CatalogPage struct {
 	Listing
-	Action      string // /catalog или /search
-	Heading     string
-	Q           string
-	Searched    bool // /search: был ли запрос
-	KindOptions []Option
-	SortOptions []Option
-	Pages       []PageLink
-	Page        int
-	TotalPages  int
+	Action        string // /catalog или /search
+	Heading       string
+	Q             string
+	Searched      bool // /search: был ли запрос
+	KindOptions   []Option
+	StatusOptions []Option
+	SortOptions   []Option
+	Pages         []PageLink
+	Page          int
+	TotalPages    int
 }
 
 // Named — slug + имя (жанр, студия).
@@ -220,6 +259,9 @@ type AnimePage struct {
 	Genres    []Named
 	Studios   []Named
 	Episodes  []EpisodeRef
+	// StatusLabel — статус выхода; Related — опубликованные связанные тайтлы (Badge — вид связи).
+	StatusLabel string
+	Related     []Card
 }
 
 // EpisodePage — страница эпизода (только метаданные, видео в L1 нет).

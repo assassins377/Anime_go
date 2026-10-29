@@ -86,8 +86,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	if n := tables(t, sqldb); n != 6 {
-		t.Fatalf("после up ожидалось 6 таблиц, есть %d", n)
+	if n := tables(t, sqldb); n != 7 {
+		t.Fatalf("после up ожидалось 7 таблиц, есть %d", n)
 	}
 	if _, err := p.DownTo(ctx, 0); err != nil {
 		t.Fatalf("down: %v", err)
@@ -122,8 +122,8 @@ func TestSeedAndPublishedOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) < 20 || len(list) > 30 {
-		t.Fatalf("опубликованных тайтлов %d, ожидалось 20–30", len(list))
+	if len(list) != 30 {
+		t.Fatalf("опубликованных тайтлов %d, ожидалось 30", len(list))
 	}
 	for _, a := range list {
 		if strings.HasPrefix(a.Slug, "draft-") {
@@ -163,7 +163,7 @@ func TestCatalogServiceOnSeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all.Total != 24 || len(all.Cards) != 24 {
+	if all.Total != 30 || len(all.Cards) != 24 {
 		t.Fatalf("total %d cards %d", all.Total, len(all.Cards))
 	}
 	for _, q := range []catalog.Query{
@@ -203,8 +203,21 @@ func TestCatalogServiceOnSeed(t *testing.T) {
 		t.Fatal("несуществующий жанр должен давать пустой список")
 	}
 	p2, _ := svc.List(ctx, catalog.Query{Sort: "new", Page: 2})
-	if len(p2.Cards) != 0 {
-		t.Fatal("на seed всего одна страница")
+	if len(p2.Cards) != 6 {
+		t.Fatalf("на второй странице ожидалось 6, получено %d", len(p2.Cards))
+	}
+	ann, _ := svc.List(ctx, catalog.Query{Status: "announced", Sort: "new", Page: 1})
+	if ann.Total != 1 || ann.Cards[0].Slug != "frieren-season-3" || ann.Cards[0].StatusLabel != "Анонсировано" {
+		t.Fatalf("фильтр status=announced: %+v", ann)
+	}
+	done, _ := svc.List(ctx, catalog.Query{Status: "completed", Kind: "movie", Sort: "new", Page: 1})
+	if done.Total != 5 {
+		t.Fatalf("status=completed&kind=movie: %d", done.Total)
+	}
+	for _, st := range []string{"ongoing", "paused", "cancelled"} {
+		if l, _ := svc.List(ctx, catalog.Query{Status: st, Sort: "new", Page: 1}); l.Total != 0 {
+			t.Fatalf("status=%s: %d", st, l.Total)
+		}
 	}
 }
 
@@ -250,5 +263,83 @@ func TestPagesServiceOnSeed(t *testing.T) {
 	}
 	if _, err := svc.GenreName(ctx, "nope"); err != catalog.ErrNotFound {
 		t.Fatal(err)
+	}
+}
+
+func TestReleaseStatusAndRelations(t *testing.T) {
+	url := tempDB(t)
+	ctx := context.Background()
+	p, _ := provider(t, url)
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, dbfiles.Seed); err != nil {
+		t.Fatal(err)
+	}
+	id := func(slug string) (n int64) {
+		if err := pool.QueryRow(ctx, `SELECT id FROM anime WHERE slug = $1`, slug).Scan(&n); err != nil {
+			t.Fatal(slug, err)
+		}
+		return n
+	}
+	fr, fr2 := id("frieren"), id("frieren-season-2")
+	// Значение по умолчанию и проверка enum.
+	var st string
+	if err := pool.QueryRow(ctx, `INSERT INTO anime (slug, title, kind, year) VALUES ('rs-default', 'x', 'tv', 2020) RETURNING release_status`).Scan(&st); err != nil || st != "completed" {
+		t.Fatalf("default release_status: %q %v", st, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE anime SET release_status = 'finished' WHERE slug = 'rs-default'`); err == nil {
+		t.Fatal("недопустимый release_status принят")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE anime SET release_status = NULL WHERE slug = 'rs-default'`); err == nil {
+		t.Fatal("NULL release_status принят")
+	}
+	// Ограничения связей.
+	for name, q := range map[string]string{
+		"самосвязь":       fmt.Sprintf(`INSERT INTO anime_relations VALUES (%d, %d, 'other')`, fr, fr),
+		"дубль пары":      fmt.Sprintf(`INSERT INTO anime_relations VALUES (%d, %d, 'spin_off')`, fr, fr2),
+		"неизвестный вид": fmt.Sprintf(`INSERT INTO anime_relations VALUES (%d, %d, 'remake')`, fr2, id("cowboy-bebop")),
+		"нет тайтла":      fmt.Sprintf(`INSERT INTO anime_relations VALUES (%d, 999999, 'other')`, fr),
+	} {
+		if _, err := pool.Exec(ctx, q); err == nil {
+			t.Errorf("%s: вставка должна падать", name)
+		}
+	}
+	q := db.New(pool)
+	rel, err := q.ListRelatedAnime(ctx, fr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rel) != 1 || rel[0].Slug != "frieren-season-2" || rel[0].Relation != db.RelationKindSequel {
+		t.Fatalf("frieren: только опубликованный сиквел, без черновика: %+v", rel)
+	}
+	// Снятие с публикации скрывает связь.
+	if _, err := pool.Exec(ctx, `UPDATE anime SET status = 'draft', published_at = NULL WHERE id = $1`, fr2); err != nil {
+		t.Fatal(err)
+	}
+	if rel, _ = q.ListRelatedAnime(ctx, fr); len(rel) != 0 {
+		t.Fatalf("черновик в связанных: %+v", rel)
+	}
+	// Удаление тайтла удаляет связи (ON DELETE CASCADE).
+	if _, err := pool.Exec(ctx, `DELETE FROM anime WHERE id = $1`, fr2); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM anime_relations WHERE anime_id = $1 OR related_id = $1`, fr2).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("связи удалённого тайтла: %d %v", n, err)
+	}
+	// Страница тайтла через сервис: статус и связанное.
+	svc := catalog.Service{Q: q}
+	a, err := svc.Anime(ctx, "jujutsu-kaisen")
+	if err != nil || a.StatusLabel != "Вышел" || len(a.Related) != 1 || a.Related[0].Badge != "Приквел" || a.Related[0].Slug != "jujutsu-kaisen-0" {
+		t.Fatalf("jujutsu-kaisen: %+v %v", a.Related, err)
+	}
+	if b, _ := svc.Anime(ctx, "cowboy-bebop"); len(b.Related) != 0 {
+		t.Fatalf("у Ковбоя Бибопа связей нет: %+v", b.Related)
 	}
 }
