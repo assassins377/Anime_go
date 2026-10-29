@@ -1,0 +1,41 @@
+# Тестовый сервер hentaiplus.com.ru: автоматический HTTPS (Let's Encrypt), www → apex, HTTP → HTTPS. Ставится в /etc/caddy/Caddyfile.
+{
+	servers {
+		timeouts {
+			read_header 5s
+			read_body 10s
+			write 30s
+			idle 60s
+		}
+		max_header_size 64KB
+	}
+}
+
+www.hentaiplus.com.ru {
+	redir https://hentaiplus.com.ru{uri} permanent
+}
+
+hentaiplus.com.ru {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-X-Powered-By
+	}
+	reverse_proxy 127.0.0.1:8081 {
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 20s
+		}
+	}
+	log {
+		output file /var/log/caddy/goanime.log {
+			roll_size 50MiB
+			roll_keep 5
+		}
+		format json
+	}
+}

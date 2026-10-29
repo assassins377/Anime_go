@@ -1,0 +1,23 @@
+[Unit]
+Description=GO_anime_1 web (Hentaiplus)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=goanime
+Group=goanime
+WorkingDirectory=/opt/anime_go
+EnvironmentFile=/opt/anime_go/.env
+ExecStart=/opt/anime_go/bin/web
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/anime_go
+
+[Install]
+WantedBy=multi-user.target
