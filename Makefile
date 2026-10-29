@@ -10,7 +10,7 @@ CSS_OUT := web/static/app.css
 -include .env
 export
 
-.PHONY: setup dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet lint vuln staticcheck
+.PHONY: setup dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet lint vuln staticcheck backup restore-test mobile-check
 
 # Одна команда с чистого окружения: .env из примера (если нет), БД, миграции, seed.
 setup:
@@ -107,6 +107,16 @@ vuln:
 	else echo "⚠ govulncheck не установлен (make lint-tools) — пропуск"; [ -z "$$CI" ] || exit 1; fi
 
 lint: staticcheck vuln
+
+backup:
+	scripts/backup.sh
+
+restore-test:
+	scripts/restore-test.sh
+
+# Мобильная проверка 375px (headless Chromium из кэша Playwright); сервер должен работать на APP_ADDR.
+mobile-check:
+	node scripts/mobile-check.mjs
 
 check: fmt-check generate-check vet check-rules staticcheck test
 

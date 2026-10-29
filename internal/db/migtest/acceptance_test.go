@@ -1,0 +1,204 @@
+package migtest
+
+// Приёмка L1 (срез 9): обход всего реестра docs/route-matrix.md на реальной БД с seed.
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	dbfiles "goanime/db"
+	"goanime/internal/catalog"
+	"goanime/internal/db"
+	"goanime/internal/flags"
+	"goanime/internal/home"
+	"goanime/internal/server"
+)
+
+type sample struct {
+	path  string
+	code  int    // с cookie подтверждения возраста
+	state string // published | draft | missing | bad | static
+}
+
+// samples — пути для каждой строки реестра со статусом «есть». Строка без примеров ломает тест.
+var samples = map[string][]sample{
+	"GET /livez":         {{"/livez", 200, "static"}},
+	"GET /readyz":        {{"/readyz", 200, "static"}},
+	"GET /static*":       {{"/static/app.css", 200, "static"}, {"/static/placeholders/cover-01.svg", 200, "static"}, {"/static/nope.css", 404, "missing"}},
+	"GET /":              {{"/", 200, "published"}},
+	"GET /age":           {{"/age", 200, "static"}},
+	"POST /age":          {}, // поток подтверждения и CSRF — internal/server/age_test.go
+	"GET /catalog":       {{"/catalog", 200, "published"}, {"/catalog?kind=ova&sort=title", 200, "published"}, {"/catalog?page=501", 400, "bad"}},
+	"GET /search":        {{"/search?q=%D1%84%D0%BE%D0%BD%D0%B0%D1%80%D1%8C", 200, "published"}, {"/search?q=draft", 200, "draft"}, {"/search", 200, "static"}},
+	"GET /genres":        {{"/genres", 200, "published"}},
+	"GET /genres/{slug}": {{"/genres/drama", 200, "published"}, {"/genres/no-such", 404, "missing"}, {"/genres/BAD!", 404, "bad"}},
+	"GET /years/{year}":  {{"/years/2021", 200, "published"}, {"/years/2099", 200, "missing"}, {"/years/1800", 404, "bad"}},
+	"GET /anime/{slug}": {
+		{"/anime/lantern-after-rain", 200, "published"}, {"/anime/draft-unreleased-one", 404, "draft"},
+		{"/anime/no-such", 404, "missing"}, {"/anime/BAD_slug", 404, "bad"},
+	},
+	"GET /anime/{slug}/episodes/{n}": {
+		{"/anime/lantern-after-rain/episodes/1", 200, "published"}, {"/anime/draft-unreleased-one/episodes/1", 404, "draft"},
+		{"/anime/lantern-after-rain/episodes/9999", 404, "missing"}, {"/anime/lantern-after-rain/episodes/x", 404, "bad"},
+	},
+	"GET /help":        {{"/help", 200, "static"}},
+	"GET /privacy":     {{"/privacy", 200, "static"}},
+	"GET /terms":       {{"/terms", 200, "static"}},
+	"GET /robots.txt":  {{"/robots.txt", 200, "static"}},
+	"GET /sitemap.xml": {{"/sitemap.xml", 200, "static"}},
+}
+
+const root = "../../../"
+
+var exempt = map[string]bool{"/livez": true, "/readyz": true, "/age": true, "/help": true, "/privacy": true, "/terms": true, "/robots.txt": true, "/sitemap.xml": true}
+
+// Элементы выше L1 (матрица 1.3) и признаки черновиков, которых не должно быть ни на одной странице.
+var forbidden = []string{"Статьи", "Войти", "Топ по оценкам", "★", "Обратная связь", `href="/articles`, `href="/login`, `href="/top`, `href="/admin`, `href="/feedback`, `href="/en`,
+	"draft-unreleased", "Черновик:", "<video", "/media/hls"}
+
+func registry(t *testing.T) []string {
+	b, err := os.ReadFile(root + "docs/route-matrix.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	s = s[strings.Index(s, "## Реестр"):]
+	s = s[:strings.Index(s[3:], "\n## ")+3]
+	row := regexp.MustCompile("(?m)^\\| `([^`]+)` \\| ([A-Z]+) \\|.*\\| есть \\|$")
+	var out []string
+	for _, m := range row.FindAllStringSubmatch(s, -1) {
+		out = append(out, m[2]+" "+m[1])
+	}
+	return out
+}
+
+func TestL1AcceptanceWalk(t *testing.T) {
+	url := tempDB(t)
+	ctx := context.Background()
+	p, _ := provider(t, url)
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, dbfiles.Seed); err != nil {
+		t.Fatal(err)
+	}
+	fl, err := flags.Load(root + "config/flags.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := db.New(pool)
+	h := server.New(server.Deps{DB: pool, Home: home.Service{Q: q}, Catalog: catalog.Service{Q: q}, Pages: catalog.Service{Q: q},
+		Flags: fl, StaticDir: root + "web/static", BaseURL: "https://example.org"})
+	do := func(method, path string, adult bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		if adult {
+			r = server.Adult(r)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	reg := registry(t)
+	if len(reg) < 15 {
+		t.Fatalf("реестр: %d строк «есть»", len(reg))
+	}
+	var notFound string
+	for _, key := range reg {
+		ss, ok := samples[key]
+		if !ok {
+			t.Errorf("%s: в реестре «есть», но нет примеров для приёмочного обхода", key)
+			continue
+		}
+		for _, s := range ss {
+			rec := do(http.MethodGet, s.path, true)
+			if rec.Code != s.code {
+				t.Errorf("GET %s (%s): %d, ждали %d", s.path, s.state, rec.Code, s.code)
+				continue
+			}
+			body := rec.Body.String()
+			if rec.Code == 404 && strings.HasPrefix(s.path, "/anime/") {
+				if notFound == "" {
+					notFound = body
+				} else if body != notFound {
+					t.Errorf("%s: тело 404 отличается (черновик различим)", s.path)
+				}
+			}
+			for _, f := range forbidden {
+				if strings.Contains(body, f) {
+					t.Errorf("GET %s: найдено %q", s.path, f)
+				}
+			}
+			for _, k := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options"} {
+				if rec.Header().Get(k) == "" {
+					t.Errorf("GET %s: нет %s", s.path, k)
+				}
+			}
+			if hd := do(http.MethodHead, s.path, true); hd.Code != s.code || hd.Body.Len() != 0 {
+				t.Errorf("HEAD %s: %d len %d", s.path, hd.Code, hd.Body.Len())
+			}
+			path := strings.SplitN(s.path, "?", 2)[0]
+			anon := do(http.MethodGet, s.path, false)
+			gated := !exempt[path] && !strings.HasPrefix(path, "/static/")
+			if gated && (anon.Code != http.StatusSeeOther || !strings.HasPrefix(anon.Header().Get("Location"), "/age?next=")) {
+				t.Errorf("без cookie %s: %d %q", s.path, anon.Code, anon.Header().Get("Location"))
+			}
+			if !gated && anon.Code != s.code {
+				t.Errorf("без cookie (вне барьера) %s: %d, ждали %d", s.path, anon.Code, s.code)
+			}
+			if gated && strings.Contains(anon.Body.String(), "Фонарь") {
+				t.Errorf("без cookie %s: контент каталога до подтверждения", s.path)
+			}
+		}
+	}
+
+	// Счётчики жанров/годов/типов считают только опубликованное.
+	var pubLinks, pubYears int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM anime_genres ag JOIN anime a ON a.id = ag.anime_id WHERE a.status = 'published'`).Scan(&pubLinks); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM anime WHERE status = 'published'`).Scan(&pubYears); err != nil {
+		t.Fatal(err)
+	}
+	gs, _ := q.ListGenresWithCounts(ctx)
+	sum := 0
+	for _, g := range gs {
+		sum += int(g.AnimeCount)
+	}
+	if sum != pubLinks {
+		t.Errorf("сумма счётчиков жанров %d, опубликованных связей %d", sum, pubLinks)
+	}
+	ys, _ := q.ListYearsWithCounts(ctx)
+	sum = 0
+	for _, y := range ys {
+		sum += int(y.AnimeCount)
+	}
+	if sum != pubYears {
+		t.Errorf("сумма счётчиков годов %d, опубликованных %d", sum, pubYears)
+	}
+	// Каталог: ровно опубликованные, черновиков нет на всех страницах выдачи.
+	if b := do(http.MethodGet, "/catalog", true).Body.String(); !strings.Contains(b, "Найдено: 16") {
+		t.Error("каталог: ожидалось 16 опубликованных")
+	}
+	if b := do(http.MethodGet, "/sitemap.xml", false).Body.String(); strings.Contains(b, "/anime/") || strings.Contains(b, "draft") {
+		t.Error("sitemap содержит тайтлы или черновики")
+	}
+	// Скрытые (уровень выше L1) маршруты не зарегистрированы: 404 с cookie.
+	for _, p := range []string{"/login", "/admin", "/admin/anime", "/feedback", "/articles", "/top", "/en", "/media/hls/x.m3u8"} {
+		if c := do(http.MethodGet, p, true).Code; c != 404 {
+			t.Errorf("скрытый маршрут %s: %d", p, c)
+		}
+	}
+}

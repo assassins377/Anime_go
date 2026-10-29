@@ -32,3 +32,6 @@ Thumbs.db
 
 # Собранный CSS (make css)
 /web/static/app.css
+
+# Резервные копии БД (scripts/backup.sh)
+/backups/
