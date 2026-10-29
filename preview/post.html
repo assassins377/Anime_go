@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Почему анонс может молчать — Hentaiplus</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-nav="posts" data-auth="guest">
+  <a class="skip" href="#content">К содержанию</a>
+    <button class="overlay" type="button" hidden></button>
+    <header>
+      <div class="wrap top">
+        <div class="brandline">
+          <a class="brand" href="index.html">Hentaiplus</a>
+          <details class="lang desktop-lang">
+      <summary><span data-i18n="langLabel">Русский</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="lang-menu">
+        <button type="button" data-locale="ru" aria-pressed="true">Русский</button>
+        <button type="button" data-locale="en" aria-pressed="false">English</button>
+      </div>
+    </details>
+        </div>
+        <form class="search" role="search" action="search.html" method="get">
+          <label class="sr" for="q" data-i18n="searchLabel">Поиск по сайту</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" name="q" type="search" placeholder="Поиск..." data-i18n-placeholder="searchPh" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </form>
+        <div class="actions">
+          <button class="icon-btn search-open" type="button" aria-expanded="false" aria-controls="q"><span class="sr">Поиск</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          <button class="icon-btn menu-open" type="button" aria-expanded="false" aria-controls="subnav"><span class="sr">Меню</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <a class="login guest-only" href="login.html"><span data-i18n="login">ВОЙТИ</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+          <div class="user-menu user-only">
+            <button class="avatar-btn" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="account-menu" aria-label="Открыть меню профиля"><span class="avatar" data-name="Reader"></span></button>
+            <div class="account-menu" id="account-menu" role="menu" hidden>
+              <a role="menuitem" href="user.html">Профиль</a>
+              <a role="menuitem" href="studio-edit.html">Создать</a>
+              <a role="menuitem" href="settings.html">Настройки</a>
+              <a role="menuitem" href="admin.html">Админ-панель</a>
+              <a role="menuitem" href="index.html">Выйти</a>
+            </div>
+          </div>
+          <a class="icon-btn bell user-only" href="notifications.html" aria-label="Уведомления: есть непрочитанные"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot" aria-hidden="true"></span></a>
+        </div>
+      </div>
+      <nav class="wrap subnav" id="subnav" aria-label="Разделы">
+        <div class="mobile-only lang-row">
+          <button type="button" data-locale="ru">Русский</button>
+          <button type="button" data-locale="en">English</button>
+        </div>
+        <a href="index.html" data-nav="home" data-i18n="home">Главная</a>
+        <a href="catalog.html" data-nav="catalog" data-i18n="catalog">Каталог</a>
+        <a href="genres.html" data-nav="genres" data-i18n="genres">Жанры</a>
+        <a href="posts.html" data-nav="posts" data-i18n="posts">Статьи</a>
+      </nav>
+    </header>
+  <main class="wrap" id="content">
+  <p class="crumbs"><a href="posts.html">Статьи</a> <span>/</span> <span>Пост</span></p>
+  <article class="post-body">
+    <h1>Почему анонс может молчать</h1>
+    <p class="muted"><a href="author.html">Мина</a> · 2 марта 2026 · правка от 3 марта</p>
+    <p>Анонс на сайте — это статус тайтла, а не обещание даты плеера. Пока нет прав и готового HLS, кнопка серии не появляется.</p>
+    <div class="row-actions" aria-label="Реакция на статью">
+      <button class="react" type="button" data-react="like" aria-pressed="false" aria-label="Нравится, 12"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1V9z"/></svg><span>12</span></button>
+    </div>
+    <p id="post-react" class="form-status" role="status" hidden></p>
+  </article>
+  <article class="post-body" id="second">
+    <h1>Как устроен финал «Пепла академии»</h1>
+    <p class="muted"><a href="author.html">Мина</a> · 18 января 2026</p>
+    <p>Финал держится на экзаменационном листе, который огонь не берёт. Город сжигают, чтобы эту работу не прочитали, а не ради победы.</p>
+    <p>Оценка 8.6 сходится с этим устройством: ставка понятна, лишнего героизма нет. Вторая серия ещё в обработке, третья снята по сроку прав.</p>
+    <div class="row-actions" aria-label="Реакция на статью">
+      <button class="react" type="button" data-react="like" aria-pressed="false" aria-label="Нравится, 4"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1V9z"/></svg><span>4</span></button>
+    </div>
+    <p class="form-status" role="status" hidden></p>
+  </article>
+  <section class="section"><h2>Комментарии</h2>
+    <ol class="comments">
+      <li>
+        <p class="comment-meta"><a href="author.html">Мина</a> <span class="muted">· 2 марта 2026</span></p>
+        <p>Дата выхода появится вместе с правами.</p>
+      </li>
+    </ol>
+    <form class="composer" data-static-form data-message="Комментарий в примере не публикуется."><label for="c">Комментарий</label><textarea id="c" maxlength="5000"></textarea><button class="send" type="submit">Отправить</button><p class="form-status" hidden></p></form>
+  </section>
+</main>
+  <footer class="wrap footer">
+      <a href="terms.html" data-i18n="terms">Условия использования</a>
+      <a href="privacy.html" data-i18n="privacy">Политика конфиденциальности</a>
+      <a href="cookies.html" data-i18n="cookies">Файлы cookie</a>
+      <a href="community.html" data-i18n="community">Правила сообщества</a>
+      <a href="copyright.html" data-i18n="copyright">Правообладателям</a>
+      <a href="legal-donations.html">Пожертвования</a>
+      <a href="legal-age.html">Возраст</a>
+      <a href="feedback.html">Обратная связь</a>
+      <a href="posts.html">Статьи</a>
+      <a href="donate.html">Поддержать</a>
+      <button type="button" id="cookie-open">Настройки cookie</button>
+      <span data-i18n="exampleNote">Статический пример.</span>
+    </footer>
+    <dialog id="cookie-dialog">
+      <form>
+        <h2>Файлы cookie</h2>
+        <label><input type="checkbox" checked disabled> Необходимые, сессия и безопасность</label>
+        <label><input type="checkbox" name="analytics"> Аналитика просмотров</label>
+        <p class="fine" data-i18n="cookieStub">Необходимые cookie для входа и безопасности работают всегда. Аналитика включается только после согласия.</p>
+        <button class="black" type="submit" style="width:auto;padding:0 18px">Сохранить</button>
+        <button class="textbtn" type="button" data-close style="margin-top:8px">Закрыть</button>
+      </form>
+    </dialog>
+  <script src="data.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

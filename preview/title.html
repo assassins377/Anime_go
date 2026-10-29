@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тайтл — Hentaiplus</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-nav="catalog" data-auth="guest">
+  <a class="skip" href="#content">К содержанию</a>
+    <button class="overlay" type="button" hidden></button>
+    <header>
+      <div class="wrap top">
+        <div class="brandline">
+          <a class="brand" href="index.html">Hentaiplus</a>
+          <details class="lang desktop-lang">
+      <summary><span data-i18n="langLabel">Русский</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="lang-menu">
+        <button type="button" data-locale="ru" aria-pressed="true">Русский</button>
+        <button type="button" data-locale="en" aria-pressed="false">English</button>
+      </div>
+    </details>
+        </div>
+        <form class="search" role="search" action="search.html" method="get">
+          <label class="sr" for="q" data-i18n="searchLabel">Поиск по сайту</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" name="q" type="search" placeholder="Поиск..." data-i18n-placeholder="searchPh" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </form>
+        <div class="actions">
+          <button class="icon-btn search-open" type="button" aria-expanded="false" aria-controls="q"><span class="sr">Поиск</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          <button class="icon-btn menu-open" type="button" aria-expanded="false" aria-controls="subnav"><span class="sr">Меню</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <a class="login guest-only" href="login.html"><span data-i18n="login">ВОЙТИ</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+          <div class="user-menu user-only">
+            <button class="avatar-btn" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="account-menu" aria-label="Открыть меню профиля"><span class="avatar" data-name="Reader"></span></button>
+            <div class="account-menu" id="account-menu" role="menu" hidden>
+              <a role="menuitem" href="user.html">Профиль</a>
+              <a role="menuitem" href="studio-edit.html">Создать</a>
+              <a role="menuitem" href="settings.html">Настройки</a>
+              <a role="menuitem" href="admin.html">Админ-панель</a>
+              <a role="menuitem" href="index.html">Выйти</a>
+            </div>
+          </div>
+          <a class="icon-btn bell user-only" href="notifications.html" aria-label="Уведомления: есть непрочитанные"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot" aria-hidden="true"></span></a>
+        </div>
+      </div>
+      <nav class="wrap subnav" id="subnav" aria-label="Разделы">
+        <div class="mobile-only lang-row">
+          <button type="button" data-locale="ru">Русский</button>
+          <button type="button" data-locale="en">English</button>
+        </div>
+        <a href="index.html" data-nav="home" data-i18n="home">Главная</a>
+        <a href="catalog.html" data-nav="catalog" data-i18n="catalog">Каталог</a>
+        <a href="genres.html" data-nav="genres" data-i18n="genres">Жанры</a>
+        <a href="posts.html" data-nav="posts" data-i18n="posts">Статьи</a>
+      </nav>
+    </header>
+  <main class="wrap" id="content" data-plain-title>
+  <p class="crumbs"><a href="catalog.html">Каталог</a> <span>/</span> <span id="t-crumb">Тайтл</span></p>
+  <article class="hero">
+    <div class="poster-col">
+      <figure class="poster">
+        <img id="t-poster" alt="" src="HK7Gg3maoAAN_6T.jpeg">
+        <span class="age" id="t-age">12+</span>
+      </figure>
+      <div class="poster-actions" id="t-actions">
+        <a class="poster-action" href="login-password.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21 12 17 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg><span data-i18n="bookmark">В закладки</span></a>
+        <a class="poster-action" href="login-password.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span data-i18n="notify">Уведомлять о сериях</span></a>
+      </div>
+    </div>
+    <div>
+      <h1 id="t-name">Тайтл</h1>
+      <p class="prose" id="t-missing" hidden>В этом примере нет карточки с таким адресом.</p>
+      <div id="t-hero-extra">
+        <p class="aliases" id="t-aliases" hidden><strong data-i18n="aliases">Другие названия:</strong> <span id="t-alias-list"></span></p>
+        <p class="meta">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span id="t-rate-label">Нет оценок</span></span>
+          <a href="#comments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="t-comments-label">Нет комментариев</span></a>
+        </p>
+        <div class="chips" id="t-chips"></div>
+        <div class="kv" id="t-studios"><span class="k" data-i18n="studios">Студии:</span></div>
+        <div class="kv" id="t-genres"><span class="k" data-i18n="genresLabel">Жанры:</span></div>
+        <p class="kv" id="t-quality" hidden><span class="k">Качество:</span> <span id="t-quality-value"></span></p>
+        <h2 class="covers-title" data-i18n="covers">Обложки</h2>
+        <button class="cover" type="button" id="open-cover"><img id="t-cover" alt="Обложка" src="HK7Gg3maoAAN_6T.jpeg"></button>
+        <a class="report" href="login-password.html" data-i18n="report">Пожаловаться на тайтл</a>
+      </div>
+    </div>
+  </article>
+  <div id="t-extra">
+    <section class="frames" id="t-frames" hidden aria-labelledby="frames-title">
+      <h2 id="frames-title">Кадры</h2>
+      <div class="frame-row">
+        <button class="frame" type="button" data-frame><img src="image/7bcbda6edf8e262b983320cd61fa3c571010ab92.jpg" alt="Кадр: приветствие с балкона над парадом"></button>
+        <button class="frame" type="button" data-frame><img src="image/f173984b4bfd4f6636334ada0363cc58fc5dc87e.jpg" alt="Кадр: рынок и объявление"></button>
+        <button class="frame" type="button" data-frame><img src="image/fef325d52f06f52fb491ffd99eb71f79bbec5d46.jpg" alt="Кадр: красноволосый мужчина на площади"></button>
+        <button class="frame" type="button" data-frame><img src="image/ff83c274171207c08cd56e6d8c13ad4f78716518.jpg" alt="Кадр: портрет девушки"></button>
+      </div>
+    </section>
+    <section class="section" aria-labelledby="desc-title">
+      <h2 id="desc-title" data-i18n="descTitle">Описание</h2>
+      <p class="prose" id="t-text">Серии на этой странице не опубликованы.</p>
+      <p><a class="trailer" href="https://example.com/trailer" target="_blank" rel="noopener noreferrer"><span data-i18n="trailer">Трейлер</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></a></p>
+      <p class="fine" data-i18n="trailerNote">Внешняя ссылка. Ролик на страницу не встраивается.</p>
+    </section>
+    <section class="section" aria-labelledby="score-title">
+      <h2 id="score-title" data-i18n="scoreTitle">Оценка</h2>
+      <p class="scoreline"><span data-i18n="scoreLabel">Оценка:</span> <span id="t-star" class="rate-star star-none" aria-hidden="true">★</span> <strong id="t-score">—</strong> <span class="count" id="t-votes"></span></p>
+      <fieldset class="scores">
+        <legend data-i18n="yourScore">Ваша оценка</legend>
+        <a class="score" href="login-password.html">1</a>
+        <a class="score" href="login-password.html">2</a>
+        <a class="score" href="login-password.html">3</a>
+        <a class="score" href="login-password.html">4</a>
+        <a class="score" href="login-password.html">5</a>
+        <a class="score" href="login-password.html">6</a>
+        <a class="score" href="login-password.html">7</a>
+        <a class="score" href="login-password.html">8</a>
+        <a class="score" href="login-password.html">9</a>
+        <a class="score" href="login-password.html">10</a>
+      </fieldset>
+      <p class="fine" data-i18n="scoreHint">Гость оценку не сохраняет. После входа её можно поставить, изменить или снять.</p>
+      <p class="fine" id="t-views" hidden></p>
+      <div class="row-actions" aria-label="Реакция на тайтл">
+        <button class="react" type="button" data-react="like" aria-pressed="false" aria-label="Нравится, 0"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1V9z"/></svg><span id="t-like">0</span></button>
+        <button class="react" type="button" data-react="dislike" aria-pressed="false" aria-label="Не нравится, 0"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm0 12-4.34 4.34L12 14H3v-2l3-7h9v10zm4-12h4v12h-4V3z"/></svg><span id="t-dislike">0</span></button>
+      </div>
+      <p id="t-react" class="form-status" role="status" hidden></p>
+    </section>
+    <section class="section" aria-labelledby="ep-title">
+      <h2 id="ep-title" data-i18n="epTitle">Серии</h2>
+      <div id="t-episodes"></div>
+    </section>
+    <section class="section" id="t-related" hidden aria-labelledby="rel-title">
+      <h2 id="rel-title" data-i18n="relTitle">Связанные тайтлы</h2>
+      <div class="cards" id="t-related-list"></div>
+    </section>
+    <section class="section" id="comments" aria-labelledby="comments-title">
+      <h2 id="comments-title" data-i18n="commentsTitle">Комментарии</h2>
+      <p class="prose" id="t-comments-empty">Комментариев пока нет.</p>
+      <ol class="comments" id="t-comments-thread" hidden>
+        <li>
+          <p class="comment-meta"><a href="author.html">Мина</a> <span class="supporter">Сторонник</span> <span class="muted">· 18 января 2026</span></p>
+          <p>Финал держится на экзаменационном листе, а не на пожаре. Город сжигают, чтобы эту работу так и не прочитали.</p>
+          <div class="comment-actions">
+            <button class="textbtn" type="button" data-comment-action="reply" aria-expanded="false">Ответить</button>
+            <button class="textbtn" type="button" data-comment-action="edit" aria-expanded="false">Редактировать</button>
+            <button class="textbtn" type="button" data-comment-action="report" aria-expanded="false">Пожаловаться</button>
+          </div>
+          <div class="comment-panel" data-comment-panel="reply" hidden>
+            <label>Ответ<textarea maxlength="5000"></textarea></label>
+            <a class="send" href="login-password.html">Отправить</a>
+            <p class="fine">Чтобы ответить, войдите.</p>
+          </div>
+          <div class="comment-panel" data-comment-panel="edit" hidden>
+            <label>Текст<textarea maxlength="5000">Финал держится на экзаменационном листе, а не на пожаре. Город сжигают, чтобы эту работу так и не прочитали.</textarea></label>
+            <p class="fine">В примере правка не сохраняется. Автор может изменить текст только 15 минут после публикации.</p>
+          </div>
+          <div class="comment-panel" data-comment-panel="report" hidden>
+            <p class="fine">Жалоба в примере не отправляется. После входа её можно оставить один раз.</p>
+            <p><a href="login-password.html">Войти и пожаловаться</a></p>
+          </div>
+          <ol>
+            <li>
+              <p class="comment-meta"><a href="user.html">Reader</a> <span class="reply-to">в ответ <a href="author.html">Мине</a></span> <span class="muted">· 19 января 2026</span></p>
+              <p>В <a href="episode.html">первой серии</a> это уже видно: пепел в кадре раньше, чем объяснение.</p>
+              <div class="comment-actions">
+                <button class="textbtn" type="button" data-comment-action="reply" aria-expanded="false">Ответить</button>
+                <button class="textbtn" type="button" data-comment-action="edit" aria-expanded="false">Редактировать</button>
+                <button class="textbtn" type="button" data-comment-action="report" aria-expanded="false">Пожаловаться</button>
+              </div>
+              <div class="comment-panel" data-comment-panel="reply" hidden>
+                <label>Ответ<textarea maxlength="5000"></textarea></label>
+                <a class="send" href="login-password.html">Отправить</a>
+                <p class="fine">Чтобы ответить, войдите.</p>
+              </div>
+              <div class="comment-panel" data-comment-panel="edit" hidden>
+                <label>Текст<textarea maxlength="5000">В первой серии это уже видно: пепел в кадре раньше, чем объяснение.</textarea></label>
+                <p class="fine">В примере правка не сохраняется. Автор может изменить текст только 15 минут после публикации.</p>
+              </div>
+              <div class="comment-panel" data-comment-panel="report" hidden>
+                <p class="fine">Жалоба в примере не отправляется. После входа её можно оставить один раз.</p>
+                <p><a href="login-password.html">Войти и пожаловаться</a></p>
+              </div>
+            </li>
+          </ol>
+        </li>
+        <li>
+          <p class="comment-meta"><span>Кира</span> <span class="muted">· 2 февраля 2026</span></p>
+          <p>Вторая серия всё ещё в обработке, так что об архиве пока рано спорить. Третью сняли по сроку прав, и это честно написано в списке.</p>
+          <div class="comment-actions">
+            <button class="textbtn" type="button" data-comment-action="reply" aria-expanded="false">Ответить</button>
+            <button class="textbtn" type="button" data-comment-action="edit" aria-expanded="false">Редактировать</button>
+            <button class="textbtn" type="button" data-comment-action="report" aria-expanded="false">Пожаловаться</button>
+          </div>
+          <div class="comment-panel" data-comment-panel="reply" hidden>
+            <label>Ответ<textarea maxlength="5000"></textarea></label>
+            <a class="send" href="login-password.html">Отправить</a>
+            <p class="fine">Чтобы ответить, войдите.</p>
+          </div>
+          <div class="comment-panel" data-comment-panel="edit" hidden>
+            <label>Текст<textarea maxlength="5000">Вторая серия всё ещё в обработке, так что об архиве пока рано спорить. Третью сняли по сроку прав, и это честно написано в списке.</textarea></label>
+            <p class="fine">В примере правка не сохраняется. Автор может изменить текст только 15 минут после публикации.</p>
+          </div>
+          <div class="comment-panel" data-comment-panel="report" hidden>
+            <p class="fine">Жалоба в примере не отправляется. После входа её можно оставить один раз.</p>
+            <p><a href="login-password.html">Войти и пожаловаться</a></p>
+          </div>
+        </li>
+        <li>
+          <p class="comment-meta"><a href="author.html">Мина</a> <span class="supporter">Сторонник</span> <span class="muted">· 3 марта 2026</span></p>
+          <p>Оценка 8.6 здесь сходится с тем, как сезон заканчивается: ставка понятна, а лишнего героизма нет. Разбор финала лежит в <a href="post.html#second">статье</a>.</p>
+          <div class="comment-actions">
+            <button class="textbtn" type="button" data-comment-action="reply" aria-expanded="false">Ответить</button>
+            <button class="textbtn" type="button" data-comment-action="edit" aria-expanded="false">Редактировать</button>
+            <button class="textbtn" type="button" data-comment-action="report" aria-expanded="false">Пожаловаться</button>
+          </div>
+          <div class="comment-panel" data-comment-panel="reply" hidden>
+            <label>Ответ<textarea maxlength="5000"></textarea></label>
+            <a class="send" href="login-password.html">Отправить</a>
+            <p class="fine">Чтобы ответить, войдите.</p>
+          </div>
+          <div class="comment-panel" data-comment-panel="edit" hidden>
+            <label>Текст<textarea maxlength="5000">Оценка 8.6 здесь сходится с тем, как сезон заканчивается: ставка понятна, а лишнего героизма нет. Разбор финала лежит в статье.</textarea></label>
+            <p class="fine">В примере правка не сохраняется. Автор может изменить текст только 15 минут после публикации.</p>
+          </div>
+          <div class="comment-panel" data-comment-panel="report" hidden>
+            <p class="fine">Жалоба в примере не отправляется. После входа её можно оставить один раз.</p>
+            <p><a href="login-password.html">Войти и пожаловаться</a></p>
+          </div>
+        </li>
+      </ol>
+      <form class="composer" id="comment-form">
+        <label for="comment" data-i18n="commentLabel">Комментарий</label>
+        <textarea id="comment" name="comment" maxlength="5000"></textarea>
+        <a class="send" href="login-password.html" data-i18n="send">Отправить</a>
+        <p class="fine" data-i18n="commentHint">Чтобы отправить комментарий, войдите. Длина текста — от 2 до 5000 символов.</p>
+      </form>
+    </section>
+    <dialog id="lightbox"><button class="dialog-close" type="button" id="light-close">Закрыть</button><div id="light-body"></div></dialog>
+  </div>
+</main>
+  <footer class="wrap footer">
+      <a href="terms.html" data-i18n="terms">Условия использования</a>
+      <a href="privacy.html" data-i18n="privacy">Политика конфиденциальности</a>
+      <a href="cookies.html" data-i18n="cookies">Файлы cookie</a>
+      <a href="community.html" data-i18n="community">Правила сообщества</a>
+      <a href="copyright.html" data-i18n="copyright">Правообладателям</a>
+      <a href="legal-donations.html">Пожертвования</a>
+      <a href="legal-age.html">Возраст</a>
+      <a href="feedback.html">Обратная связь</a>
+      <a href="posts.html">Статьи</a>
+      <a href="donate.html">Поддержать</a>
+      <button type="button" id="cookie-open">Настройки cookie</button>
+      <span data-i18n="exampleNote">Статический пример.</span>
+    </footer>
+    <dialog id="cookie-dialog">
+      <form>
+        <h2>Файлы cookie</h2>
+        <label><input type="checkbox" checked disabled> Необходимые, сессия и безопасность</label>
+        <label><input type="checkbox" name="analytics"> Аналитика просмотров</label>
+        <p class="fine" data-i18n="cookieStub">Необходимые cookie для входа и безопасности работают всегда. Аналитика включается только после согласия.</p>
+        <button class="black" type="submit" style="width:auto;padding:0 18px">Сохранить</button>
+        <button class="textbtn" type="button" data-close style="margin-top:8px">Закрыть</button>
+      </form>
+    </dialog>
+  <script src="data.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

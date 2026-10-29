@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Каталог — Hentaiplus</title>
+  <meta name="description" content="Каталог аниме Hentaiplus: фильтры по жанрам, годам, типам, статусам и студиям.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body data-page="catalog">
+  <a class="skip" href="#content">К содержанию</a>
+
+  <header class="topbar">
+    <div class="topbar-row">
+      <a class="brand" href="index.html">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/><path d="M12 6.6 8.2 4.5M12 6.6l3.8-2.1M12 17.4l-3.8 2.1M12 17.4l3.8 2.1M6.2 9.6 3 8.4M6.2 14.4 3 15.6M17.8 9.6l3.2-1.2M17.8 14.4l3.2 1.2"/>
+        </svg>
+        <span>Hentaiplus</span>
+      </a>
+
+      <div class="lang">
+        <button class="lang-btn" type="button" data-lang-toggle aria-expanded="false">
+          <span data-lang-label>Русский</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="lang-menu" hidden data-lang-menu>
+          <button type="button" data-locale="ru" aria-pressed="true">Русский</button>
+          <button type="button" data-locale="en" aria-pressed="false">English</button>
+        </div>
+      </div>
+
+      <div class="mid">
+        <form class="search" role="search" action="../search.html" method="get">
+          <label class="sr" for="q">Поиск по каталогу</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" name="q" type="search" placeholder="Поиск..." autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </form>
+        <button class="assist" type="button" data-assist>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9l5.6.4-4.3 3.6 1.4 5.5L12 15.4 7.4 18.5l1.4-5.5L4.5 9.4 10.1 9z"/></svg>
+          <span>Спросить редактора</span>
+          <kbd>Ctrl+I</kbd>
+        </button>
+      </div>
+
+      <div class="tail">
+        <a class="tail-link" href="../catalog.html">Каталог аниме</a>
+        <a class="cta" href="../episode.html?slug=nagatoro&amp;episode=1">Смотреть серию
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </a>
+        <button class="icon-btn" type="button" aria-label="Открыть чат поддержки">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button class="menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-controls="side">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          Меню
+        </button>
+      </div>
+    </div>
+
+    <nav class="subnav" aria-label="Разделы документации">
+      <div class="subnav-row">
+        <a href="index.html">Начало работы</a>
+        <a href="catalog.html" aria-current="page">Каталог</a>
+        <a href="../genres.html">Жанры</a>
+        <a href="title.html">Тайтлы</a>
+        <a href="../posts.html">Статьи</a>
+        <a href="../community.html">Справочник</a>
+        <a href="index.html#news">Что нового</a>
+        <a href="../feedback.html">Ресурсы</a>
+        <span class="subnav-spacer"></span>
+      </div>
+    </nav>
+  </header>
+
+  <div class="docs">
+    <aside class="side" id="side">
+      <div class="side-group">
+        <p class="side-title">Разделы каталога</p>
+        <ul class="side-list">
+          <li><a class="side-link" href="index.html">Обзор</a></li>
+          <li>
+            <button class="side-link current" type="button" data-expander aria-expanded="true">
+              Фильтры
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <ul class="side-sub">
+              <li><a class="side-link current" href="#genres">Жанры</a></li>
+              <li><a class="side-link" href="#years">Годы</a></li>
+              <li><a class="side-link" href="#types">Типы</a></li>
+              <li><a class="side-link" href="#status">Статусы</a></li>
+            </ul>
+          </li>
+          <li><a class="side-link" href="title.html">Страница тайтла</a></li>
+          <li><a class="side-link" href="../episode.html?slug=nagatoro&amp;episode=1">Просмотр серии</a></li>
+        </ul>
+      </div>
+
+      <div class="side-group">
+        <p class="side-title">Быстрый переход</p>
+        <ul class="side-list">
+          <li><a class="side-link" href="#latest">Последние серии</a></li>
+          <li><a class="side-link" href="#trending">В тренде</a></li>
+          <li><a class="side-link" href="#top">Топ по оценкам</a></li>
+          <li><a class="side-link" href="#announce">Анонсы</a></li>
+        </ul>
+      </div>
+
+      <div class="side-group">
+        <p class="side-title">Правила каталога</p>
+        <ul class="side-list">
+          <li><a class="side-link" href="index.html#rights">Права на материалы</a></li>
+          <li><a class="side-link" href="../legal-age.html">Возрастные метки</a></li>
+          <li><a class="side-link" href="../community.html">Правила сообщества</a></li>
+        </ul>
+        <p class="side-meta">Фильтры остаются в адресе страницы.</p>
+      </div>
+    </aside>
+
+    <main class="content" id="content">
+      <p class="eyebrow">Каталог</p>
+      <div class="head-title">
+        <h1>Все тайтлы, отфильтрованные по адресу страницы</h1>
+        <div class="split">
+          <button type="button" data-copy-page>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
+            <span data-copy-label>Копировать страницу</span>
+          </button>
+          <span class="divider" aria-hidden="true"></span>
+          <button class="chev-btn" type="button" data-copy-menu-toggle aria-expanded="false" aria-label="Другие способы копирования">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="lede">Каталог работает без JavaScript: фильтры отправляются обычной формой и остаются в адресе, поэтому страницу можно переслать или сохранить.</p>
+
+      <div class="callout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6h.01" stroke-linecap="round"/></svg>
+        <p>Анонсы не имеют открытых серий: у них есть только внешняя ссылка на трейлер. Если в результатах много анонсов, снимите фильтр по статусу. <a href="index.html#rights">Почему так</a>.</p>
+      </div>
+
+      <h2 id="genres">Жанры</h2>
+      <p>Жанры — основной способ нарезки каталога. Один тайтл может относиться к нескольким жанрам сразу, поэтому сумма счётчиков больше числа тайтлов.</p>
+      <ul class="filter-list">
+        <li><a href="../genre.html?slug=drama">Драма<span class="count">6</span></a></li>
+        <li><a href="../genre.html?slug=adventure">Приключения<span class="count">4</span></a></li>
+        <li><a href="../genre.html?slug=fantasy">Фэнтези<span class="count">4</span></a></li>
+        <li><a href="../genre.html?slug=thriller">Триллер<span class="count">4</span></a></li>
+        <li><a href="../genre.html?slug=scifi">Научная фантастика<span class="count">3</span></a></li>
+        <li><a href="../genre.html?slug=slice">Повседневность<span class="count">2</span></a></li>
+        <li><a href="../genre.html?slug=comedy">Комедия<span class="count">2</span></a></li>
+        <li><a href="../genre.html?slug=sports">Спорт<span class="count">2</span></a></li>
+        <li><a href="../genre.html?slug=detective">Детектив<span class="count">1</span></a></li>
+        <li><a href="../genre.html?slug=mystery">Мистика<span class="count">1</span></a></li>
+        <li><a href="../genre.html?slug=horror">Ужасы<span class="count">1</span></a></li>
+        <li><a href="../genre.html?slug=music">Музыка<span class="count">1</span></a></li>
+        <li><a href="../genre.html?slug=romance">Романтика<span class="count">1</span></a></li>
+        <li><a href="../genre.html?slug=mecha">Меха<span class="count">1</span></a></li>
+      </ul>
+
+      <h2 id="years">Годы</h2>
+      <p>Выпуски сгруппированы по году выхода. Десятилетия открываются как диапазон, а не как список тайтлов.</p>
+      <ul class="filter-list">
+        <li><a href="../year.html?year=2026">2026<span class="count">2</span></a></li>
+        <li><a href="../year.html?year=2025">2025<span class="count">2</span></a></li>
+        <li><a href="../year.html?year=2024">2024<span class="count">1</span></a></li>
+        <li><a href="../year.html?year=2023">2023<span class="count">2</span></a></li>
+        <li><a href="../year.html?year=2022">2022<span class="count">2</span></a></li>
+        <li><a href="../year.html?year=2021">2021<span class="count">1</span></a></li>
+        <li><a href="../year.html?year=2020">2020<span class="count">1</span></a></li>
+        <li><a href="../year.html?year=2019">2019<span class="count">2</span></a></li>
+        <li><a href="../year.html?year=1998">1998<span class="count">1</span></a></li>
+        <li><a href="../year.html?year=1995">1995<span class="count">1</span></a></li>
+      </ul>
+
+      <h2 id="types">Типы</h2>
+      <ul class="filter-list">
+        <li><a href="../catalog.html?type=tv">ТВ сериал<span class="count">8</span></a></li>
+        <li><a href="../catalog.html?type=ona">ONA<span class="count">2</span></a></li>
+        <li><a href="../catalog.html?type=movie">Фильм<span class="count">3</span></a></li>
+        <li><a href="../catalog.html?type=ova">OVA<span class="count">1</span></a></li>
+      </ul>
+
+      <h2 id="status">Статусы</h2>
+      <ul class="filter-list">
+        <li><a href="../catalog.html?status=completed">Вышел<span class="count">11</span></a></li>
+        <li><a href="../catalog.html?status=ongoing">Выходит<span class="count">1</span></a></li>
+        <li><a href="../catalog.html?status=announced">Анонсировано<span class="count">2</span></a></li>
+        <li><a href="../catalog.html?status=paused">Пауза<span class="count">1</span></a></li>
+      </ul>
+
+      <h2 id="latest">Последние серии</h2>
+      <p>Общий список публикаций, а не история просмотра. Порядок задаётся датой добавления.</p>
+      <div class="card-grid">
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">16+</span>
+            <img src="../posters/nagatoro.jpg" alt="Постер: Не издевайся, Нагаторо-сан">
+          </div>
+          <p class="card-title">Не издевайся, Нагаторо-сан</p>
+          <p class="card-meta">Сезон 2, серия 1</p>
+          <p class="card-score is-out">★ Вышел</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">6+</span>
+            <img src="../kv2.webp" alt="Постер: Тихий корт">
+          </div>
+          <p class="card-title">Тихий корт</p>
+          <p class="card-meta">Серия 8 · 12 октября 2026</p>
+          <p class="card-score is-on">★ Выходит</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">16+</span>
+            <img src="../akame_ga_kill_anime_poster_by_kuromekenobi_dmx0tvu.jpg" alt="Постер: Пепел академии">
+          </div>
+          <p class="card-title">Пепел академии</p>
+          <p class="card-meta">Серия 3 · 4 октября 2026</p>
+          <p class="card-score is-out">★ Вышел</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">12+</span>
+            <img src="../imgi_83_kv-01.O-6c_8mg_Z1prnkW.jpeg" alt="Постер: Письма с орбиты">
+          </div>
+          <p class="card-title">Письма с орбиты</p>
+          <p class="card-meta">Серия 6 · 28 сентября 2026</p>
+          <p class="card-score is-out">★ Вышел</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">12+</span>
+            <img src="../posters/spy.jpg" alt="Постер: Семья шпиона">
+          </div>
+          <p class="card-title">Семья шпиона</p>
+          <p class="card-meta">Серия 12 · 21 сентября 2026</p>
+          <p class="card-score is-out">★ Вышел</p>
+        </a>
+      </div>
+
+      <h2 id="trending">В тренде</h2>
+      <p>Самые обсуждаемые тайтлы недели. Рейтинг пересчитывается по активности зрителей, а не по оценке.</p>
+      <div class="card-grid">
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="badge">ТОП-1</span>
+            <span class="age-mini">16+</span>
+            <img src="../akame_ga_kill_anime_poster_by_kuromekenobi_dmx0tvu.jpg" alt="Постер: Пепел академии">
+          </div>
+          <p class="card-title">Пепел академии</p>
+          <p class="card-meta">2024 · Вышел</p>
+          <p class="card-score">★ 8.6 (128)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="badge">Популярное</span>
+            <span class="age-mini">6+</span>
+            <img src="../kv2.webp" alt="Постер: Тихий корт">
+          </div>
+          <p class="card-title">Тихий корт</p>
+          <p class="card-meta">2025 · Выходит</p>
+          <p class="card-score">★ 7.9 (54)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="badge">ТОП-2</span>
+            <span class="age-mini">12+</span>
+            <img src="../imgi_83_kv-01.O-6c_8mg_Z1prnkW.jpeg" alt="Постер: Письма с орбиты">
+          </div>
+          <p class="card-title">Письма с орбиты</p>
+          <p class="card-meta">2022 · Вышел</p>
+          <p class="card-score">★ 9.1 (210)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">16+</span>
+            <img src="../kv02.webp" alt="Постер: Ночной чертёж">
+          </div>
+          <p class="card-title">Ночной чертёж</p>
+          <p class="card-meta">2023 · Вышел</p>
+          <p class="card-score">★ 7.4 (36)</p>
+        </a>
+      </div>
+
+      <h2 id="top">Топ по оценкам</h2>
+      <p>Лучшие тайтлы по мнению зрителей. Учитываются только оценки, подтверждённые голосованием; у тайтлов с десятью оценками и больше в каталог попадает всё, что опубликовано.</p>
+      <div class="card-grid">
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">16+</span>
+            <img src="../posters/frieren.jpg" alt="Постер: Провожающая в последний путь Фрирен">
+          </div>
+          <p class="card-title">Провожающая в последний путь Фрирен</p>
+          <p class="card-meta">2023 · Вышел</p>
+          <p class="card-score">★ 9.1 (213 823)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">18+</span>
+            <img src="../posters/kimetsu.jpg" alt="Постер: Клинок, рассекающий демонов">
+          </div>
+          <p class="card-title">Клинок, рассекающий демонов</p>
+          <p class="card-meta">2019 · Вышел</p>
+          <p class="card-score">★ 8.2 (549 987)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">12+</span>
+            <img src="../posters/violet.png" alt="Постер: Вайолет Эвергарден">
+          </div>
+          <p class="card-title">Вайолет Эвергарден</p>
+          <p class="card-meta">2018 · Вышел</p>
+          <p class="card-score">★ 8.5 (226 902)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">16+</span>
+            <img src="../posters/bebop.png" alt="Постер: Ковбой Бибоп">
+          </div>
+          <p class="card-title">Ковбой Бибоп</p>
+          <p class="card-meta">1998 · Вышел</p>
+          <p class="card-score">★ 8.6 (170 305)</p>
+        </a>
+      </div>
+
+      <h2 id="announce">Анонсы</h2>
+      <p>У анонсов нет открытых серий. Вместо плеера показывается внешняя ссылка на трейлер, а сама серия остаётся недоступной до подтверждения прав.</p>
+      <div class="card-grid">
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">18+</span>
+            <img src="../kv00.webp" alt="Постер: Необыкновенный неудачник">
+          </div>
+          <p class="card-title">Необыкновенный неудачник: Дневник переродившегося S-ранга</p>
+          <p class="card-meta">2025 · Анонсировано</p>
+          <p class="card-score">Нет оценок</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">12+</span>
+            <img src="../HK7Gg3maoAAN_6T.jpeg" alt="Постер: Черновик героя">
+          </div>
+          <p class="card-title">Черновик героя</p>
+          <p class="card-meta">2026 · Анонсировано</p>
+          <p class="card-score">Нет оценок</p>
+        </a>
+      </div>
+    </main>
+
+    <aside class="toc" aria-label="На этой странице">
+      <div class="toc-head">
+        <button class="toc-collapse" type="button" data-toc-toggle aria-expanded="true" aria-label="Свернуть оглавление">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h7"/></svg>
+        <span>На этой странице</span>
+      </div>
+      <ul class="toc-list" data-toc-list>
+        <li><a href="#genres">Жанры</a></li>
+        <li><a href="#years">Годы</a></li>
+        <li><a href="#types">Типы</a></li>
+        <li><a href="#status">Статусы</a></li>
+        <li><a href="#latest">Последние серии</a></li>
+        <li><a href="#trending">В тренде</a></li>
+        <li><a href="#top">Топ по оценкам</a></li>
+        <li><a href="#announce">Анонсы</a></li>
+      </ul>
+      <p class="toc-note">Счётчики взяты из демонстрационных данных preview/data.js.</p>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-row">
+      <span>© 2026 Hentaiplus</span>
+      <span class="sep">·</span>
+      <a href="../terms.html">Условия использования</a>
+      <a href="../privacy.html">Политика конфиденциальности</a>
+      <a href="../cookies.html">Файлы cookie</a>
+      <a href="../community.html">Правила сообщества</a>
+      <a href="../copyright.html">Правообладателям</a>
+      <a href="../feedback.html">Обратная связь</a>
+      <span class="sep">·</span>
+      <span>Статический пример.</span>
+    </div>
+  </footer>
+
+  <script src="docs.js"></script>
+</body>
+</html>

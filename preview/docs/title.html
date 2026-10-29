@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Пепел академии — Hentaiplus</title>
+  <meta name="description" content="Страница тайтла в документационной вёрстке: описание, серии, оценка и связанные тайтлы.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body data-page="title">
+  <a class="skip" href="#content">К содержанию</a>
+
+  <header class="topbar">
+    <div class="topbar-row">
+      <a class="brand" href="index.html">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/><path d="M12 6.6 8.2 4.5M12 6.6l3.8-2.1M12 17.4l-3.8 2.1M12 17.4l3.8 2.1M6.2 9.6 3 8.4M6.2 14.4 3 15.6M17.8 9.6l3.2-1.2M17.8 14.4l3.2 1.2"/>
+        </svg>
+        <span>Hentaiplus</span>
+      </a>
+
+      <div class="lang">
+        <button class="lang-btn" type="button" data-lang-toggle aria-expanded="false">
+          <span data-lang-label>Русский</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="lang-menu" hidden data-lang-menu>
+          <button type="button" data-locale="ru" aria-pressed="true">Русский</button>
+          <button type="button" data-locale="en" aria-pressed="false">English</button>
+        </div>
+      </div>
+
+      <div class="mid">
+        <form class="search" role="search" action="../search.html" method="get">
+          <label class="sr" for="q">Поиск по каталогу</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" name="q" type="search" placeholder="Поиск..." autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </form>
+        <button class="assist" type="button" data-assist>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9l5.6.4-4.3 3.6 1.4 5.5L12 15.4 7.4 18.5l1.4-5.5L4.5 9.4 10.1 9z"/></svg>
+          <span>Спросить редактора</span>
+          <kbd>Ctrl+I</kbd>
+        </button>
+      </div>
+
+      <div class="tail">
+        <a class="tail-link" href="../catalog.html">Каталог аниме</a>
+        <a class="cta" href="../episode.html?slug=ash&amp;episode=1">Смотреть серию
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </a>
+        <button class="icon-btn" type="button" aria-label="Открыть чат поддержки">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button class="menu-btn" type="button" data-mobile-menu aria-expanded="false" aria-controls="side">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          Меню
+        </button>
+      </div>
+    </div>
+
+    <nav class="subnav" aria-label="Разделы документации">
+      <div class="subnav-row">
+        <a href="index.html">Начало работы</a>
+        <a href="catalog.html">Каталог</a>
+        <a href="../genres.html">Жанры</a>
+        <a href="title.html" aria-current="page">Тайтлы</a>
+        <a href="../posts.html">Статьи</a>
+        <a href="../community.html">Справочник</a>
+        <a href="index.html#news">Что нового</a>
+        <a href="../feedback.html">Ресурсы</a>
+        <span class="subnav-spacer"></span>
+      </div>
+    </nav>
+  </header>
+
+  <div class="docs">
+    <aside class="side" id="side">
+      <div class="side-group">
+        <p class="side-title">Страница тайтла</p>
+        <ul class="side-list">
+          <li>
+            <button class="side-link current" type="button" data-expander aria-expanded="true">
+              Блоки страницы
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <ul class="side-sub">
+              <li><a class="side-link current" href="#description">Описание</a></li>
+              <li><a class="side-link" href="#episodes">Серии</a></li>
+              <li><a class="side-link" href="#rating">Оценка</a></li>
+              <li><a class="side-link" href="#related">Связанные тайтлы</a></li>
+            </ul>
+          </li>
+          <li><a class="side-link" href="catalog.html">Каталог</a></li>
+          <li><a class="side-link" href="../episode.html?slug=ash&amp;episode=1">Просмотр серии</a></li>
+        </ul>
+      </div>
+
+      <div class="side-group">
+        <p class="side-title">Другие тайтлы</p>
+        <ul class="side-list">
+          <li>
+            <button class="side-link" type="button" data-expander aria-expanded="false">
+              Недавние
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <ul class="side-sub" hidden>
+              <li><a class="side-link" href="title.html">Пепел академии</a></li>
+              <li><a class="side-link" href="title.html">Семья шпиона</a></li>
+              <li><a class="side-link" href="title.html">Провожающая в последний путь Фрирен</a></li>
+            </ul>
+          </li>
+          <li>
+            <button class="side-link" type="button" data-expander aria-expanded="false">
+              В тренде
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <ul class="side-sub" hidden>
+              <li><a class="side-link" href="catalog.html?sort=trending">Клинок, рассекающий демонов</a></li>
+              <li><a class="side-link" href="catalog.html?sort=trending">Письма с орбиты</a></li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+
+      <div class="side-group">
+        <p class="side-title">Права и правила</p>
+        <ul class="side-list">
+          <li><a class="side-link" href="index.html#rights">Права на материалы</a></li>
+          <li><a class="side-link" href="../legal-age.html">Возрастные метки</a></li>
+          <li><a class="side-link" href="../copyright.html">Правообладателям</a></li>
+        </ul>
+        <p class="side-meta">Статический пример макета.</p>
+      </div>
+    </aside>
+
+    <main class="content" id="content">
+      <p class="eyebrow">ТВ сериал · 2024 · Bones</p>
+      <div class="head-title">
+        <h1>Пепел академии</h1>
+        <div class="split">
+          <button type="button" data-copy-page>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
+            <span data-copy-label>Копировать страницу</span>
+          </button>
+          <span class="divider" aria-hidden="true"></span>
+          <button class="chev-btn" type="button" data-copy-menu-toggle aria-expanded="false" aria-label="Другие способы копирования">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="lede">Выпускники сжигают город, чтобы спрятать один экзамен. Сезон завершён, первая серия открыта для просмотра.</p>
+
+      <div class="poster-block">
+        <figure>
+          <img src="../akame_ga_kill_anime_poster_by_kuromekenobi_dmx0tvu.jpg" alt="Постер тайтла Пепел академии">
+        </figure>
+        <div class="poster-meta">
+          <table class="kv-table">
+            <tbody>
+              <tr><th scope="row">Тип</th><td>ТВ сериал, 12 серий</td></tr>
+              <tr><th scope="row">Год</th><td>2024</td></tr>
+              <tr><th scope="row">Статус</th><td>Вышел</td></tr>
+              <tr><th scope="row">Студия</th><td>Bones</td></tr>
+              <tr><th scope="row">Возраст</th><td>16+</td></tr>
+              <tr><th scope="row">Оценка</th><td>★ 8.6 — 128 голосов</td></tr>
+            </tbody>
+          </table>
+          <div class="chips">
+            <a class="chip" href="../genre.html?slug=drama">Драма</a>
+            <a class="chip" href="../genre.html?slug=fantasy">Фэнтези</a>
+            <a class="chip" href="../catalog.html?type=tv">ТВ сериал</a>
+            <a class="chip" href="../catalog.html?status=completed">Вышел</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6h.01" stroke-linecap="round"/></svg>
+        <p>Средняя оценка AniList — 8,6. Оценки зрителей на сайте считаются отдельно и не заменяют редакционную. <a href="index.html#rights">Как проверяются права</a>.</p>
+      </div>
+
+      <h2 id="description">Описание</h2>
+      <p>Выпускники сжигают город, чтобы спрятать один экзамен. Сезон завершён, первая серия открыта для просмотра. Трейлер тайтла доступен по внешней ссылке — ролик не встраивается на страницу.</p>
+      <p>Страница тайтла собирает описание, список серий, оценку, связанные тайтлы и комментарии в одном порядке, поэтому нужный блок можно найти, не читая страницу целиком.</p>
+
+      <h2 id="episodes">Серии</h2>
+      <p>В списке видно состояние каждой серии: открыта, обрабатывается или снята по сроку прав. Скрытых серий в списке нет — вместо них видна причина.</p>
+      <ul class="ep-list">
+        <li><span class="ep-num">1</span><span>Первый пепел</span><span class="ep-note">открыта</span></li>
+        <li><span class="ep-num">2</span><span>Архив</span><span class="ep-note">обрабатывается</span></li>
+        <li><span class="ep-num">3</span><span>Клятва</span><span class="ep-note">снята по сроку прав</span></li>
+      </ul>
+      <p class="note">Всего запланировано 12 серий. Пока открыта и опубликована первая, кнопка «Смотреть» у остальных не появляется.</p>
+
+      <h2 id="rating">Оценка</h2>
+      <p>Средняя оценка — 8,6 по 128 голосам. Гость может посмотреть сводку, но его оценка не сохраняется: после входа её можно поставить, изменить или снять.</p>
+      <p>Реакции «нравится» и «не нравится» доступны гостю в демонстрационном режиме и не влияют на средний балл — он считается только по оценкам от 1 до 10.</p>
+
+      <h2 id="related">Связанные тайтлы</h2>
+      <p>Блок собирает продолжения, предыстории и спин-оффы по совпадению жанров, студии и года выхода.</p>
+      <div class="card-grid">
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">16+</span>
+            <img src="../posters/frieren.jpg" alt="Постер: Провожающая в последний путь Фрирен">
+          </div>
+          <p class="card-title">Провожающая в последний путь Фрирен</p>
+          <p class="card-meta">2023 · Вышел</p>
+          <p class="card-score">★ 9.1 (213 823)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">12+</span>
+            <img src="../posters/violet.png" alt="Постер: Вайолет Эвергарден">
+          </div>
+          <p class="card-title">Вайолет Эвергарден</p>
+          <p class="card-meta">2018 · Вышел</p>
+          <p class="card-score">★ 8.5 (226 902)</p>
+        </a>
+        <a class="card" href="title.html">
+          <div class="card-art">
+            <span class="age-mini">16+</span>
+            <img src="../posters/bebop.png" alt="Постер: Ковбой Бибоп">
+          </div>
+          <p class="card-title">Ковбой Бибоп</p>
+          <p class="card-meta">1998 · Вышел</p>
+          <p class="card-score">★ 8.6 (170 305)</p>
+        </a>
+      </div>
+    </main>
+
+    <aside class="toc" aria-label="На этой странице">
+      <div class="toc-head">
+        <button class="toc-collapse" type="button" data-toc-toggle aria-expanded="true" aria-label="Свернуть оглавление">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h7"/></svg>
+        <span>На этой странице</span>
+      </div>
+      <ul class="toc-list" data-toc-list>
+        <li><a href="#description">Описание</a></li>
+        <li>
+          <a href="#episodes">Серии</a>
+          <ul class="sub">
+            <li><a href="#episodes">Первый пепел</a></li>
+            <li><a href="#episodes">Архив</a></li>
+            <li><a href="#episodes">Клятва</a></li>
+          </ul>
+        </li>
+        <li><a href="#rating">Оценка</a></li>
+        <li><a href="#related">Связанные тайтлы</a></li>
+      </ul>
+      <p class="toc-note">Данные подставлены из preview/data.js.</p>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-row">
+      <span>© 2026 Hentaiplus</span>
+      <span class="sep">·</span>
+      <a href="../terms.html">Условия использования</a>
+      <a href="../privacy.html">Политика конфиненциальности</a>
+      <a href="../cookies.html">Файлы cookie</a>
+      <a href="../community.html">Правила сообщества</a>
+      <a href="../copyright.html">Правообладателям</a>
+      <a href="../feedback.html">Обратная связь</a>
+      <span class="sep">·</span>
+      <span>Статический пример.</span>
+    </div>
+  </footer>
+
+  <script src="docs.js"></script>
+</body>
+</html>

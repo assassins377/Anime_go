@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Каталог — Hentaiplus</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-nav="catalog" data-auth="guest">
+  <a class="skip" href="#content">К содержанию</a>
+    <button class="overlay" type="button" hidden></button>
+    <header>
+      <div class="wrap top">
+        <div class="brandline">
+          <a class="brand" href="index.html">Hentaiplus</a>
+          <details class="lang desktop-lang">
+      <summary><span data-i18n="langLabel">Русский</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="lang-menu">
+        <button type="button" data-locale="ru" aria-pressed="true">Русский</button>
+        <button type="button" data-locale="en" aria-pressed="false">English</button>
+      </div>
+    </details>
+        </div>
+        <form class="search" role="search" action="search.html" method="get">
+          <label class="sr" for="q" data-i18n="searchLabel">Поиск по сайту</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" name="q" type="search" placeholder="Поиск..." data-i18n-placeholder="searchPh" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </form>
+        <div class="actions">
+          <button class="icon-btn search-open" type="button" aria-expanded="false" aria-controls="q"><span class="sr">Поиск</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          <button class="icon-btn menu-open" type="button" aria-expanded="false" aria-controls="subnav"><span class="sr">Меню</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <a class="login guest-only" href="login.html"><span data-i18n="login">ВОЙТИ</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+          <div class="user-menu user-only">
+            <button class="avatar-btn" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="account-menu" aria-label="Открыть меню профиля"><span class="avatar" data-name="Reader"></span></button>
+            <div class="account-menu" id="account-menu" role="menu" hidden>
+              <a role="menuitem" href="user.html">Профиль</a>
+              <a role="menuitem" href="studio-edit.html">Создать</a>
+              <a role="menuitem" href="settings.html">Настройки</a>
+              <a role="menuitem" href="admin.html">Админ-панель</a>
+              <a role="menuitem" href="index.html">Выйти</a>
+            </div>
+          </div>
+          <a class="icon-btn bell user-only" href="notifications.html" aria-label="Уведомления: есть непрочитанные"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot" aria-hidden="true"></span></a>
+        </div>
+      </div>
+      <nav class="wrap subnav" id="subnav" aria-label="Разделы">
+        <div class="mobile-only lang-row">
+          <button type="button" data-locale="ru">Русский</button>
+          <button type="button" data-locale="en">English</button>
+        </div>
+        <a href="index.html" data-nav="home" data-i18n="home">Главная</a>
+        <a href="catalog.html" data-nav="catalog" data-i18n="catalog">Каталог</a>
+        <a href="genres.html" data-nav="genres" data-i18n="genres">Жанры</a>
+        <a href="posts.html" data-nav="posts" data-i18n="posts">Статьи</a>
+      </nav>
+    </header>
+  <main class="wrap" id="content">
+  <h1>Каталог</h1>
+  <p class="lead">Фильтры остаются в адресе. На мобильном они открываются кнопкой.</p>
+  <button class="textbtn only-mobile" type="button" data-toggle="#filters-panel" aria-expanded="false">Фильтры</button>
+  <form id="filters" class="catalog" action="catalog.html" method="get">
+    <aside class="filters" id="filters-panel">
+      <h2>Жанры</h2>
+      <label><input type="checkbox" name="genre" value="detective"> Детектив</label><label><input type="checkbox" name="genre" value="slice"> Повседневность</label><label><input type="checkbox" name="genre" value="adventure"> Приключения</label><label><input type="checkbox" name="genre" value="sports"> Спорт</label><label><input type="checkbox" name="genre" value="thriller"> Триллер</label><label><input type="checkbox" name="genre" value="drama"> Драма</label><label><input type="checkbox" name="genre" value="fantasy"> Фэнтези</label><label><input type="checkbox" name="genre" value="mystery"> Мистика</label><label><input type="checkbox" name="genre" value="scifi"> Научная фантастика</label><label><input type="checkbox" name="genre" value="comedy"> Комедия</label><label><input type="checkbox" name="genre" value="horror"> Ужасы</label><label><input type="checkbox" name="genre" value="music"> Музыка</label>
+      <h2>Годы</h2>
+      <div class="grid-2">
+        <label>От<input name="year_from" inputmode="numeric"></label>
+        <label>До<input name="year_to" inputmode="numeric"></label>
+      </div>
+      <h2>Тип</h2>
+      <select name="type"><option value="">Любой</option><option value="tv">ТВ</option><option value="movie">Фильм</option><option value="ova">OVA</option><option value="ona">ONA</option><option value="special">Спешл</option><option value="music">Музыка</option></select>
+      <h2>Статус</h2>
+      <select name="status"><option value="">Любой</option><option value="announced">Анонсировано</option><option value="ongoing">Выходит</option><option value="completed">Вышел</option><option value="paused">Пауза</option><option value="cancelled">Отменён</option></select>
+      <h2>Возраст</h2>
+      <select name="age_rating"><option value="">Любой</option><option>0+</option><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select>
+      <h2>Студия</h2>
+      <select name="studio"><option value="">Любая</option><option value="a-1">A-1 Pictures</option><option value="bones">Bones</option><option value="kyoani">Kyoto Animation</option><option value="mappa">MAPPA</option><option value="madhouse">Madhouse</option><option value="wit">Wit Studio</option><option value="saru">Science SARU</option><option value="ufotable">ufotable</option><option value="gainax">Gainax</option><option value="sunrise">Sunrise</option><option value="telecom">Telecom Animation Film</option></select>
+      <label>Оценка от <input type="range" name="score_gte" min="0" max="10" value="0"></label>
+      <div class="row-actions" style="margin-top:12px">
+        <button class="send" type="submit" style="margin-top:0">Применить</button>
+        <a class="textbtn" href="catalog.html">Сбросить</a>
+      </div>
+    </aside>
+    <div>
+      <div class="toolbar">
+        <p id="result-count" style="margin:0">14 тайтлов</p>
+        <label class="sr" for="sort">Сортировка</label>
+        <select id="sort" name="sort" onchange="this.form.requestSubmit()">
+          <option value="trending">В тренде за 7 дней</option>
+          <option value="popularity" selected>Популярность</option>
+          <option value="rating">Оценка</option>
+          <option value="date">Дата добавления</option>
+          <option value="year">Год</option>
+          <option value="title">Алфавит</option>
+        </select>
+      </div>
+      <p id="filter-error" class="banner" hidden>Неизвестный параметр фильтра. Запрос отклонён.</p>
+      <p id="filter-server" class="banner" hidden>Не удалось загрузить каталог. <button type="button" id="retry">Повторить</button></p>
+      <p id="filter-empty" class="banner" hidden>Ничего не найдено. Сбросьте часть фильтров.</p>
+      <div class="catalog-grid" data-catalog><a class="card" href="title.html?slug=loser" data-card data-name="Необыкновенный неудачник: Дневник переродившегося S-ранга — трейлеры" data-type="tv" data-status="announced" data-year="2025" data-age="18+" data-score="0" data-trend="20" data-added="20251001" data-studio="a-1" data-genres="detective slice adventure sports thriller">
+      <div class="card-art"><span class="age-mini">18+</span><div class="ph ph-a"></div></div>
+      <p class="card-title">Необыкновенный неудачник: Дневник переродившегося S-ранга — трейлеры</p>
+      <p class="card-meta">2025 · Анонсировано</p>
+      <p class="card-score">Нет оценок</p>
+    </a>
+<a class="card" href="title.html?slug=ash" data-card data-list="trend" data-name="Пепел академии" data-type="tv" data-status="completed" data-year="2024" data-age="16+" data-score="8.6" data-trend="90" data-added="20240112" data-studio="bones" data-genres="drama fantasy">
+      <div class="card-art"><span class="badge">ТОП-1</span><span class="age-mini">16+</span><div class="ph ph-b"></div></div>
+      <p class="card-title">Пепел академии</p>
+      <p class="card-meta">2024 · Вышел</p>
+      <p class="card-score">★ 8.6 (128)</p>
+    </a>
+<a class="card" href="title.html?slug=draft" data-card data-name="Черновик героя" data-type="movie" data-status="announced" data-year="2026" data-age="12+" data-score="0" data-trend="12" data-added="20260202" data-studio="mappa" data-genres="adventure fantasy">
+      <div class="card-art"><span class="age-mini">12+</span><div class="ph ph-c"></div></div>
+      <p class="card-title">Черновик героя</p>
+      <p class="card-meta">2026 · Анонсировано</p>
+      <p class="card-score">Нет оценок</p>
+    </a>
+<a class="card" href="title.html?slug=night" data-card data-list="trend" data-name="Ночной чертёж" data-type="movie" data-status="completed" data-year="2023" data-age="16+" data-score="7.4" data-trend="40" data-added="20230303" data-studio="wit" data-genres="thriller mystery">
+      <div class="card-art"><span class="age-mini">16+</span><div class="ph ph-d"></div></div>
+      <p class="card-title">Ночной чертёж</p>
+      <p class="card-meta">2023 · Вышел</p>
+      <p class="card-score">★ 7.4 (36)</p>
+    </a>
+<a class="card" href="title.html?slug=letters" data-card data-list="trend" data-name="Письма с орбиты" data-type="ona" data-status="completed" data-year="2022" data-age="12+" data-score="9.1" data-trend="70" data-added="20220819" data-studio="saru" data-genres="scifi drama">
+      <div class="card-art"><span class="badge">ТОП-2</span><span class="age-mini">12+</span><div class="ph ph-e"></div></div>
+      <p class="card-title">Письма с орбиты</p>
+      <p class="card-meta">2022 · Вышел</p>
+      <p class="card-score">★ 9.1 (210)</p>
+    </a>
+<a class="card" href="title.html?slug=court" data-card data-list="trend" data-name="Тихий корт" data-type="tv" data-status="ongoing" data-year="2025" data-age="6+" data-score="7.9" data-trend="80" data-added="20250401" data-studio="kyoani" data-genres="sports comedy">
+      <div class="card-art"><span class="badge">Популярное</span><span class="age-mini">6+</span><div class="ph ph-f"></div></div>
+      <p class="card-title">Тихий корт</p>
+      <p class="card-meta">2025 · Выходит</p>
+      <p class="card-score">★ 7.9 (54)</p>
+    </a>
+<a class="card" href="title.html?slug=house" data-card data-name="Дом без окон" data-type="ova" data-status="completed" data-year="2019" data-age="18+" data-score="6.8" data-trend="15" data-added="20191102" data-studio="madhouse" data-genres="horror thriller">
+      <div class="card-art"><span class="age-mini">18+</span><div class="ph ph-g"></div></div>
+      <p class="card-title">Дом без окон</p>
+      <p class="card-meta">2019 · Вышел</p>
+      <p class="card-score">★ 6.8 (22)</p>
+    </a>
+<a class="card" href="title.html?slug=march" data-card data-name="Марш пустого зала" data-type="tv" data-status="paused" data-year="2020" data-age="12+" data-score="8.1" data-trend="25" data-added="20200606" data-studio="ufotable" data-genres="music drama">
+      <div class="card-art"><span class="age-mini">12+</span><div class="ph ph-h"></div></div>
+      <p class="card-title">Марш пустого зала</p>
+      <p class="card-meta">2020 · Пауза</p>
+      <p class="card-score">★ 8.1 (17)</p>
+    </a>
+<a class="card" href="title.html?slug=frieren" data-card data-name="Провожающая в последний путь Фрирен" data-type="tv" data-status="completed" data-year="2023" data-age="16+" data-score="9.1" data-trend="92" data-added="20230929" data-studio="madhouse" data-genres="adventure fantasy drama">
+      <div class="card-art"><span class="age-mini">16+</span><div class="ph ph-i"></div></div>
+      <p class="card-title">Провожающая в последний путь Фрирен</p>
+      <p class="card-meta">2023 · Вышел</p>
+      <p class="card-score">★ 9.1 (213 823)</p>
+    </a>
+<a class="card" href="title.html?slug=spy" data-card data-name="Семья шпиона" data-type="tv" data-status="completed" data-year="2022" data-age="12+" data-score="8.3" data-trend="86" data-added="20220409" data-studio="wit" data-genres="comedy slice">
+      <div class="card-art"><span class="age-mini">12+</span><div class="ph ph-j"></div></div>
+      <p class="card-title">Семья шпиона</p>
+      <p class="card-meta">2022 · Вышел</p>
+      <p class="card-score">★ 8.3 (274 219)</p>
+    </a>
+<a class="card" href="title.html?slug=kimetsu" data-card data-name="Клинок, рассекающий демонов" data-type="tv" data-status="completed" data-year="2019" data-age="18+" data-score="8.2" data-trend="96" data-added="20190406" data-studio="ufotable" data-genres="fantasy adventure">
+      <div class="card-art"><span class="age-mini">18+</span><div class="ph ph-k"></div></div>
+      <p class="card-title">Клинок, рассекающий демонов</p>
+      <p class="card-meta">2019 · Вышел</p>
+      <p class="card-score">★ 8.2 (549 987)</p>
+    </a>
+<a class="card" href="title.html?slug=evangelion" data-card data-name="Евангелион" data-type="tv" data-status="completed" data-year="1995" data-age="18+" data-score="8.3" data-trend="66" data-added="19951003" data-studio="gainax" data-genres="mecha scifi drama">
+      <div class="card-art"><span class="age-mini">18+</span><div class="ph ph-l"></div></div>
+      <p class="card-title">Евангелион</p>
+      <p class="card-meta">1995 · Вышел</p>
+      <p class="card-score">★ 8.3 (233 811)</p>
+    </a>
+<a class="card" href="title.html?slug=violet" data-card data-name="Вайолет Эвергарден" data-type="tv" data-status="completed" data-year="2018" data-age="12+" data-score="8.5" data-trend="78" data-added="20180111" data-studio="kyoani" data-genres="drama romance">
+      <div class="card-art"><span class="age-mini">12+</span><div class="ph ph-m"></div></div>
+      <p class="card-title">Вайолет Эвергарден</p>
+      <p class="card-meta">2018 · Вышел</p>
+      <p class="card-score">★ 8.5 (226 902)</p>
+    </a>
+<a class="card" href="title.html?slug=bebop" data-card data-name="Ковбой Бибоп" data-type="tv" data-status="completed" data-year="1998" data-age="16+" data-score="8.6" data-trend="62" data-added="19980403" data-studio="sunrise" data-genres="scifi thriller">
+      <div class="card-art"><span class="age-mini">16+</span><div class="ph ph-n"></div></div>
+      <p class="card-title">Ковбой Бибоп</p>
+      <p class="card-meta">1998 · Вышел</p>
+      <p class="card-score">★ 8.6 (170 305)</p>
+    </a>
+<a class="card" href="title.html?slug=nagatoro" data-card data-name="Не издевайся, Нагаторо-сан" data-type="tv" data-status="completed" data-year="2021" data-age="16+" data-score="0" data-trend="55" data-added="20261018" data-studio="telecom" data-genres="comedy slice romance">
+      <div class="card-art"><span class="age-mini">16+</span><div class="ph ph-o"></div></div>
+      <p class="card-title">Не издевайся, Нагаторо-сан</p>
+      <p class="card-meta">2021 · Вышел</p>
+      <p class="card-score">Нет оценок</p>
+    </a></div>
+      <div class="pager" id="pager" hidden></div>
+      <p class="fine"><a href="catalog.html?type=nope">Пример ошибки фильтра</a> · <a href="catalog.html?year_from=2025&year_to=2020">Пример неверного диапазона</a> · <a href="catalog.html?status=cancelled">Пример пустой выдачи</a> · <a href="catalog.html?demo=error">Пример ошибки сервера</a></p>
+    </div>
+  </form>
+</main>
+  <footer class="wrap footer">
+      <a href="terms.html" data-i18n="terms">Условия использования</a>
+      <a href="privacy.html" data-i18n="privacy">Политика конфиденциальности</a>
+      <a href="cookies.html" data-i18n="cookies">Файлы cookie</a>
+      <a href="community.html" data-i18n="community">Правила сообщества</a>
+      <a href="copyright.html" data-i18n="copyright">Правообладателям</a>
+      <a href="legal-donations.html">Пожертвования</a>
+      <a href="legal-age.html">Возраст</a>
+      <a href="feedback.html">Обратная связь</a>
+      <a href="posts.html">Статьи</a>
+      <a href="donate.html">Поддержать</a>
+      <button type="button" id="cookie-open">Настройки cookie</button>
+      <span data-i18n="exampleNote">Статический пример.</span>
+    </footer>
+    <dialog id="cookie-dialog">
+      <form>
+        <h2>Файлы cookie</h2>
+        <label><input type="checkbox" checked disabled> Необходимые, сессия и безопасность</label>
+        <label><input type="checkbox" name="analytics"> Аналитика просмотров</label>
+        <p class="fine" data-i18n="cookieStub">Необходимые cookie для входа и безопасности работают всегда. Аналитика включается только после согласия.</p>
+        <button class="black" type="submit" style="width:auto;padding:0 18px">Сохранить</button>
+        <button class="textbtn" type="button" data-close style="margin-top:8px">Закрыть</button>
+      </form>
+    </dialog>
+  <script src="data.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

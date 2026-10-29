@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Теги — Hentaiplus</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-nav="" data-auth="user">
+  <a class="skip" href="#content">К содержанию</a>
+    <button class="overlay" type="button" hidden></button>
+    <header>
+      <div class="wrap top">
+        <div class="brandline">
+          <a class="brand" href="index.html">Hentaiplus</a>
+          <details class="lang desktop-lang">
+      <summary><span data-i18n="langLabel">Русский</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="lang-menu">
+        <button type="button" data-locale="ru" aria-pressed="true">Русский</button>
+        <button type="button" data-locale="en" aria-pressed="false">English</button>
+      </div>
+    </details>
+        </div>
+        <form class="search" role="search" action="search.html" method="get">
+          <label class="sr" for="q" data-i18n="searchLabel">Поиск по сайту</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" name="q" type="search" placeholder="Поиск..." data-i18n-placeholder="searchPh" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </form>
+        <div class="actions">
+          <button class="icon-btn search-open" type="button" aria-expanded="false" aria-controls="q"><span class="sr">Поиск</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          <button class="icon-btn menu-open" type="button" aria-expanded="false" aria-controls="subnav"><span class="sr">Меню</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <a class="login guest-only" href="login.html"><span data-i18n="login">ВОЙТИ</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+          <div class="user-menu user-only">
+            <button class="avatar-btn" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="account-menu" aria-label="Открыть меню профиля"><span class="avatar" data-name="Reader"></span></button>
+            <div class="account-menu" id="account-menu" role="menu" hidden>
+              <a role="menuitem" href="user.html">Профиль</a>
+              <a role="menuitem" href="studio-edit.html">Создать</a>
+              <a role="menuitem" href="settings.html">Настройки</a>
+              <a role="menuitem" href="admin.html">Админ-панель</a>
+              <a role="menuitem" href="index.html">Выйти</a>
+            </div>
+          </div>
+          <a class="icon-btn bell user-only" href="notifications.html" aria-label="Уведомления: есть непрочитанные"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot" aria-hidden="true"></span></a>
+        </div>
+      </div>
+      <nav class="wrap subnav" id="subnav" aria-label="Разделы">
+        <div class="mobile-only lang-row">
+          <button type="button" data-locale="ru">Русский</button>
+          <button type="button" data-locale="en">English</button>
+        </div>
+        <a href="index.html" data-nav="home" data-i18n="home">Главная</a>
+        <a href="catalog.html" data-nav="catalog" data-i18n="catalog">Каталог</a>
+        <a href="genres.html" data-nav="genres" data-i18n="genres">Жанры</a>
+        <a href="posts.html" data-nav="posts" data-i18n="posts">Статьи</a>
+      </nav>
+    </header>
+  <main class="wrap" id="content">
+<p class="crumbs"><a href="admin.html">Админка</a> <span>/</span> <span>Теги</span></p>
+<h1>Теги</h1>
+<p class="lead">Ожидающие теги не попадают в публичный каталог, пока их не примут.</p>
+<form class="toolbar" data-static-form data-message="Фильтр в примере не запрашивает сервер.">
+  <label>Состояние <select name="status"><option>Ожидает</option><option>Принят</option><option>Отклонён</option></select></label>
+  <button class="send" type="submit" style="border:0">Показать</button>
+</form>
+<div class="table-wrap"><table class="table"><thead><tr><th>Тег</th><th>Тайтл</th><th>Состояние</th></tr></thead><tbody>
+<tr><td>экзамен</td><td><a href="title.html?slug=ash">Пепел академии</a></td><td>ожидает</td></tr>
+<tr><td>орбита</td><td>Письма с орбиты</td><td>принят</td></tr>
+</tbody></table></div>
+<form data-static-form data-message="Решение по тегу в примере не сохраняется.">
+  <button class="send" type="submit" style="border:0" data-message="Тег в примере не принимается.">Принять «экзамен»</button>
+  <button class="textbtn" type="submit" data-message="Тег в примере не отклоняется.">Отклонить</button>
+  <p class="form-status" role="status" hidden></p>
+</form>
+<div class="toolbar">
+  <button class="textbtn" type="button" data-demo-state="Список пуст." aria-controls="demo-state">Пусто</button>
+  <button class="textbtn" type="button" data-demo-state="Список загружается." aria-controls="demo-state">Загрузка</button>
+  <button class="textbtn" type="button" data-demo-state="Список сейчас недоступен." aria-controls="demo-state">Ошибка</button>
+</div>
+<p id="demo-state" class="form-status" role="status" hidden></p>
+<nav class="pager" aria-label="Страницы"><a href="admin-tags.html" aria-current="page">1</a></nav>
+<p class="fine">Кнопки состояний только подписывают пример. На сервер ничего не уходит.</p>
+</main>
+
+  <footer class="wrap footer">
+      <a href="terms.html" data-i18n="terms">Условия использования</a>
+      <a href="privacy.html" data-i18n="privacy">Политика конфиденциальности</a>
+      <a href="cookies.html" data-i18n="cookies">Файлы cookie</a>
+      <a href="community.html" data-i18n="community">Правила сообщества</a>
+      <a href="copyright.html" data-i18n="copyright">Правообладателям</a>
+      <a href="legal-donations.html">Пожертвования</a>
+      <a href="legal-age.html">Возраст</a>
+      <a href="feedback.html">Обратная связь</a>
+      <a href="posts.html">Статьи</a>
+      <a href="donate.html">Поддержать</a>
+      <button type="button" id="cookie-open">Настройки cookie</button>
+      <span data-i18n="exampleNote">Статический пример.</span>
+    </footer>
+    <dialog id="cookie-dialog">
+      <form>
+        <h2>Файлы cookie</h2>
+        <label><input type="checkbox" checked disabled> Необходимые, сессия и безопасность</label>
+        <label><input type="checkbox" name="analytics"> Аналитика просмотров</label>
+        <p class="fine" data-i18n="cookieStub">Необходимые cookie для входа и безопасности работают всегда. Аналитика включается только после согласия.</p>
+        <button class="black" type="submit" style="width:auto;padding:0 18px">Сохранить</button>
+        <button class="textbtn" type="button" data-close style="margin-top:8px">Закрыть</button>
+      </form>
+    </dialog>
+  <script src="data.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

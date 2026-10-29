@@ -1,0 +1,28 @@
+# Сторонние материалы макета (не коммитить: права не подтверждены)
+preview/media/
+preview/posters/
+preview/image/
+preview/*.jpg
+preview/*.jpeg
+preview/*.webp
+reference/
+
+# Секреты и окружение
+.env
+.env.*
+*.pem
+*.key
+
+# Сборка и инструменты
+/bin/
+/tmp/
+*.log
+node_modules/
+coverage.out
+
+# Системное
+.directory
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

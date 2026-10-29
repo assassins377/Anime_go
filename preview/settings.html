@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Настройки — Hentaiplus</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-nav="" data-auth="user">
+  <a class="skip" href="#content">К содержанию</a>
+    <button class="overlay" type="button" hidden></button>
+    <header>
+      <div class="wrap top">
+        <div class="brandline">
+          <a class="brand" href="index.html">Hentaiplus</a>
+          <details class="lang desktop-lang">
+      <summary><span data-i18n="langLabel">Русский</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="lang-menu">
+        <button type="button" data-locale="ru" aria-pressed="true">Русский</button>
+        <button type="button" data-locale="en" aria-pressed="false">English</button>
+      </div>
+    </details>
+        </div>
+        <form class="search" role="search" action="search.html" method="get">
+          <label class="sr" for="q" data-i18n="searchLabel">Поиск по сайту</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" name="q" type="search" placeholder="Поиск..." data-i18n-placeholder="searchPh" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </form>
+        <div class="actions">
+          <button class="icon-btn search-open" type="button" aria-expanded="false" aria-controls="q"><span class="sr">Поиск</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          <button class="icon-btn menu-open" type="button" aria-expanded="false" aria-controls="subnav"><span class="sr">Меню</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <a class="login guest-only" href="login.html"><span data-i18n="login">ВОЙТИ</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+          <div class="user-menu user-only">
+            <button class="avatar-btn" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="account-menu" aria-label="Открыть меню профиля"><span class="avatar" data-name="Reader"></span></button>
+            <div class="account-menu" id="account-menu" role="menu" hidden>
+              <a role="menuitem" href="user.html">Профиль</a>
+              <a role="menuitem" href="studio-edit.html">Создать</a>
+              <a role="menuitem" href="settings.html">Настройки</a>
+              <a role="menuitem" href="admin.html">Админ-панель</a>
+              <a role="menuitem" href="index.html">Выйти</a>
+            </div>
+          </div>
+          <a class="icon-btn bell user-only" href="notifications.html" aria-label="Уведомления: есть непрочитанные"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot" aria-hidden="true"></span></a>
+        </div>
+      </div>
+      <nav class="wrap subnav" id="subnav" aria-label="Разделы">
+        <div class="mobile-only lang-row">
+          <button type="button" data-locale="ru">Русский</button>
+          <button type="button" data-locale="en">English</button>
+        </div>
+        <a href="index.html" data-nav="home" data-i18n="home">Главная</a>
+        <a href="catalog.html" data-nav="catalog" data-i18n="catalog">Каталог</a>
+        <a href="genres.html" data-nav="genres" data-i18n="genres">Жанры</a>
+        <a href="posts.html" data-nav="posts" data-i18n="posts">Статьи</a>
+      </nav>
+    </header>
+  <main class="wrap" id="content">
+  <h1>Настройки</h1>
+  <div class="settings">
+    <nav class="menu-col" aria-label="Разделы настроек">
+      <a href="#profile" aria-current="page">Профиль</a>
+      <a href="#email">Email</a>
+      <a href="#password">Пароль</a>
+      <a href="#notifications">Уведомления</a>
+      <a href="#home-settings">Главная страница</a>
+      <a href="#watch-history">История просмотра</a>
+      <a href="#language">Язык</a>
+      <a href="#security">Безопасность</a>
+      <a href="#sessions">Сессии</a>
+      <a href="#data">Мои данные</a>
+      <a href="#delete">Удаление аккаунта</a>
+      <a href="appeals.html">Апелляции</a>
+      <a href="admin.html">Админка</a>
+    </nav>
+    <div>
+      <section id="profile" class="section-block"><h2>Профиль</h2><form data-static-form><div class="field"><label>Отображаемое имя<input value="Reader"></label></div><div class="field"><label>Никнейм<input value="reader"></label></div><button class="send" type="submit" style="border:0">Сохранить</button><p class="form-status" hidden></p></form></section>
+      <section id="email" class="section-block"><h2>Email</h2><p>Текущий адрес: r••••r@example.com</p><form data-static-form data-message="Письмо в примере не уходит. Текущий адрес не меняется, пока новый не подтверждён."><div class="field"><label>Новый адрес<input type="email" autocomplete="email"></label></div><div class="field"><label>Текущий пароль<input type="password" autocomplete="current-password"></label></div><button class="send" type="submit" style="border:0">Отправить подтверждение</button><p class="form-status" hidden></p></form><p class="fine">Ожидает подтверждения: n••••w@example.com</p><form data-static-form><button class="textbtn" type="submit" data-message="Повторное письмо в примере не уходит.">Отправить повторно</button><button class="textbtn" type="submit" data-message="Ожидание в примере не отменяется.">Отменить</button><p class="form-status" hidden></p></form><p class="fine"><a href="verify-email.html">Пример страницы по ссылке из письма</a></p></section>
+      <section id="password" class="section-block"><h2>Пароль</h2><form data-static-form data-message="Пароль в примере не меняется."><div class="field"><label>Текущий пароль<input type="password" autocomplete="current-password"></label></div><div class="field"><label>Новый пароль<input type="password" autocomplete="new-password" minlength="12"></label></div><button class="send" type="submit" style="border:0">Сменить пароль</button><p class="form-status" hidden></p></form><h3>Ключи доступа</h3><ul class="notes"><li><span>Этот компьютер</span><button class="textbtn" type="button" data-passkey>Отозвать</button></li></ul><p id="passkey-status" class="form-status" role="status" hidden></p><p><a href="twofa.html">Код приложения и коды восстановления</a></p><h3>Связанные входы</h3><ul class="notes"><li><span>Google · не связан</span><button class="textbtn" type="button" data-oauth-link="Google">Связать</button></li><li><span>Яндекс · не связан</span><button class="textbtn" type="button" data-oauth-link="Яндекс">Связать</button></li><li><span>VK ID · связан</span><button class="textbtn" type="button" data-oauth-link="VK ID">Отвязать</button></li></ul><p id="oauth-link-status" class="form-status" role="status" hidden></p></section>
+      <section id="privacy" class="section-block"><h2>Приватность</h2><form data-static-form><label><input type="checkbox" checked> Показывать подписки</label><label><input type="checkbox" checked> Показывать оценки</label><label><input id="hide-adult" type="checkbox"> Скрывать взрослый контент</label><button class="send" type="submit" style="border:0">Сохранить</button><p class="form-status" hidden></p></form></section>
+      <section id="notifications" class="section-block"><h2>Уведомления</h2><p class="fine">Письма о безопасности нельзя выключить.</p><form data-static-form><label><input type="checkbox" checked> Ответы на сайте</label><label><input type="checkbox"> Ответы на почту</label><button class="send" type="submit" style="border:0">Сохранить</button><p class="form-status" hidden></p></form>
+        <h3>Скрытые пользователи</h3>
+        <ul class="notes"><li><span class="muted-user"><span class="avatar" data-name="Кира"></span>Кира</span><button class="textbtn" type="button" data-unmute>Вернуть</button></li></ul>
+        <p id="mute-status" class="form-status" role="status" hidden></p>
+      </section>
+      <section id="home-settings" class="section-block"><h2>Главная страница</h2><form data-static-form data-message="Показ блока в примере не сохраняется. История при этом не удаляется."><label><input type="checkbox" checked> Показывать «Продолжить просмотр»</label><button class="send" type="submit" style="border:0">Сохранить</button><p class="form-status" hidden></p></form></section>
+      <section id="watch-history" class="section-block"><h2>История просмотра</h2><form data-static-form data-message="Сохранение прогресса в примере не переключается. Уже записанная история остаётся."><label><input type="checkbox" checked> Запоминать, на чём остановился просмотр</label><button class="send" type="submit" style="border:0">Сохранить</button><p class="form-status" hidden></p></form><p><a href="history.html">Открыть историю</a></p><form data-static-form data-message="Очистка в примере не удаляет записи."><button class="textbtn" type="submit">Очистить всю историю</button><p class="form-status" hidden></p></form></section>
+      <section id="language" class="section-block"><h2>Язык</h2><p>Сейчас язык берётся из переключателя в шапке и запоминается в этом браузере. Отдельной второй настройки нет.</p></section>
+      <section id="security" class="section-block"><h2>Безопасность</h2><p><a href="forgot.html">Сменить пароль</a> · <a href="twofa.html">Двухфакторный вход</a></p><p class="fine">Для модератора и администратора второй фактор обязателен.</p></section>
+      <section id="sessions" class="section-block"><h2>Сессии</h2><ul class="notes"><li>Этот браузер · сейчас<button class="textbtn" type="button" data-session="others">Завершить остальные</button></li><li>Телефон · 2 дня назад<button class="textbtn" type="button" data-session="one">Завершить</button></li></ul><p id="session-status" class="form-status" hidden></p></section>
+      <section id="data" class="section-block"><h2>Мои данные</h2><form data-static-form data-message="Запрос архива в примере не создаётся."><button class="send" type="submit" style="border:0">Запросить архив</button><p class="form-status" hidden></p></form><ul class="notes"><li><span>Архив от 1 марта 2026</span><span class="muted">готов, ссылка в примере не скачивает файл</span></li></ul></section>
+      <section id="delete" class="section-block"><h2>Удаление аккаунта</h2><p>Кнопка создаёт запрос. Сессия остаётся, пока удаление не выполнено. Публичные тексты после этого обезличиваются.</p><form data-static-form data-message="Запрос на удаление в примере не создаётся."><label><input type="checkbox" required> Я понимаю последствия</label><button class="send" type="submit" style="border:0">Запросить удаление</button><p class="form-status" hidden></p></form></section>
+    </div>
+  </div>
+</main>
+  <footer class="wrap footer">
+      <a href="terms.html" data-i18n="terms">Условия использования</a>
+      <a href="privacy.html" data-i18n="privacy">Политика конфиденциальности</a>
+      <a href="cookies.html" data-i18n="cookies">Файлы cookie</a>
+      <a href="community.html" data-i18n="community">Правила сообщества</a>
+      <a href="copyright.html" data-i18n="copyright">Правообладателям</a>
+      <a href="legal-donations.html">Пожертвования</a>
+      <a href="legal-age.html">Возраст</a>
+      <a href="feedback.html">Обратная связь</a>
+      <a href="posts.html">Статьи</a>
+      <a href="donate.html">Поддержать</a>
+      <button type="button" id="cookie-open">Настройки cookie</button>
+      <span data-i18n="exampleNote">Статический пример.</span>
+    </footer>
+    <dialog id="cookie-dialog">
+      <form>
+        <h2>Файлы cookie</h2>
+        <label><input type="checkbox" checked disabled> Необходимые, сессия и безопасность</label>
+        <label><input type="checkbox" name="analytics"> Аналитика просмотров</label>
+        <p class="fine" data-i18n="cookieStub">Необходимые cookie для входа и безопасности работают всегда. Аналитика включается только после согласия.</p>
+        <button class="black" type="submit" style="width:auto;padding:0 18px">Сохранить</button>
+        <button class="textbtn" type="button" data-close style="margin-top:8px">Закрыть</button>
+      </form>
+    </dialog>
+  <script src="data.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>
