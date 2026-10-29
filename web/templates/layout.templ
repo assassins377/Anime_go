@@ -12,13 +12,15 @@ templ Layout(p view.Page) {
 				<meta name="robots" content="noindex, nofollow"/>
 			}
 			<title>{ p.Title } — Hentaiplus</title>
-			<link rel="stylesheet" href="/static/app.css"/>
+			<link rel="stylesheet" href={ view.CSSURL() }/>
 		</head>
 		<body>
 			<a class="skip" href="#main">К содержимому</a>
 			<header class="site-header">
 				<div class="container header-top">
 					<a class="brand" href="/">Hentaiplus</a>
+					<input class="sr nav-toggle" type="checkbox" id="nav-open" aria-controls="main-nav"/>
+					<label class="nav-btn" for="nav-open"><span class="sr">Меню</span><span class="burger" aria-hidden="true"></span></label>
 					<form class="search" action="/search" method="get" role="search">
 						<label class="sr" for="q">Поиск</label>
 						<input id="q" name="q" type="search" maxlength="100" placeholder="Поиск по названию" aria-describedby="q-hint"/>
@@ -34,7 +36,7 @@ templ Layout(p view.Page) {
 						}
 					</div>
 				</div>
-				<nav class="container main-nav" aria-label="Основная навигация">
+				<nav id="main-nav" class="container main-nav" aria-label="Основная навигация">
 					@navLink("/", "Главная", p.Section == "home")
 					@navLink("/catalog", "Каталог", p.Section == "catalog")
 					@navLink("/genres", "Жанры", p.Section == "genres")

@@ -122,8 +122,8 @@ func TestSeedAndPublishedOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) < 15 || len(list) > 20 {
-		t.Fatalf("опубликованных тайтлов %d, ожидалось 15–20", len(list))
+	if len(list) < 20 || len(list) > 30 {
+		t.Fatalf("опубликованных тайтлов %d, ожидалось 20–30", len(list))
 	}
 	for _, a := range list {
 		if strings.HasPrefix(a.Slug, "draft-") {
@@ -163,7 +163,7 @@ func TestCatalogServiceOnSeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all.Total != 16 || len(all.Cards) != 16 {
+	if all.Total != 24 || len(all.Cards) != 24 {
 		t.Fatalf("total %d cards %d", all.Total, len(all.Cards))
 	}
 	for _, q := range []catalog.Query{
@@ -186,16 +186,16 @@ func TestCatalogServiceOnSeed(t *testing.T) {
 			t.Fatal("sort=year не по убыванию")
 		}
 	}
-	s, _ := svc.List(ctx, catalog.Query{Q: "фонарь", Sort: "new", Page: 1})
-	if s.Total != 1 || s.Cards[0].Slug != "lantern-after-rain" {
+	s, _ := svc.List(ctx, catalog.Query{Q: "стальной", Sort: "new", Page: 1})
+	if s.Total != 1 || s.Cards[0].Slug != "fullmetal-alchemist-brotherhood" {
 		t.Fatalf("поиск без учёта регистра: %+v", s)
 	}
 	pct, _ := svc.List(ctx, catalog.Query{Q: "%", Sort: "new", Page: 1})
 	if pct.Total != 0 {
 		t.Fatalf("%% должен экранироваться, найдено %d", pct.Total)
 	}
-	ova, _ := svc.List(ctx, catalog.Query{Kind: "ova", Year: 2019, Sort: "new", Page: 1})
-	if ova.Total != 1 || ova.Cards[0].Slug != "salt-and-honey" {
+	ova, _ := svc.List(ctx, catalog.Query{Kind: "ova", Year: 2006, Sort: "new", Page: 1})
+	if ova.Total != 1 || ova.Cards[0].Slug != "hellsing-ultimate" {
 		t.Fatalf("фильтр kind+year: %+v", ova)
 	}
 	g, _ := svc.List(ctx, catalog.Query{Genre: "no-such-genre", Sort: "new", Page: 1})
@@ -224,7 +224,7 @@ func TestPagesServiceOnSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := catalog.Service{Q: db.New(pool)}
-	a, err := svc.Anime(ctx, "lantern-after-rain")
+	a, err := svc.Anime(ctx, "fullmetal-alchemist-brotherhood")
 	if err != nil || len(a.Episodes) == 0 || len(a.Genres) == 0 || len(a.Studios) == 0 {
 		t.Fatalf("%+v %v", a, err)
 	}
@@ -234,12 +234,12 @@ func TestPagesServiceOnSeed(t *testing.T) {
 	if _, err := svc.Anime(ctx, "no-such"); err != catalog.ErrNotFound {
 		t.Fatalf("нет тайтла: %v", err)
 	}
-	if _, err := svc.Episode(ctx, "lantern-after-rain", a.Episodes[0].Number); err != nil {
+	if _, err := svc.Episode(ctx, "fullmetal-alchemist-brotherhood", a.Episodes[0].Number); err != nil {
 		t.Fatal(err)
 	}
 	// Последний эпизод у части тайтлов — черновик (seed): номер за последним опубликованным → 404.
 	last := a.Episodes[len(a.Episodes)-1].Number
-	if _, err := svc.Episode(ctx, "lantern-after-rain", last+1); err != catalog.ErrNotFound {
+	if _, err := svc.Episode(ctx, "fullmetal-alchemist-brotherhood", last+1); err != catalog.ErrNotFound {
 		t.Fatalf("черновой эпизод: %v", err)
 	}
 	if _, err := svc.Episode(ctx, "draft-unreleased-one", 1); err != catalog.ErrNotFound {

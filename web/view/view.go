@@ -197,3 +197,14 @@ type AgePage struct {
 	Next string
 	CSRF string
 }
+
+// AssetVersion — короткий хеш web/static/app.css, задаётся при старте сервера (сброс кэша браузера после деплоя).
+var AssetVersion string
+
+// CSSURL — адрес таблицы стилей с версией (?v=хеш), если версия известна.
+func CSSURL() string {
+	if AssetVersion == "" {
+		return "/static/app.css"
+	}
+	return "/static/app.css?v=" + AssetVersion
+}

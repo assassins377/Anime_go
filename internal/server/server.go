@@ -4,9 +4,14 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -78,11 +83,16 @@ func New(d Deps) *echo.Echo {
 	if d.StaticDir == "" {
 		d.StaticDir = "web/static"
 	}
+	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "app.css")); err == nil {
+		sum := sha256.Sum256(b)
+		view.AssetVersion = hex.EncodeToString(sum[:5])
+	}
 	vf := ViewFlags(d.Flags)
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
 	e.Pre(headAsGet)
+	e.Use(staticCacheControl)
 	e.Use(middleware.Recover())
 	e.Use(middleware.BodyLimit(d.BodyLimit))
 	e.Use(securityHeaders(d.HSTS))
@@ -324,5 +334,19 @@ func securityHeaders(hsts bool) echo.MiddlewareFunc {
 			}
 			return next(c)
 		}
+	}
+}
+
+// staticCacheControl: версионированные ресурсы (/static/...?v=хеш) кэшируются надолго, прочие — с ревалидацией.
+func staticCacheControl(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if strings.HasPrefix(c.Request().URL.Path, "/static/") {
+			if c.QueryParam("v") != "" {
+				c.Response().Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				c.Response().Header().Set("Cache-Control", "public, max-age=300, must-revalidate")
+			}
+		}
+		return next(c)
 	}
 }

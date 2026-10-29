@@ -39,14 +39,14 @@ var samples = map[string][]sample{
 	"GET /search":        {{"/search?q=%D1%84%D0%BE%D0%BD%D0%B0%D1%80%D1%8C", 200, "published"}, {"/search?q=draft", 200, "draft"}, {"/search", 200, "static"}},
 	"GET /genres":        {{"/genres", 200, "published"}},
 	"GET /genres/{slug}": {{"/genres/drama", 200, "published"}, {"/genres/no-such", 404, "missing"}, {"/genres/BAD!", 404, "bad"}},
-	"GET /years/{year}":  {{"/years/2021", 200, "published"}, {"/years/2099", 200, "missing"}, {"/years/1800", 404, "bad"}},
+	"GET /years/{year}":  {{"/years/2016", 200, "published"}, {"/years/2099", 200, "missing"}, {"/years/1800", 404, "bad"}},
 	"GET /anime/{slug}": {
-		{"/anime/lantern-after-rain", 200, "published"}, {"/anime/draft-unreleased-one", 404, "draft"},
+		{"/anime/fullmetal-alchemist-brotherhood", 200, "published"}, {"/anime/draft-unreleased-one", 404, "draft"},
 		{"/anime/no-such", 404, "missing"}, {"/anime/BAD_slug", 404, "bad"},
 	},
 	"GET /anime/{slug}/episodes/{n}": {
-		{"/anime/lantern-after-rain/episodes/1", 200, "published"}, {"/anime/draft-unreleased-one/episodes/1", 404, "draft"},
-		{"/anime/lantern-after-rain/episodes/9999", 404, "missing"}, {"/anime/lantern-after-rain/episodes/x", 404, "bad"},
+		{"/anime/fullmetal-alchemist-brotherhood/episodes/1", 200, "published"}, {"/anime/draft-unreleased-one/episodes/1", 404, "draft"},
+		{"/anime/fullmetal-alchemist-brotherhood/episodes/9999", 404, "missing"}, {"/anime/fullmetal-alchemist-brotherhood/episodes/x", 404, "bad"},
 	},
 	"GET /help":        {{"/help", 200, "static"}},
 	"GET /privacy":     {{"/privacy", 200, "static"}},
@@ -158,7 +158,7 @@ func TestL1AcceptanceWalk(t *testing.T) {
 			if !gated && anon.Code != s.code {
 				t.Errorf("без cookie (вне барьера) %s: %d, ждали %d", s.path, anon.Code, s.code)
 			}
-			if gated && strings.Contains(anon.Body.String(), "Фонарь") {
+			if gated && strings.Contains(anon.Body.String(), "Стальной") {
 				t.Errorf("без cookie %s: контент каталога до подтверждения", s.path)
 			}
 		}
@@ -189,8 +189,8 @@ func TestL1AcceptanceWalk(t *testing.T) {
 		t.Errorf("сумма счётчиков годов %d, опубликованных %d", sum, pubYears)
 	}
 	// Каталог: ровно опубликованные, черновиков нет на всех страницах выдачи.
-	if b := do(http.MethodGet, "/catalog", true).Body.String(); !strings.Contains(b, "Найдено: 16") {
-		t.Error("каталог: ожидалось 16 опубликованных")
+	if b := do(http.MethodGet, "/catalog", true).Body.String(); !strings.Contains(b, "Найдено: 24") {
+		t.Error("каталог: ожидалось 24 опубликованных")
 	}
 	if b := do(http.MethodGet, "/sitemap.xml", false).Body.String(); strings.Contains(b, "/anime/") || strings.Contains(b, "draft") {
 		t.Error("sitemap содержит тайтлы или черновики")
