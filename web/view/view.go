@@ -1,0 +1,82 @@
+// Package view содержит DTO для шаблонов. Шаблоны и хэндлеры не видят моделей БД.
+package view
+
+import "fmt"
+
+// Flags — видимость элементов матрицы 1.3 (только то, что нужно шаблонам).
+type Flags struct {
+	SiteNotice bool
+	AuthUI     bool
+	Feedback   bool
+	I18nEN     bool
+	Articles   bool
+	Ratings    bool
+}
+
+// Card — карточка тайтла.
+type Card struct {
+	Slug      string
+	Title     string
+	KindLabel string
+	Year      int
+	AgeRating string
+	CoverURL  string
+	Badge     string // ручной бейдж подборки, например «ТОП-1»
+}
+
+// URL — ссылка на страницу тайтла.
+func (c Card) URL() string { return "/anime/" + c.Slug }
+
+// EpisodeItem — строка «Последние серии».
+type EpisodeItem struct {
+	AnimeSlug  string
+	AnimeTitle string
+	Number     int
+	Date       string
+}
+
+// URL — ссылка на страницу эпизода.
+func (e EpisodeItem) URL() string { return fmt.Sprintf("/anime/%s/episodes/%d", e.AnimeSlug, e.Number) }
+
+// Facet — пункт боковой колонки со счётчиком.
+type Facet struct {
+	Label string
+	URL   string
+	Count int
+}
+
+// Home — данные главной.
+type Home struct {
+	LatestEpisodes []EpisodeItem
+	Featured       []Card
+	NewInCatalog   []Card
+	Genres         []Facet
+	Years          []Facet
+	Kinds          []Facet
+}
+
+// Page — общие данные layout.
+type Page struct {
+	Title string
+	Flags Flags
+}
+
+// KindLabel переводит тип тайтла.
+func KindLabel(kind string) string {
+	switch kind {
+	case "tv":
+		return "ТВ-сериал"
+	case "movie":
+		return "Фильм"
+	case "ova":
+		return "OVA"
+	case "ona":
+		return "ONA"
+	}
+	return kind
+}
+
+// CoverURL — собственная заглушка обложки по id (web/static/placeholders).
+func CoverURL(id int64) string {
+	return fmt.Sprintf("/static/placeholders/cover-%02d.svg", id%20+1)
+}

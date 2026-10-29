@@ -1,19 +1,83 @@
 package templates
 
-templ Home() {
-	<!DOCTYPE html>
-	<html lang="ru">
-		<head>
-			<meta charset="utf-8"/>
-			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<title>Hentaiplus</title>
-			<link rel="stylesheet" href="/static/app.css"/>
-		</head>
-		<body>
-			<main class="container">
-				<h1>Hentaiplus</h1>
-				<p>Каркас запущен. Каталог появится в следующих срезах.</p>
-			</main>
-		</body>
-	</html>
+import (
+	"strconv"
+
+	"goanime/web/view"
+)
+
+templ Home(p view.Page, h view.Home) {
+	@Layout(p) {
+		<div class="home-grid">
+			<div class="home-main">
+				<section class="block" aria-labelledby="latest-h">
+					<h2 id="latest-h">Последние серии</h2>
+					if len(h.LatestEpisodes) == 0 {
+						<p class="empty">Пока нет опубликованных серий.</p>
+					} else {
+						<ol class="episodes">
+							for _, e := range h.LatestEpisodes {
+								<li>
+									<a href={ templ.SafeURL(e.URL()) }>{ e.AnimeTitle }</a>
+									<span class="ep">{ strconv.Itoa(e.Number) } серия</span>
+									<time>{ e.Date }</time>
+									<span class="marker" aria-hidden="true">•</span>
+								</li>
+							}
+						</ol>
+					}
+				</section>
+				if len(h.Featured) > 0 {
+					<section class="block" aria-labelledby="featured-h">
+						<h2 id="featured-h">Подборка</h2>
+						@cards(h.Featured)
+					</section>
+				}
+				<section class="block" aria-labelledby="new-h">
+					<h2 id="new-h">Новые в каталоге</h2>
+					if len(h.NewInCatalog) == 0 {
+						<p class="empty">Каталог пока пуст.</p>
+					} else {
+						@cards(h.NewInCatalog)
+					}
+				</section>
+			</div>
+			<aside class="sidebar" aria-label="Фильтры">
+				@facets("Жанры", h.Genres)
+				@facets("Годы", h.Years)
+				@facets("Типы", h.Kinds)
+			</aside>
+		</div>
+	}
+}
+
+templ cards(cs []view.Card) {
+	<ul class="cards">
+		for _, c := range cs {
+			<li class="card">
+				<a href={ templ.SafeURL(c.URL()) }>
+					<img src={ c.CoverURL } alt="" width="200" height="300" loading="lazy"/>
+					if c.Badge != "" {
+						<span class="badge">{ c.Badge }</span>
+					}
+					<span class="age">{ c.AgeRating }</span>
+					<strong class="card-title">{ c.Title }</strong>
+					<small>{ c.KindLabel } · { strconv.Itoa(c.Year) }</small>
+				</a>
+			</li>
+		}
+	</ul>
+}
+
+templ facets(title string, fs []view.Facet) {
+	if len(fs) > 0 {
+		<details class="facet" open>
+			<summary>{ title }</summary>
+			<ul>
+				for _, f := range fs {
+					<li><a href={ templ.SafeURL(f.URL) }>{ f.Label }</a> <span class="count">{ strconv.Itoa(f.Count) }</span></li>
+				}
+			</ul>
+		</details>
+	}
 }

@@ -2,12 +2,15 @@
 package policy
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"goanime/internal/flags"
+	"goanime/internal/server"
 )
 
 const root = "../../"
@@ -47,6 +50,16 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatal("в матрице 1.3 не найдено ни одного флага: формат таблицы изменился?")
+	}
+
+	// HTML главной с флагами из config/flags.yaml не содержит элементов старших уровней.
+	rec := httptest.NewRecorder()
+	server.New(server.Deps{Flags: f}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := rec.Body.String()
+	for _, s := range []string{"Топ по оценкам", "Статьи", "★", "Войти", "Обратная связь", "/articles", "/login", "/top"} {
+		if strings.Contains(body, s) {
+			t.Errorf("на главной виден элемент старшего уровня: %q", s)
+		}
 	}
 }
 

@@ -1,0 +1,81 @@
+// Package home собирает данные главной из БД и превращает их в DTO.
+package home
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"goanime/internal/db"
+	"goanime/web/view"
+)
+
+const (
+	latestEpisodes = 10
+	featured       = 6
+	newInCatalog   = 12
+)
+
+// Service загружает главную.
+type Service struct{ Q *db.Queries }
+
+// Load возвращает DTO главной. Видны только опубликованные записи (фильтр в SQL).
+func (s Service) Load(ctx context.Context) (view.Home, error) {
+	var h view.Home
+	eps, err := s.Q.ListLatestEpisodes(ctx, latestEpisodes)
+	if err != nil {
+		return h, fmt.Errorf("latest episodes: %w", err)
+	}
+	for _, e := range eps {
+		d := ""
+		if e.PublishedAt.Valid {
+			d = e.PublishedAt.Time.Format("02.01.2006")
+		}
+		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d})
+	}
+	fs, err := s.Q.ListFeaturedAnime(ctx, featured)
+	if err != nil {
+		return h, fmt.Errorf("featured: %w", err)
+	}
+	for _, a := range fs {
+		c := card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating)
+		if a.FeaturedRank.Valid && a.FeaturedRank.Int16 == 1 {
+			c.Badge = "ТОП-1"
+		}
+		h.Featured = append(h.Featured, c)
+	}
+	ns, err := s.Q.ListLatestAnime(ctx, db.ListLatestAnimeParams{Limit: newInCatalog})
+	if err != nil {
+		return h, fmt.Errorf("new in catalog: %w", err)
+	}
+	for _, a := range ns {
+		h.NewInCatalog = append(h.NewInCatalog, card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating))
+	}
+	gs, err := s.Q.ListGenresWithCounts(ctx)
+	if err != nil {
+		return h, fmt.Errorf("genres: %w", err)
+	}
+	for _, g := range gs {
+		h.Genres = append(h.Genres, view.Facet{Label: g.Name, URL: "/genres/" + g.Slug, Count: int(g.AnimeCount)})
+	}
+	ys, err := s.Q.ListYearsWithCounts(ctx)
+	if err != nil {
+		return h, fmt.Errorf("years: %w", err)
+	}
+	for _, y := range ys {
+		v := strconv.Itoa(int(y.Year))
+		h.Years = append(h.Years, view.Facet{Label: v, URL: "/years/" + v, Count: int(y.AnimeCount)})
+	}
+	ks, err := s.Q.ListKindsWithCounts(ctx)
+	if err != nil {
+		return h, fmt.Errorf("kinds: %w", err)
+	}
+	for _, k := range ks {
+		h.Kinds = append(h.Kinds, view.Facet{Label: view.KindLabel(string(k.Kind)), URL: "/catalog?kind=" + string(k.Kind), Count: int(k.AnimeCount)})
+	}
+	return h, nil
+}
+
+func card(id int64, slug, title, kind string, year int16, age string) view.Card {
+	return view.Card{Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age, CoverURL: view.CoverURL(id)}
+}

@@ -16,7 +16,7 @@ func (f fakeDB) Ping(context.Context) error { return f.err }
 func do(t *testing.T, db Pinger, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New("1M", db).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	New(Deps{DB: db}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec
 }
 

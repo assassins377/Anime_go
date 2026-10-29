@@ -41,7 +41,7 @@ func TestRoutesMatchMatrix(t *testing.T) {
 		t.Fatalf("реестр распознан не полностью: %d строк", rows)
 	}
 	got := map[string]bool{}
-	for _, r := range New("1M", nil).Routes() {
+	for _, r := range New(Deps{}).Routes() {
 		key := r.Method + " " + r.Path
 		got[key] = true
 		if hidden[key] {

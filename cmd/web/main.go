@@ -13,6 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"goanime/internal/config"
+	"goanime/internal/db"
+	"goanime/internal/flags"
+	"goanime/internal/home"
 	"goanime/internal/server"
 )
 
@@ -31,21 +34,26 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	var db server.Pinger
+	fl, err := flags.Load(cfg.FlagsPath)
+	if err != nil {
+		return err
+	}
+	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl}
 	if cfg.DatabaseURL != "" {
 		pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 		if err != nil {
 			return errors.New("invalid DATABASE_URL") // do not leak the DSN
 		}
 		defer pool.Close()
-		db = pool
+		deps.DB = pool
+		deps.Home = home.Service{Q: db.New(pool)}
 	} else {
-		slog.Warn("DATABASE_URL not set; /readyz will report unavailable")
+		slog.Warn("DATABASE_URL not set; /readyz unavailable, home is empty")
 	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(cfg.BodyLimit, db),
+		Handler:           server.New(deps),
 		ReadTimeout:       cfg.ReadTimeout,
 		ReadHeaderTimeout: cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,

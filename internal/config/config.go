@@ -16,6 +16,7 @@ type Config struct {
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
 	BodyLimit       string
+	FlagsPath       string
 }
 
 // Load reads configuration from the environment with safe defaults.
@@ -24,6 +25,7 @@ func Load() (Config, error) {
 		Addr:        getenv("APP_ADDR", "127.0.0.1:8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		BodyLimit:   getenv("APP_BODY_LIMIT", "1M"),
+		FlagsPath:   getenv("APP_FLAGS", "config/flags.yaml"),
 	}
 	var err error
 	if c.ReadTimeout, err = dur("APP_READ_TIMEOUT", 10*time.Second); err != nil {

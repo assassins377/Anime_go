@@ -1,0 +1,60 @@
+package templates
+
+import "goanime/web/view"
+
+templ Layout(p view.Page) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="robots" content="noindex"/>
+			<title>{ p.Title } — Hentaiplus</title>
+			<link rel="stylesheet" href="/static/app.css"/>
+		</head>
+		<body>
+			<a class="skip" href="#main">К содержимому</a>
+			<header class="site-header">
+				<div class="container header-row">
+					<a class="brand" href="/">Hentaiplus</a>
+					<form class="search" action="/search" method="get" role="search">
+						<label class="sr" for="q">Поиск</label>
+						<input id="q" name="q" type="search" maxlength="100" placeholder="Поиск аниме"/>
+						<button type="submit">Найти</button>
+					</form>
+					<nav class="main-nav" aria-label="Основная навигация">
+						<a href="/">Главная</a>
+						<a href="/catalog">Каталог</a>
+						<a href="/genres">Жанры</a>
+						if p.Flags.Articles {
+							<a href="/articles">Статьи</a>
+						}
+					</nav>
+					if p.Flags.I18nEN {
+						<a class="lang" href="/en">EN</a>
+					}
+					if p.Flags.AuthUI {
+						<a class="login" href="/login">Войти</a>
+					}
+				</div>
+			</header>
+			if p.Flags.SiteNotice {
+				<div class="site-notice container">Сайт работает в тестовом режиме.</div>
+			}
+			<main id="main" class="container">
+				{ children... }
+			</main>
+			<footer class="site-footer">
+				<div class="container footer-row">
+					<a href="/help">Помощь</a>
+					<a href="/privacy">Конфиденциальность</a>
+					<a href="/terms">Пользовательское соглашение</a>
+					if p.Flags.Feedback {
+						<a href="/feedback">Обратная связь</a>
+					}
+					<span class="age-note">18+</span>
+				</div>
+			</footer>
+		</body>
+	</html>
+}
