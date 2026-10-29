@@ -38,5 +38,11 @@ jujutsu-kaisen 40748 2020
 spy-x-family 50265 2022
 cyberpunk-edgerunners 42310 2022
 frieren 52991 2023
+one-punch-man-season-2 34134 2019
+mob-psycho-100-ii 37510 2019
+demon-slayer-mugen-train 40456 2020
+jujutsu-kaisen-0 48561 2021
+frieren-season-2 59978 2026
+frieren-season-3 63816 2027
 L
 rm -rf "$T"; chmod -R a+rX /opt/anime_go/media
