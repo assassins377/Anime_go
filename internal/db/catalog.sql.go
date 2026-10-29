@@ -21,8 +21,8 @@ WHERE a.status = 'published'
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = $4::text))
-  -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
-  AND ($5::text IS NULL OR a.title ILIKE '%' || $5::text || '%')
+  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос).
+  AND ($5::text IS NULL OR a.title ILIKE $5::text)
 `
 
 type CountCatalogParams struct {
@@ -140,8 +140,8 @@ WHERE a.status = 'published'
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = $4::text))
-  -- q передаётся уже экранированным (% _ \) из internal/catalog; шаблон собирает SQL, не Go.
-  AND ($5::text IS NULL OR a.title ILIKE '%' || $5::text || '%')
+  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос).
+  AND ($5::text IS NULL OR a.title ILIKE $5::text)
 ORDER BY
   CASE WHEN $6::text = 'year'  THEN a.year  END DESC,
   CASE WHEN $6::text = 'title' THEN a.title END ASC,

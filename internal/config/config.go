@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,6 +29,18 @@ type Config struct {
 	BaseURL string
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
 	HSTS bool
+	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
+	// RateMaxClients — предел числа отслеживаемых IP (память). RateRPS=0 — лимит выключен.
+	RateRPS        float64
+	RateBurst      int
+	RateMaxClients int
+	// TrustLoopbackProxy — IP из X-Forwarded-For только для соединений с loopback (Caddy).
+	TrustLoopbackProxy bool
+	// QueryTimeout — предел на данные страницы; SlowQuery — порог лога медленных SQL.
+	QueryTimeout time.Duration
+	SlowQuery    time.Duration
+	// FacetTTL — кэш фильтров каталога (жанры/годы со счётчиками).
+	FacetTTL time.Duration
 }
 
 // Envs — допустимые значения APP_ENV.
@@ -64,6 +77,9 @@ func Load() (Config, error) {
 		{"APP_WRITE_TIMEOUT", 15 * time.Second, &c.WriteTimeout},
 		{"APP_IDLE_TIMEOUT", 60 * time.Second, &c.IdleTimeout},
 		{"APP_SHUTDOWN_TIMEOUT", 10 * time.Second, &c.ShutdownTimeout},
+		{"APP_QUERY_TIMEOUT", 3 * time.Second, &c.QueryTimeout},
+		{"APP_SLOW_QUERY", 200 * time.Millisecond, &c.SlowQuery},
+		{"APP_FACET_TTL", 60 * time.Second, &c.FacetTTL},
 	} {
 		v, err := dur(d.k, d.def)
 		if err != nil {
@@ -79,6 +95,22 @@ func Load() (Config, error) {
 	}
 	if c.HSTS && !strings.HasPrefix(c.BaseURL, "https://") {
 		return c, fmt.Errorf("config: APP_HSTS=true требует https:// в APP_BASE_URL")
+	}
+	c.TrustLoopbackProxy = getenv("APP_TRUST_LOOPBACK_PROXY", "true") == "true"
+	var err error
+	if c.RateRPS, err = strconv.ParseFloat(getenv("APP_RATE_RPS", "2"), 64); err != nil || c.RateRPS < 0 || c.RateRPS > 1000 {
+		return c, fmt.Errorf("config: APP_RATE_RPS: число 0–1000")
+	}
+	for _, n := range []struct {
+		k        string
+		def, max int
+		dst      *int
+	}{{"APP_RATE_BURST", 20, 10000, &c.RateBurst}, {"APP_RATE_MAX_CLIENTS", 10000, 1000000, &c.RateMaxClients}} {
+		v, e := strconv.Atoi(getenv(n.k, strconv.Itoa(n.def)))
+		if e != nil || v < 1 || v > n.max {
+			return c, fmt.Errorf("config: %s: целое 1–%d", n.k, n.max)
+		}
+		*n.dst = v
 	}
 	st, err := os.Stat(c.StaticDir)
 	if err != nil || !st.IsDir() {

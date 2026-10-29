@@ -20,6 +20,7 @@ import (
 
 	"goanime/internal/catalog"
 	"goanime/internal/flags"
+	"goanime/internal/ratelimit"
 	"goanime/web/templates"
 	"goanime/web/view"
 )
@@ -61,6 +62,12 @@ type Deps struct {
 	HSTS      bool
 	Flags     flags.File
 	StaticDir string // по умолчанию web/static
+	// ListLimiter — лимит частоты по IP для /catalog, /search, /genres/:slug, /years/:year (nil — без лимита).
+	ListLimiter *ratelimit.Limiter
+	// TrustLoopbackProxy — брать IP из X-Forwarded-For, если соединение с loopback (Caddy на том же хосте).
+	TrustLoopbackProxy bool
+	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
+	QueryTimeout time.Duration
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -86,6 +93,9 @@ func New(d Deps) *echo.Echo {
 	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "app.css")); err == nil {
 		sum := sha256.Sum256(b)
 		view.AssetVersion = hex.EncodeToString(sum[:5])
+	}
+	if d.QueryTimeout <= 0 {
+		d.QueryTimeout = 3 * time.Second
 	}
 	vf := ViewFlags(d.Flags)
 	e := echo.New()
@@ -117,7 +127,7 @@ func New(d Deps) *echo.Echo {
 	e.GET("/", func(c echo.Context) error {
 		var h view.Home
 		if d.Home != nil {
-			ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
 			loaded, err := d.Home.Load(ctx)
 			if err != nil {
@@ -132,11 +142,17 @@ func New(d Deps) *echo.Echo {
 	// listing: каталог, поиск, жанр и год. fix задаёт фильтр из пути.
 	listing := func(action string, fix func(c echo.Context, q *catalog.Query) (string, error)) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			if d.ListLimiter != nil {
+				if ok, wait := d.ListLimiter.Allow(ratelimit.ClientIP(c.Request(), d.TrustLoopbackProxy)); !ok {
+					c.Response().Header().Set("Retry-After", ratelimit.RetryAfterSeconds(wait))
+					return echo.NewHTTPError(http.StatusTooManyRequests)
+				}
+			}
 			q, err := catalog.Parse(c.QueryParams())
 			if err != nil {
 				return echo.NewHTTPError(http.StatusBadRequest)
 			}
-			ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
 			title := "Каталог"
 			if action == "/search" {
@@ -172,7 +188,7 @@ func New(d Deps) *echo.Echo {
 			if d.Pages == nil {
 				return notFound
 			}
-			ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
 			return h(c, ctx, d.Pages)
 		}
@@ -191,7 +207,7 @@ func New(d Deps) *echo.Echo {
 		if !catalog.ValidGenreSlug(slug) || d.Pages == nil {
 			return "", notFound
 		}
-		ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 		defer cancel()
 		name, err := d.Pages.GenreName(ctx, slug)
 		if err != nil {
@@ -294,6 +310,8 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 			title, msg = "Доступ запрещён", "У вас нет доступа к этой странице."
 		case http.StatusBadRequest:
 			title, msg = "Неверный запрос", "Проверьте параметры запроса."
+		case http.StatusTooManyRequests:
+			title, msg = "Слишком много запросов", "Подождите немного и повторите."
 		case http.StatusRequestEntityTooLarge:
 			title, msg = "Слишком большой запрос", "Размер запроса превышает лимит."
 		}

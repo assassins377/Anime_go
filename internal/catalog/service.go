@@ -12,7 +12,23 @@ import (
 )
 
 // Service загружает страницы каталога и поиска из БД.
-type Service struct{ Q *db.Queries }
+type Service struct {
+	Q *db.Queries
+	// Facets — общий кэш фильтров (nil — без кэша).
+	Facets *FacetCache
+}
+
+func (s Service) loadFacets(ctx context.Context) (Facets, error) {
+	var f Facets
+	var err error
+	if f.Genres, err = s.Q.ListGenresWithCounts(ctx); err != nil {
+		return f, fmt.Errorf("genres: %w", err)
+	}
+	if f.Years, err = s.Q.ListYearsWithCounts(ctx); err != nil {
+		return f, fmt.Errorf("years: %w", err)
+	}
+	return f, nil
+}
 
 // List возвращает DTO страницы списка. Видны только опубликованные записи (фильтр в SQL).
 func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
@@ -31,7 +47,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 		f.GenreSlug = pgtype.Text{String: q.Genre, Valid: true}
 	}
 	if q.Q != "" {
-		f.Q = pgtype.Text{String: LikePattern(q.Q), Valid: true}
+		f.Q = pgtype.Text{String: SearchPattern(q.Q), Valid: true}
 	}
 	total, err := s.Q.CountCatalog(ctx, f)
 	if err != nil {
@@ -49,16 +65,13 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 			Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)})
 	}
 	l.Total = int(total)
-	gs, err := s.Q.ListGenresWithCounts(ctx)
+	fc, err := s.Facets.Get(ctx, s.loadFacets)
 	if err != nil {
-		return l, fmt.Errorf("genres: %w", err)
+		return l, err
 	}
+	gs, ys := fc.Genres, fc.Years
 	for _, g := range gs {
 		l.GenreOptions = append(l.GenreOptions, view.Option{Value: g.Slug, Label: g.Name, Selected: g.Slug == q.Genre})
-	}
-	ys, err := s.Q.ListYearsWithCounts(ctx)
-	if err != nil {
-		return l, fmt.Errorf("years: %w", err)
 	}
 	for _, y := range ys {
 		v := strconv.Itoa(int(y.Year))

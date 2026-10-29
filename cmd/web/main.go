@@ -16,8 +16,10 @@ import (
 	"goanime/internal/config"
 	"goanime/internal/db"
 	"goanime/internal/dbrole"
+	"goanime/internal/dbtrace"
 	"goanime/internal/flags"
 	"goanime/internal/home"
+	"goanime/internal/ratelimit"
 	"goanime/internal/server"
 	"goanime/web/view"
 )
@@ -47,9 +49,14 @@ func run() error {
 	} else if cfg.PostersDir != "" {
 		slog.Info("постеры загружены", "count", n)
 	}
-	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS}
+	deps := server.Deps{QueryTimeout: cfg.QueryTimeout, TrustLoopbackProxy: cfg.TrustLoopbackProxy, BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS}
 	if cfg.DatabaseURL != "" {
-		pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+		pcfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+		if err != nil {
+			return errors.New("invalid APP_DATABASE_URL") // do not leak the DSN
+		}
+		pcfg.ConnConfig.Tracer = &dbtrace.Slow{Threshold: cfg.SlowQuery}
+		pool, err := pgxpool.NewWithConfig(ctx, pcfg)
 		if err != nil {
 			return errors.New("invalid APP_DATABASE_URL") // do not leak the DSN
 		}
@@ -63,12 +70,15 @@ func run() error {
 		deps.DB = pool
 		q := db.New(pool)
 		deps.Home = home.Service{Q: q}
-		deps.Catalog = catalog.Service{Q: q}
+		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}}
 		deps.Pages = catalog.Service{Q: q}
 	} else {
 		slog.Warn("APP_DATABASE_URL not set; /readyz unavailable, home is empty")
 	}
 
+	if cfg.RateRPS > 0 {
+		deps.ListLimiter = ratelimit.New(cfg.RateRPS, cfg.RateBurst, cfg.RateMaxClients, nil)
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           server.New(deps),

@@ -69,3 +69,19 @@ func TestParseControlChars(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSearchPattern(t *testing.T) {
+	for in, want := range map[string]string{
+		"a":       `a%`,
+		"аб":      `аб%`,
+		"%":       `\%%`,
+		"_x":      `\_x%`,
+		"абв":     `%абв%`,
+		"50%":     `%50\%%`,
+		"Frieren": `%Frieren%`,
+	} {
+		if got := SearchPattern(in); got != want {
+			t.Errorf("SearchPattern(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

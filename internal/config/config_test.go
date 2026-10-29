@@ -41,6 +41,11 @@ func TestLoadRejectsInvalid(t *testing.T) {
 		"bad limit":      {"APP_BODY_LIMIT", "1MB"},
 		"zero limit":     {"APP_BODY_LIMIT", "0"},
 		"missing static": {"APP_STATIC_DIR", "/nonexistent/static"},
+		"bad rps":        {"APP_RATE_RPS", "x"},
+		"neg rps":        {"APP_RATE_RPS", "-1"},
+		"zero burst":     {"APP_RATE_BURST", "0"},
+		"huge clients":   {"APP_RATE_MAX_CLIENTS", "99999999"},
+		"bad query to":   {"APP_QUERY_TIMEOUT", "0s"},
 	}
 	for name, kv := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -77,5 +82,22 @@ func TestBaseURLAndHSTS(t *testing.T) {
 		if err == nil && strings.HasSuffix(cfg.BaseURL, "/") {
 			t.Errorf("BaseURL с завершающим /: %q", cfg.BaseURL)
 		}
+	}
+}
+
+func TestRateAndQueryDefaults(t *testing.T) {
+	base(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.RateRPS != 2 || c.RateBurst != 20 || c.RateMaxClients != 10000 || !c.TrustLoopbackProxy ||
+		c.QueryTimeout != 3*time.Second || c.SlowQuery != 200*time.Millisecond || c.FacetTTL != time.Minute {
+		t.Fatalf("%+v", c)
+	}
+	t.Setenv("APP_RATE_RPS", "0")
+	t.Setenv("APP_TRUST_LOOPBACK_PROXY", "false")
+	if c, err = Load(); err != nil || c.RateRPS != 0 || c.TrustLoopbackProxy {
+		t.Fatalf("%+v %v", c, err)
 	}
 }

@@ -143,7 +143,22 @@ func (q Query) Values(page int) url.Values {
 	return v
 }
 
-// LikePattern экранирует спецсимволы ILIKE (\ % _); обрамление '%' добавляет SQL.
+// MinSubstringLen — с этой длины (в рунах) поиск ищет подстроку (GIN pg_trgm извлекает триграммы).
+// Более короткий запрос ищет только начало названия: шаблон '%ab%' не даёт триграмм и
+// заставил бы читать весь индекс, а 'ab%' даёт триграммы начала слова ("  a", " ab").
+const MinSubstringLen = 3
+
+// SearchPattern — готовый шаблон ILIKE для параметра q: экранированный текст,
+// '%…%' при длине ≥ MinSubstringLen, иначе 'текст%' (префикс названия).
+func SearchPattern(s string) string {
+	e := LikePattern(s)
+	if utf8.RuneCountInString(s) < MinSubstringLen {
+		return e + "%"
+	}
+	return "%" + e + "%"
+}
+
+// LikePattern экранирует спецсимволы ILIKE (\ % _).
 func LikePattern(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
