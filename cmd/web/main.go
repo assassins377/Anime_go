@@ -39,7 +39,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, SecureCookies: cfg.Env != "dev"}
+	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS}
 	if cfg.DatabaseURL != "" {
 		pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -62,7 +62,7 @@ func run() error {
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout(),
 		WriteTimeout:      cfg.WriteTimeout,
 		IdleTimeout:       cfg.IdleTimeout,
-		MaxHeaderBytes:    1 << 20,
+		MaxHeaderBytes:    64 << 10, // 64 KiB: заголовков больше не бывает у легитимных клиентов
 	}
 	errCh := make(chan error, 1)
 	go func() {

@@ -51,8 +51,11 @@ type Deps struct {
 	Pages     PagesLoader
 	// SecureCookies — флаг Secure у cookie (всё, кроме APP_ENV=dev).
 	SecureCookies bool
-	Flags         flags.File
-	StaticDir     string // по умолчанию web/static
+	// BaseURL — внешний адрес для robots.txt/sitemap.xml; HSTS — выдавать HSTS (только за HTTPS).
+	BaseURL   string
+	HSTS      bool
+	Flags     flags.File
+	StaticDir string // по умолчанию web/static
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -82,7 +85,7 @@ func New(d Deps) *echo.Echo {
 	e.Pre(headAsGet)
 	e.Use(middleware.Recover())
 	e.Use(middleware.BodyLimit(d.BodyLimit))
-	e.Use(securityHeaders)
+	e.Use(securityHeaders(d.HSTS))
 	e.Use(ageGate)
 	e.HTTPErrorHandler = errorHandler(vf)
 
@@ -221,10 +224,11 @@ func New(d Deps) *echo.Echo {
 	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
 		kind, t := path[1:], title
 		e.GET(path, func(c echo.Context) error {
-			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf}, kind))
+			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf, Indexable: true}, kind))
 		})
 	}
 	registerAge(e, vf, d.SecureCookies)
+	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	return e
 }
@@ -288,12 +292,32 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 	}
 }
 
-func securityHeaders(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		h := c.Response().Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		h.Set("X-Frame-Options", "DENY")
-		return next(c)
+// CSP: только собственные ресурсы, без inline (правило R9). media/worker blob: — под hls.js (docs/research/player.md).
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+	"media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; " +
+	"form-action 'self'; frame-ancestors 'none'"
+
+// PermissionsPolicy отключает ненужные API браузера.
+const PermissionsPolicy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()"
+
+// securityHeaders выставляет заголовки безопасности. HSTS — только если включён и запрос пришёл по HTTPS
+// (TLS напрямую или X-Forwarded-Proto от Caddy; приложение слушает только 127.0.0.1).
+func securityHeaders(hsts bool) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			h := c.Response().Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Content-Security-Policy", CSP)
+			h.Set("Permissions-Policy", PermissionsPolicy)
+			h.Set("Cross-Origin-Opener-Policy", "same-origin")
+			h.Set("Cross-Origin-Resource-Policy", "same-origin")
+			r := c.Request()
+			if hsts && (r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https") {
+				h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+			}
+			return next(c)
+		}
 	}
 }

@@ -60,6 +60,8 @@ type Home struct {
 type Page struct {
 	Title string
 	Flags Flags
+	// Indexable — страница разрешена к индексации (только /help, /privacy, /terms; ADR 0001).
+	Indexable bool
 }
 
 // KindLabel переводит тип тайтла.

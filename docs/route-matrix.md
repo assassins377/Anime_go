@@ -28,8 +28,8 @@
 | `/help` | GET | все | — | — | L1 | есть |
 | `/privacy` | GET | все | — | — | L1 | есть |
 | `/terms` | GET | все | — | — | L1 | есть |
-| `/robots.txt` | GET | все | — | — | L1 | план |
-| `/sitemap.xml` | GET | все | — | — | L1 | план |
+| `/robots.txt` | GET | все | — | — | L1 | есть |
+| `/sitemap.xml` | GET | все | — | — | L1 | есть |
 | `/login` | GET | все | — | `auth_ui` | L2 | скрыт |
 | `/login` | POST | все | да | `auth_ui` | L2 | скрыт |
 | `/logout` | POST | сессия | да | `auth_ui` | L2 | скрыт |
@@ -61,8 +61,8 @@
 | `/anime/{slug}` | `slug` `^[a-z0-9-]{1,128}$` | 200 | 404 | 404 | неверный slug → 404 |
 | `/anime/{slug}/episodes/{n}` | `n` 1…10000 | 200, только метаданные, без видео | 404 (эпизод или тайтл draft) | 404 | не число → 404 |
 | `/help`, `/privacy`, `/terms` | — | 200 статика | — | — | — |
-| `/robots.txt` | — | 200 | — | — | — |
-| `/sitemap.xml` | — | 200, только published | исключён | — | — |
+| `/robots.txt` | — | 200 text/plain: `Allow` только `/help`, `/privacy`, `/terms`, остальное `Disallow: /` (ADR 0001) | — | — | — |
+| `/sitemap.xml` | — | 200 XML: только `/help`, `/privacy`, `/terms`; тайтлы и эпизоды не включаются, пока каталог за age gate | исключён | — | — |
 | любой маршрут из «скрыт» | — | 404 | — | — | — |
 | неизвестный путь | — | 404 | — | — | — |
 | метод не разрешён | — | 405 | — | — | — |
@@ -72,7 +72,7 @@
 
 БД недоступна или схема не применена: `/` → 200 с пустыми блоками (ошибка только в лог), `/readyz` → 503.
 
-Age gate (срез 7): cookie `age_ok` (HttpOnly, SameSite=Lax, Secure вне dev, 30 дней). Вне барьера: `/livez`, `/readyz`, `/static/*`, `/age`, `/help`, `/privacy`, `/terms`, `/robots.txt`. Без cookie GET/HEAD → 303 `/age?next=<локальный путь>`, прочие методы → 403. CSRF на `/age`: cookie `_csrf` (Path=/age, SameSite=Strict), поле `_csrf`; неверный/отсутствующий → 403. `next` — только локальный путь, иначе `/`. На `/genres/{slug}` жанр задаётся путём (параметр `genre` игнорируется); `/years/{year}` аналогично.
+Age gate (срез 7): cookie `age_ok` (HttpOnly, SameSite=Lax, Secure вне dev, 30 дней). Вне барьера: `/livez`, `/readyz`, `/static/*`, `/age`, `/help`, `/privacy`, `/terms`, `/robots.txt`, `/sitemap.xml`. Без cookie GET/HEAD → 303 `/age?next=<локальный путь>`, прочие методы → 403. CSRF на `/age`: cookie `_csrf` (Path=/age, SameSite=Strict), поле `_csrf`; неверный/отсутствующий → 403. `next` — только локальный путь, иначе `/`. На `/genres/{slug}` жанр задаётся путём (параметр `genre` игнорируется); `/years/{year}` аналогично.
 
 HEAD обслуживается для всех GET-маршрутов тем же обработчиком без тела ответа (отдельных строк в реестре не требует).
 

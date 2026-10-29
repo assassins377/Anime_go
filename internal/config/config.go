@@ -3,8 +3,10 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -20,6 +22,10 @@ type Config struct {
 	BodyLimit       string
 	FlagsPath       string
 	StaticDir       string
+	// BaseURL — внешний адрес сайта для robots.txt и sitemap.xml (без завершающего /).
+	BaseURL string
+	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
+	HSTS bool
 }
 
 // Envs — допустимые значения APP_ENV.
@@ -37,6 +43,8 @@ func Load() (Config, error) {
 		BodyLimit:   getenv("APP_BODY_LIMIT", "1M"),
 		FlagsPath:   getenv("APP_FLAGS", "config/flags.yaml"),
 		StaticDir:   getenv("APP_STATIC_DIR", "web/static"),
+		BaseURL:     strings.TrimRight(getenv("APP_BASE_URL", "http://127.0.0.1:8081"), "/"),
+		HSTS:        os.Getenv("APP_HSTS") == "true",
 	}
 	if !Envs[c.Env] {
 		return c, fmt.Errorf("config: APP_ENV должен быть dev, staging или production, получено %q", c.Env)
@@ -59,6 +67,15 @@ func Load() (Config, error) {
 			return c, err
 		}
 		*d.dst = v
+	}
+	if u, err := url.Parse(c.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" {
+		return c, fmt.Errorf("config: APP_BASE_URL %q: ожидается http(s)://хост[:порт] без пути", c.BaseURL)
+	}
+	if c.Env == "production" && !strings.HasPrefix(c.BaseURL, "https://") {
+		return c, fmt.Errorf("config: в production APP_BASE_URL должен быть https://")
+	}
+	if c.HSTS && !strings.HasPrefix(c.BaseURL, "https://") {
+		return c, fmt.Errorf("config: APP_HSTS=true требует https:// в APP_BASE_URL")
 	}
 	st, err := os.Stat(c.StaticDir)
 	if err != nil || !st.IsDir() {

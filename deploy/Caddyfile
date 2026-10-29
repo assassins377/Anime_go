@@ -1,0 +1,45 @@
+# Caddy: HTTPS (автоматический сертификат ACME) и reverse proxy на приложение (127.0.0.1:8081).
+# Запуск: SITE_DOMAIN=example.org caddy run --config deploy/Caddyfile
+# Приложению: APP_ENV=production APP_BASE_URL=https://$SITE_DOMAIN APP_HSTS=true
+{
+	# email для ACME: раскомментировать и указать
+	# email admin@example.org
+	servers {
+		timeouts {
+			read_header 5s
+			read_body 10s
+			write 30s
+			idle 60s
+		}
+		max_header_size 64KB
+	}
+}
+
+{$SITE_DOMAIN:localhost} {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	header {
+		# HSTS выставляет и приложение (APP_HSTS=true); дублирование безопасно. Не включать до проверки HTTPS.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+		-X-Powered-By
+	}
+	reverse_proxy 127.0.0.1:8081 {
+		# Caddy сам выставляет X-Forwarded-Proto/For; приложение слушает только loopback.
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 20s
+		}
+	}
+	log {
+		output file /var/log/caddy/goanime.log {
+			roll_size 50MiB
+			roll_keep 5
+		}
+		format json
+	}
+}
+
+# HTTP → HTTPS Caddy делает сам (автоматический редирект).

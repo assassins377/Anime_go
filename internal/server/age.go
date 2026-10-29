@@ -22,7 +22,7 @@ const (
 )
 
 // Пути вне барьера: служебные, статика, сама форма и юридические страницы.
-var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/help", "/privacy", "/terms", "/robots.txt"}
+var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/help", "/privacy", "/terms", "/robots.txt", "/sitemap.xml"}
 
 func ageExemptPath(p string) bool {
 	for _, x := range ageExempt {

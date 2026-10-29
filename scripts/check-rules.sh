@@ -46,6 +46,9 @@ if [ -n "$SECRETS" ]; then echo "$SECRETS" | sed 's/^/    /'
 PREVIEW=$({ git ls-files 'preview/*.html' 'preview/*.js' 'preview/*.css'; git ls-files --others --exclude-standard 'preview/*.html' 'preview/*.js' 'preview/*.css'; } | sort -u)
 check "R8 нет ссылок на растровые постеры в preview/ и шаблонах (web/static/placeholders)" \
   '["'"'"'(][^"'"'"'()]*\.(jpe?g|webp|png|avif)["'"'"')]' $PREVIEW $(files '*.templ')
+# R9. Без inline-скриптов и стилей в шаблонах (CSP script-src/style-src 'self' без 'unsafe-inline').
+check "R9 нет inline <script>/<style>, style=, on*=, javascript: в шаблонах" \
+  '<script(?![^>]*\bsrc=)[^>]*>|<style\b|\sstyle=|\son[a-z]+=|javascript:' $(files '*.templ')
 # R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
 if [ -f sqlc.yaml ]; then
   if scripts/sqlc.sh generate && git diff --quiet -- internal/db \

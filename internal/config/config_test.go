@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,5 +50,32 @@ func TestLoadRejectsInvalid(t *testing.T) {
 				t.Fatalf("ожидалась ошибка для %s=%q", kv[0], kv[1])
 			}
 		})
+	}
+}
+
+func TestBaseURLAndHSTS(t *testing.T) {
+	t.Setenv("APP_ENV", "dev")
+	t.Setenv("APP_STATIC_DIR", ".")
+	for _, c := range []struct {
+		base, hsts, env string
+		ok              bool
+	}{
+		{"http://127.0.0.1:8081", "", "dev", true},
+		{"https://example.org/", "true", "production", true},
+		{"ftp://x", "", "dev", false},
+		{"https://example.org/path", "", "dev", false},
+		{"http://example.org", "", "production", false},
+		{"http://example.org", "true", "staging", false},
+	} {
+		t.Setenv("APP_BASE_URL", c.base)
+		t.Setenv("APP_HSTS", c.hsts)
+		t.Setenv("APP_ENV", c.env)
+		cfg, err := Load()
+		if (err == nil) != c.ok {
+			t.Errorf("%+v: err=%v", c, err)
+		}
+		if err == nil && strings.HasSuffix(cfg.BaseURL, "/") {
+			t.Errorf("BaseURL с завершающим /: %q", cfg.BaseURL)
+		}
 	}
 }

@@ -43,6 +43,12 @@ jobs:
         run: make check-rules
       - name: Migrations up, seed, status
         run: make migrate-up seed migrate-status
+      - name: Install staticcheck and govulncheck
+        run: make lint-tools
+      - name: staticcheck
+        run: make staticcheck
+      - name: govulncheck
+        run: make vuln
       - name: Build
         run: make build
       - name: Vet

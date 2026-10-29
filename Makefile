@@ -10,7 +10,7 @@ CSS_OUT := web/static/app.css
 -include .env
 export
 
-.PHONY: setup dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet
+.PHONY: setup dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet lint vuln staticcheck
 
 # Одна команда с чистого окружения: .env из примера (если нет), БД, миграции, seed.
 setup:
@@ -89,7 +89,26 @@ sqlc:
 sqlc-vet:
 	scripts/sqlc.sh vet
 
-check: fmt-check generate-check vet check-rules test
+# Статический анализ и уязвимости. Версии закреплены; без установленного инструмента — предупреждение (локально),
+# в CI инструменты ставятся явно. Установка: make lint-tools (может долго качать модули).
+STATICCHECK_VER := 2025.1.1
+GOVULNCHECK_VER := v1.1.4
+GOBIN_DIR := $(shell $(GO) env GOPATH)/bin
+lint-tools:
+	timeout 600 $(GO) install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VER)
+	timeout 600 $(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VER)
+
+staticcheck:
+	@if [ -x "$(GOBIN_DIR)/staticcheck" ]; then $(GOBIN_DIR)/staticcheck ./...; \
+	else echo "⚠ staticcheck не установлен (make lint-tools) — пропуск"; [ -z "$$CI" ] || exit 1; fi
+
+vuln:
+	@if [ -x "$(GOBIN_DIR)/govulncheck" ]; then timeout 300 $(GOBIN_DIR)/govulncheck ./...; \
+	else echo "⚠ govulncheck не установлен (make lint-tools) — пропуск"; [ -z "$$CI" ] || exit 1; fi
+
+lint: staticcheck vuln
+
+check: fmt-check generate-check vet check-rules staticcheck test
 
 clean:
 	rm -rf bin $(CSS_OUT)
