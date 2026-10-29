@@ -22,6 +22,8 @@ type Config struct {
 	BodyLimit       string
 	FlagsPath       string
 	StaticDir       string
+	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт Caddy по /media/posters/).
+	PostersDir string
 	// BaseURL — внешний адрес сайта для robots.txt и sitemap.xml (без завершающего /).
 	BaseURL string
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
@@ -43,6 +45,7 @@ func Load() (Config, error) {
 		BodyLimit:   getenv("APP_BODY_LIMIT", "1M"),
 		FlagsPath:   getenv("APP_FLAGS", "config/flags.yaml"),
 		StaticDir:   getenv("APP_STATIC_DIR", "web/static"),
+		PostersDir:  os.Getenv("APP_POSTERS_DIR"),
 		BaseURL:     strings.TrimRight(getenv("APP_BASE_URL", "http://127.0.0.1:8081"), "/"),
 		HSTS:        os.Getenv("APP_HSTS") == "true",
 	}

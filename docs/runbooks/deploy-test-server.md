@@ -21,3 +21,8 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 ## Первичная настройка (уже сделана)
 swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io docker-compose-v2 caddy`;
 `useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh; `bin/migrate --force seed` (только тестовый сервер).
+
+## Постеры (только тестовый сервер)
+`/opt/anime_go/media/posters/<slug>.webp` — обложки с AniList (поиск по idMal, проверка года), webp шириной 480.
+Скачать/обновить: `scp deploy/server/fetch-posters.sh iron-179:/tmp/ && ssh iron-179 bash /tmp/fetch-posters.sh && ssh iron-179 systemctl restart goanime`.
+Приложение читает список при старте (`APP_POSTERS_DIR`); нет файла — SVG-заглушка. Отдаёт Caddy (`/media/posters/*`, кэш сутки). В git не хранятся.

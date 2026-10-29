@@ -3,7 +3,10 @@ package view
 
 import (
 	"fmt"
+	"os"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Flags — видимость элементов матрицы 1.3 (только то, что нужно шаблонам).
@@ -111,6 +114,43 @@ func KindLabel(kind string) string {
 		return "ONA"
 	}
 	return kind
+}
+
+// PosterPrefix — URL-путь постеров; файлы отдаёт Caddy из APP_POSTERS_DIR (в git не хранятся).
+const PosterPrefix = "/media/posters/"
+
+var posters map[string]bool
+
+// LoadPosters запоминает, для каких slug есть файл <slug>.webp в dir. Пустой dir — постеров нет.
+// Вызывается один раз при старте (до обработки запросов); после добавления постеров нужен перезапуск.
+func LoadPosters(dir string) (int, error) {
+	posters = nil
+	if dir == "" {
+		return 0, nil
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	set := map[string]bool{}
+	for _, e := range ents {
+		slug, ok := strings.CutSuffix(e.Name(), ".webp")
+		if ok && e.Type().IsRegular() && posterSlug.MatchString(slug) {
+			set[slug] = true
+		}
+	}
+	posters = set
+	return len(set), nil
+}
+
+var posterSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// Cover — постер тайтла, если он загружен, иначе SVG-заглушка по id.
+func Cover(id int64, slug string) string {
+	if posters[slug] {
+		return PosterPrefix + slug + ".webp"
+	}
+	return CoverURL(id)
 }
 
 // CoverURL — собственная заглушка обложки по id (web/static/placeholders).

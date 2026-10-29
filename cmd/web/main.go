@@ -18,6 +18,7 @@ import (
 	"goanime/internal/flags"
 	"goanime/internal/home"
 	"goanime/internal/server"
+	"goanime/web/view"
 )
 
 func main() {
@@ -38,6 +39,12 @@ func run() error {
 	fl, err := flags.Load(cfg.FlagsPath)
 	if err != nil {
 		return err
+	}
+	n, err := view.LoadPosters(cfg.PostersDir)
+	if err != nil {
+		slog.Warn("постеры недоступны, используются заглушки", "dir", cfg.PostersDir, "err", err)
+	} else if cfg.PostersDir != "" {
+		slog.Info("постеры загружены", "count", n)
 	}
 	deps := server.Deps{BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS}
 	if cfg.DatabaseURL != "" {

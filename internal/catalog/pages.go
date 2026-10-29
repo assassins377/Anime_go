@@ -61,7 +61,7 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 		return p, notFound(err)
 	}
 	p = view.AnimePage{Slug: a.Slug, Title: a.Title, Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
-		Year: int(a.Year), AgeRating: a.AgeRating, CoverURL: view.CoverURL(a.ID)}
+		Year: int(a.Year), AgeRating: a.AgeRating, CoverURL: view.Cover(a.ID, a.Slug)}
 	gs, err := s.Q.ListGenresForAnime(ctx, a.ID)
 	if err != nil {
 		return p, fmt.Errorf("genres: %w", err)

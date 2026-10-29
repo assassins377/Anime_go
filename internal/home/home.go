@@ -32,7 +32,7 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 			d = e.PublishedAt.Time.Format("02.01.2006")
 			iso = e.PublishedAt.Time.Format("2006-01-02")
 		}
-		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d, DateISO: iso, CoverURL: view.CoverURL(e.AnimeID)})
+		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d, DateISO: iso, CoverURL: view.Cover(e.AnimeID, e.AnimeSlug)})
 	}
 	fs, err := s.Q.ListFeaturedAnime(ctx, featured)
 	if err != nil {
@@ -78,5 +78,5 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 }
 
 func card(id int64, slug, title, kind string, year int16, age string) view.Card {
-	return view.Card{Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age, CoverURL: view.CoverURL(id)}
+	return view.Card{Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age, CoverURL: view.Cover(id, slug)}
 }

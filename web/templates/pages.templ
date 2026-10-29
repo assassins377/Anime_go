@@ -10,7 +10,7 @@ templ Anime(p view.Page, a view.AnimePage) {
 	@Layout(p) {
 		<nav class="crumbs" aria-label="Навигационная цепочка"><a href="/">Главная</a> / <a href="/catalog">Каталог</a> / <span aria-current="page">{ a.Title }</span></nav>
 		<article class="title-page">
-			<img class="title-cover" src={ a.CoverURL } alt="" width="240" height="360"/>
+			<img class="title-cover" src={ a.CoverURL } alt={ "Постер «" + a.Title + "»" } width="240" height="360"/>
 			<div class="title-body">
 				<h1>{ a.Title }</h1>
 				<dl class="facts">

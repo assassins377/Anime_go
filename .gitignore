@@ -35,3 +35,6 @@ Thumbs.db
 
 # Резервные копии БД (scripts/backup.sh)
 /backups/
+
+# Постеры — только на сервере (deploy/server/fetch-posters.sh)
+media/
