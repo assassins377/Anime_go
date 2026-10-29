@@ -34,7 +34,7 @@ echo "версия схемы в копии: $ver"
 PORT=18081
 RESTORE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:${POSTGRES_PORT:-5433}/$T?sslmode=disable"
 go build -o bin/web-restore ./cmd/web
-APP_ENV=dev APP_ADDR=127.0.0.1:$PORT DATABASE_URL="$RESTORE_URL" ./bin/web-restore >/tmp/goanime-restore.log 2>&1 &
+APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" ./bin/web-restore >/tmp/goanime-restore.log 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true; rm -f bin/web-restore; cleanup_dump' EXIT
 for _ in $(seq 1 30); do curl -fs "http://127.0.0.1:$PORT/livez" >/dev/null && break; sleep 0.2; done

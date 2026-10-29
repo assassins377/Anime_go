@@ -10,7 +10,7 @@ CSS_OUT := web/static/app.css
 -include .env
 export
 
-.PHONY: setup dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet lint vuln staticcheck backup restore-test mobile-check
+.PHONY: setup dev run build test fmt fmt-check vet generate generate-check css db-up db-down check check-rules clean migrate-up migrate-down migrate-status migrate-reset seed db-reset sqlc sqlc-vet lint vuln staticcheck backup restore-test mobile-check db-roles db-privileges
 
 # Одна команда с чистого окружения: .env из примера (если нет), БД, миграции, seed.
 setup:
@@ -82,6 +82,14 @@ seed:
 
 # Чистая схема + seed (только разработка).
 db-reset: migrate-reset migrate-up seed
+
+# Роли goanime_migrator/goanime_app на существующей БД (новый том создаёт их сам).
+db-roles:
+	scripts/db/setup-roles.sh
+
+# Фактические привилегии ролей (только чтение).
+db-privileges:
+	psql "$(ADMIN_DATABASE_URL)" -X -f scripts/db/inspect-privileges.sql
 
 sqlc:
 	scripts/sqlc.sh generate

@@ -15,6 +15,7 @@ import (
 	"goanime/internal/catalog"
 	"goanime/internal/config"
 	"goanime/internal/db"
+	"goanime/internal/dbrole"
 	"goanime/internal/flags"
 	"goanime/internal/home"
 	"goanime/internal/server"
@@ -50,16 +51,22 @@ func run() error {
 	if cfg.DatabaseURL != "" {
 		pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 		if err != nil {
-			return errors.New("invalid DATABASE_URL") // do not leak the DSN
+			return errors.New("invalid APP_DATABASE_URL") // do not leak the DSN
 		}
 		defer pool.Close()
+		// Вне dev приложение не стартует с правами шире рантайм-роли (ADR 0003).
+		if cfg.Env != "dev" {
+			if err := dbrole.CheckLeastPrivilege(ctx, pool); err != nil {
+				return err
+			}
+		}
 		deps.DB = pool
 		q := db.New(pool)
 		deps.Home = home.Service{Q: q}
 		deps.Catalog = catalog.Service{Q: q}
 		deps.Pages = catalog.Service{Q: q}
 	} else {
-		slog.Warn("DATABASE_URL not set; /readyz unavailable, home is empty")
+		slog.Warn("APP_DATABASE_URL not set; /readyz unavailable, home is empty")
 	}
 
 	srv := &http.Server{

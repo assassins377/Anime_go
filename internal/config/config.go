@@ -41,7 +41,7 @@ func Load() (Config, error) {
 	c := Config{
 		Env:         os.Getenv("APP_ENV"),
 		Addr:        getenv("APP_ADDR", "127.0.0.1:8081"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
+		DatabaseURL: os.Getenv("APP_DATABASE_URL"),
 		BodyLimit:   getenv("APP_BODY_LIMIT", "1M"),
 		FlagsPath:   getenv("APP_FLAGS", "config/flags.yaml"),
 		StaticDir:   getenv("APP_STATIC_DIR", "web/static"),

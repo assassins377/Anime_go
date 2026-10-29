@@ -1,11 +1,13 @@
 // Package migtest проверяет миграции goose вверх и вниз и seed на отдельной временной БД.
-// Требует DATABASE_URL (make db-up); без него тест пропускается.
+// Требует ADMIN_DATABASE_URL — суперпользователь (make db-up); без него тест пропускается,
+// а в CI (CI=true или REQUIRE_DB=1) падает. Миграции применяются ролью goanime_migrator (ADR 0003).
 package migtest
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"strings"
 	"testing"
@@ -20,6 +22,11 @@ import (
 	"goanime/internal/catalog"
 	"goanime/internal/db"
 	"goanime/internal/migrate"
+)
+
+const (
+	migratorRole = "goanime_migrator"
+	appRole      = "goanime_app"
 )
 
 func provider(t *testing.T, url string) (*goose.Provider, *sql.DB) {
@@ -39,13 +46,13 @@ func provider(t *testing.T, url string) (*goose.Provider, *sql.DB) {
 // tempDB создаёт пустую БД и возвращает её URL; удаляет её по завершении теста.
 func tempDB(t *testing.T) string {
 	t.Helper()
-	base := os.Getenv("DATABASE_URL")
+	base := os.Getenv("ADMIN_DATABASE_URL")
 	required := os.Getenv("CI") == "true" || os.Getenv("REQUIRE_DB") == "1"
 	if base == "" {
 		if required {
-			t.Fatal("DATABASE_URL не задан, а CI=true или REQUIRE_DB=1: тесты БД обязательны")
+			t.Fatal("ADMIN_DATABASE_URL не задан, а CI=true или REQUIRE_DB=1: тесты БД обязательны")
 		}
-		t.Skip("DATABASE_URL не задан: запустите make db-up")
+		t.Skip("ADMIN_DATABASE_URL не задан: запустите make db-up")
 	}
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, base)
@@ -63,12 +70,50 @@ func tempDB(t *testing.T) string {
 		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
 		admin.Close(ctx)
 	})
-	cfg, err := pgx.ParseConfig(base)
+	// pgx.ConnConfig.ConnString() возвращает исходную строку, поэтому имя БД меняем в URL.
+	u, err := neturl.Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database = name
-	return cfg.ConnString()
+	u.Path = "/" + name
+	dbURL := u.String()
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, rolesSQL(t)); err != nil {
+		t.Fatalf("scripts/db/roles.sql: %v", err)
+	}
+	var cur string
+	if err := conn.QueryRow(ctx, `SELECT current_database()`).Scan(&cur); err != nil || cur != name {
+		t.Fatalf("временная БД: %q %v", cur, err)
+	}
+	return dbURL
+}
+
+// rolesSQL — scripts/db/roles.sql, тот же файл, что на сервере и в docker initdb.
+func rolesSQL(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("../../../scripts/db/roles.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// asRole — тот же URL, но сессия работает под ролью role (SET ROLE при подключении):
+// у суперпользователя после SET ROLE остаются только права этой роли.
+func asRole(t *testing.T, url, role string) string {
+	t.Helper()
+	u, err := neturl.Parse(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("role", role) // неизвестный pgx параметр уходит в startup-пакет как GUC role
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func tables(t *testing.T, db *sql.DB) int {
@@ -81,7 +126,7 @@ func tables(t *testing.T, db *sql.DB) int {
 }
 
 func TestMigrationsUpDownUp(t *testing.T) {
-	p, sqldb := provider(t, tempDB(t))
+	p, sqldb := provider(t, asRole(t, tempDB(t), migratorRole))
 	ctx := context.Background()
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatalf("up: %v", err)
@@ -103,7 +148,7 @@ func TestMigrationsUpDownUp(t *testing.T) {
 func TestSeedAndPublishedOnly(t *testing.T) {
 	url := tempDB(t)
 	ctx := context.Background()
-	p, _ := provider(t, url)
+	p, _ := provider(t, asRole(t, url, migratorRole))
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +191,7 @@ func TestSeedAndPublishedOnly(t *testing.T) {
 func TestCatalogServiceOnSeed(t *testing.T) {
 	url := tempDB(t)
 	ctx := context.Background()
-	p, _ := provider(t, url)
+	p, _ := provider(t, asRole(t, url, migratorRole))
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +269,7 @@ func TestCatalogServiceOnSeed(t *testing.T) {
 func TestPagesServiceOnSeed(t *testing.T) {
 	url := tempDB(t)
 	ctx := context.Background()
-	p, _ := provider(t, url)
+	p, _ := provider(t, asRole(t, url, migratorRole))
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +314,7 @@ func TestPagesServiceOnSeed(t *testing.T) {
 func TestReleaseStatusAndRelations(t *testing.T) {
 	url := tempDB(t)
 	ctx := context.Background()
-	p, _ := provider(t, url)
+	p, _ := provider(t, asRole(t, url, migratorRole))
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
 	}

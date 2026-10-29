@@ -12,6 +12,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$S
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$STAGE/bin/migrate" ./cmd/migrate
 cp -r --parents web/static config docker-compose.yml deploy/server "$STAGE"/
 cp scripts/backup.sh "$STAGE/scripts/"
+cp -r scripts/db "$STAGE/scripts/"
 tar czf "$STAGE/release.tgz" -C "$STAGE" bin web config docker-compose.yml scripts deploy
 scp -q "$STAGE/release.tgz" "$HOST":/tmp/goanime-release.tgz
 ssh "$HOST" 'set -e
@@ -21,7 +22,8 @@ install -m 644 deploy/server/goanime.service /etc/systemd/system/goanime.service
 install -m 644 deploy/server/Caddyfile /etc/caddy/Caddyfile
 systemctl daemon-reload
 docker compose up -d --wait db
-set -a; . ./.env; set +a; ./bin/migrate up
+test -f .env.migrate || { echo "нет /opt/anime_go/.env.migrate (MIGRATE_DATABASE_URL): docs/runbooks/deploy-test-server.md" >&2; exit 1; }
+( set -a; . ./.env; . ./.env.migrate; set +a; ./bin/migrate up )
 systemctl enable goanime >/dev/null 2>&1; systemctl restart goanime
 systemctl reload caddy || systemctl restart caddy
 sleep 1; systemctl is-active goanime'

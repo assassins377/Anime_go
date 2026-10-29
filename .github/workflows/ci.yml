@@ -21,7 +21,7 @@ jobs:
     env:
       APP_ENV: dev
       REQUIRE_DB: "1"
-      DATABASE_URL: postgres://goanime:ci-only-password@127.0.0.1:5433/goanime?sslmode=disable
+      ADMIN_DATABASE_URL: postgres://goanime:ci-only-password@127.0.0.1:5433/goanime?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -41,6 +41,8 @@ jobs:
         run: make generate-check
       - name: Rules (check-rules)
         run: make check-rules
+      - name: DB roles (goanime_migrator, goanime_app)
+        run: scripts/db/ci-roles.sh
       - name: Migrations up, seed, status
         run: make migrate-up seed migrate-status
       - name: Install staticcheck and govulncheck
@@ -55,3 +57,11 @@ jobs:
         run: make vet
       - name: Test
         run: make test
+      - name: DB tests ran (not skipped)
+        run: |
+          go test -count=1 -v ./internal/db/migtest/ | tee /tmp/migtest.log
+          ! grep -E -- '--- SKIP' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPrivilegeMatrix' /tmp/migtest.log
+          grep -E -- '--- PASS: TestAppRoleRuntime' /tmp/migtest.log
+      - name: Privileges report
+        run: psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/db/inspect-privileges.sql

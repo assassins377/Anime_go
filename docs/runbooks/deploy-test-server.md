@@ -26,3 +26,44 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 `/opt/anime_go/media/posters/<slug>.webp` — обложки с AniList (поиск по idMal, проверка года), webp шириной 480.
 Скачать/обновить: `scp deploy/server/fetch-posters.sh iron-179:/tmp/ && ssh iron-179 bash /tmp/fetch-posters.sh && ssh iron-179 systemctl restart goanime`.
 Приложение читает список при старте (`APP_POSTERS_DIR`); нет файла — SVG-заглушка. Отдаёт Caddy (`/media/posters/*`, кэш сутки). В git не хранятся.
+
+## Роли БД (ADR 0003): переход существующего сервера — НЕ ВЫПОЛНЕНО, ждёт доступа к серверу
+Сейчас (до перехода) приложение ходит в БД суперпользователем из `.env` (`DATABASE_URL`). Новый релиз читает
+`APP_DATABASE_URL`, `cmd/migrate` — `MIGRATE_DATABASE_URL`; `deploy.sh` без `/opt/anime_go/.env.migrate` останавливается
+до перезапуска сервиса, так что старый релиз продолжает работать. Шаги (с машины разработчика и на сервере под root):
+
+1. Бэкап: `ssh iron-179 'cd /opt/anime_go && scripts/backup.sh'`.
+2. Скрипты ролей на сервер: `scp -r scripts/db iron-179:/opt/anime_go/scripts/`.
+3. На сервере — роли и пароли (пароли не печатаются и не попадают в argv):
+   ```bash
+   cd /opt/anime_go && set -a && . ./.env && set +a
+   umask 077
+   MP=$(openssl rand -hex 24); AP=$(openssl rand -hex 24)
+   docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" < scripts/db/roles.sql
+   docker compose exec -T -e MP="$MP" -e AP="$AP" db psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'SQL'
+   \getenv mp MP
+   \getenv ap AP
+   SET password_encryption = 'scram-sha-256';
+   ALTER ROLE goanime_migrator PASSWORD :'mp';
+   ALTER ROLE goanime_app PASSWORD :'ap';
+   SQL
+   ```
+   `roles.sql` идемпотентен и передаёт `goanime_migrator` владение схемой `public`, таблицами (включая `goose_db_version`), типами.
+4. Там же — раздельные DSN:
+   ```bash
+   printf 'MIGRATE_DATABASE_URL=postgres://goanime_migrator:%s@127.0.0.1:5433/%s?sslmode=disable\n' "$MP" "$POSTGRES_DB" > .env.migrate
+   chown root:root .env.migrate && chmod 600 .env.migrate
+   sed -i '/^DATABASE_URL=/d;/^APP_DATABASE_URL=/d' .env
+   printf 'APP_DATABASE_URL=postgres://goanime_app:%s@127.0.0.1:5433/%s?sslmode=disable\n' "$AP" "$POSTGRES_DB" >> .env
+   unset MP AP
+   ```
+   В `.env` (читает сервис) остаётся только пароль `goanime_app`; пароль суперпользователя `POSTGRES_PASSWORD` в нём нужен docker compose — вынести его в отдельный файл можно следующим шагом.
+5. Выкладка: `deploy/server/deploy.sh` — копирует `scripts/db`, пересоздаёт контейнер БД (новые тома-монтирования, данные в томе сохраняются), применяет миграцию 00006 (GRANT SELECT) под `goanime_migrator`, перезапускает сервис. Сервис вне dev не стартует под ролью шире `goanime_app`.
+6. Проверка:
+   ```bash
+   ssh iron-179 'cd /opt/anime_go && set -a && . ./.env && set +a && docker compose exec -T db psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" < scripts/db/inspect-privileges.sql'
+   curl -s -o /dev/null -w '%{http_code}\n' https://hentaiplus.com.ru/readyz   # 200
+   ssh iron-179 journalctl -u goanime -n 50 --no-pager                          # нет ошибок dbrole
+   ```
+   Ожидание: `goanime_app` — все атрибуты false, `app_create=f`, `public_create=f`, на 7 таблиц только `sel=t`, `goose_db_version` и последовательности — всё `f`; владелец всех объектов — `goanime_migrator`; функций с EXECUTE для PUBLIC нет.
+7. Откат: вернуть предыдущий релиз (`bin/web` старой версии читает `DATABASE_URL`) и строку `DATABASE_URL` в `.env`; роли и гранты старому релизу не мешают.

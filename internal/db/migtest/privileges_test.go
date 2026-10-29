@@ -1,0 +1,270 @@
+package migtest
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	dbfiles "goanime/db"
+	"goanime/internal/catalog"
+	"goanime/internal/db"
+	"goanime/internal/dbrole"
+)
+
+// expectedAppPrivs — полная матрица прав goanime_app на объекты схемы public (ADR 0003).
+// Любая новая таблица, представление или последовательность без записи здесь роняет тест:
+// права решаются явно, в миграции и в этом списке. Пустая строка — «никаких прав».
+var expectedAppPrivs = map[string]string{
+	"table:anime":                      "SELECT",
+	"table:anime_genres":               "SELECT",
+	"table:anime_relations":            "SELECT",
+	"table:anime_studios":              "SELECT",
+	"table:episodes":                   "SELECT",
+	"table:genres":                     "SELECT",
+	"table:studios":                    "SELECT",
+	"table:goose_db_version":           "",
+	"sequence:anime_id_seq":            "",
+	"sequence:episodes_id_seq":         "",
+	"sequence:genres_id_seq":           "",
+	"sequence:studios_id_seq":          "",
+	"sequence:goose_db_version_id_seq": "",
+}
+
+func migratedAsOwner(t *testing.T) (adminURL string) {
+	t.Helper()
+	adminURL = tempDB(t)
+	p, _ := provider(t, asRole(t, adminURL, migratorRole))
+	if _, err := p.Up(context.Background()); err != nil {
+		t.Fatalf("up как %s: %v", migratorRole, err)
+	}
+	return adminURL
+}
+
+func TestPrivilegeMatrix(t *testing.T) {
+	ctx := context.Background()
+	url := migratedAsOwner(t)
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	// Атрибуты ролей.
+	for _, r := range []string{appRole, migratorRole} {
+		var super, createRole, createDB, repl, bypass bool
+		if err := pool.QueryRow(ctx, `SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = $1`, r).
+			Scan(&super, &createRole, &createDB, &repl, &bypass); err != nil {
+			t.Fatal(r, err)
+		}
+		if super || createRole || createDB || repl || bypass {
+			t.Fatalf("%s: super=%v createrole=%v createdb=%v replication=%v bypassrls=%v", r, super, createRole, createDB, repl, bypass)
+		}
+	}
+	var members int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.member WHERE r.rolname = $1`, appRole).Scan(&members); err != nil || members != 0 {
+		t.Fatalf("%s не должна входить в другие роли: %d %v", appRole, members, err)
+	}
+
+	// Схема и БД.
+	var usage, create, pubCreate, dbCreate, dbTemp bool
+	var owner string
+	if err := pool.QueryRow(ctx, `SELECT has_schema_privilege($1, 'public', 'USAGE'), has_schema_privilege($1, 'public', 'CREATE'),
+		has_schema_privilege('public', 'public', 'CREATE'),
+		has_database_privilege($1, current_database(), 'CREATE'), has_database_privilege($1, current_database(), 'TEMPORARY'),
+		(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'public')`, appRole).
+		Scan(&usage, &create, &pubCreate, &dbCreate, &dbTemp, &owner); err != nil {
+		t.Fatal(err)
+	}
+	if !usage || create || pubCreate || dbCreate || dbTemp || owner != migratorRole {
+		t.Fatalf("схема/БД: usage=%v create=%v public_create=%v db_create=%v db_temp=%v owner=%s", usage, create, pubCreate, dbCreate, dbTemp, owner)
+	}
+
+	// Полная матрица: все таблицы, представления и последовательности public (кроме объектов расширений).
+	rows, err := pool.Query(ctx, `
+SELECT CASE WHEN c.relkind = 'S' THEN 'sequence:' ELSE 'table:' END || c.relname,
+       pg_get_userbyid(c.relowner),
+       array_remove(ARRAY[
+         CASE WHEN c.relkind <> 'S' AND has_table_privilege($1, c.oid, 'SELECT')     THEN 'SELECT' END,
+         CASE WHEN c.relkind <> 'S' AND has_table_privilege($1, c.oid, 'INSERT')     THEN 'INSERT' END,
+         CASE WHEN c.relkind <> 'S' AND has_table_privilege($1, c.oid, 'UPDATE')     THEN 'UPDATE' END,
+         CASE WHEN c.relkind <> 'S' AND has_table_privilege($1, c.oid, 'DELETE')     THEN 'DELETE' END,
+         CASE WHEN c.relkind <> 'S' AND has_table_privilege($1, c.oid, 'TRUNCATE')   THEN 'TRUNCATE' END,
+         CASE WHEN c.relkind <> 'S' AND has_table_privilege($1, c.oid, 'REFERENCES') THEN 'REFERENCES' END,
+         CASE WHEN c.relkind <> 'S' AND has_table_privilege($1, c.oid, 'TRIGGER')    THEN 'TRIGGER' END,
+         CASE WHEN c.relkind = 'S' AND has_sequence_privilege($1, c.oid, 'USAGE')    THEN 'USAGE' END,
+         CASE WHEN c.relkind = 'S' AND has_sequence_privilege($1, c.oid, 'SELECT')   THEN 'SEQSELECT' END,
+         CASE WHEN c.relkind = 'S' AND has_sequence_privilege($1, c.oid, 'UPDATE')   THEN 'SEQUPDATE' END
+       ], NULL)
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f','S')
+  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')`, appRole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for rows.Next() {
+		var name, own string
+		var privs []string
+		if err := rows.Scan(&name, &own, &privs); err != nil {
+			t.Fatal(err)
+		}
+		if own != migratorRole {
+			t.Errorf("%s: владелец %s, ожидался %s", name, own, migratorRole)
+		}
+		got[name] = strings.Join(privs, ",")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for k := range got {
+		keys = append(keys, k)
+	}
+	for k := range expectedAppPrivs {
+		if _, ok := got[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		want, known := expectedAppPrivs[k]
+		have, exists := got[k]
+		switch {
+		case !known:
+			t.Errorf("%s: новый объект без решения о правах: добавьте GRANT в миграцию и строку в expectedAppPrivs (сейчас %q)", k, have)
+		case !exists:
+			t.Errorf("%s: в expectedAppPrivs, но в схеме нет", k)
+		case have != want:
+			t.Errorf("%s: права %s = %q, ожидалось %q", k, appRole, have, want)
+		}
+	}
+
+	// Функции public (не из расширений) не исполняются PUBLIC.
+	var fn int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname = 'public' AND has_function_privilege('public', p.oid, 'EXECUTE')
+		AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`).Scan(&fn); err != nil || fn != 0 {
+		t.Fatalf("функции с EXECUTE для PUBLIC: %d %v", fn, err)
+	}
+}
+
+func TestAppRoleRuntime(t *testing.T) {
+	ctx := context.Background()
+	url := migratedAsOwner(t)
+	seedPool, err := pgxpool.New(ctx, asRole(t, url, migratorRole))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seedPool.Exec(ctx, dbfiles.Seed); err != nil {
+		t.Fatalf("seed как %s: %v", migratorRole, err)
+	}
+	seedPool.Close()
+
+	pool, err := pgxpool.New(ctx, asRole(t, url, appRole))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var cur string
+	if err := pool.QueryRow(ctx, `SELECT current_user`).Scan(&cur); err != nil || cur != appRole {
+		t.Fatalf("current_user %q %v", cur, err)
+	}
+	if err := dbrole.CheckLeastPrivilege(ctx, pool); err != nil {
+		t.Fatalf("рантайм-роль не прошла проверку: %v", err)
+	}
+
+	// Разрешено: все запросы приложения (sqlc, db/queries) через сервис.
+	q := db.New(pool)
+	svc := catalog.Service{Q: q}
+	if l, err := svc.List(ctx, catalog.Query{Sort: "new", Page: 1}); err != nil || l.Total != 30 {
+		t.Fatalf("каталог: %v %+v", err, l.Total)
+	}
+	if _, err := svc.List(ctx, catalog.Query{Q: "стальной", Genre: "drama", Status: "completed", Sort: "title", Page: 1}); err != nil {
+		t.Fatalf("поиск и фильтры: %v", err)
+	}
+	a, err := svc.Anime(ctx, "frieren")
+	if err != nil || len(a.Related) == 0 {
+		t.Fatalf("тайтл и связанное: %v", err)
+	}
+	if _, err := svc.Episode(ctx, "frieren", a.Episodes[0].Number); err != nil {
+		t.Fatalf("эпизод: %v", err)
+	}
+	if _, err := svc.GenreName(ctx, "drama"); err != nil {
+		t.Fatalf("жанр: %v", err)
+	}
+	for name, f := range map[string]func() error{
+		"ListLatestAnime":      func() error { _, err := q.ListLatestAnime(ctx, db.ListLatestAnimeParams{Limit: 5}); return err },
+		"ListFeaturedAnime":    func() error { _, err := q.ListFeaturedAnime(ctx, 5); return err },
+		"ListLatestEpisodes":   func() error { _, err := q.ListLatestEpisodes(ctx, 5); return err },
+		"ListGenresWithCounts": func() error { _, err := q.ListGenresWithCounts(ctx); return err },
+		"ListYearsWithCounts":  func() error { _, err := q.ListYearsWithCounts(ctx); return err },
+		"ListKindsWithCounts":  func() error { _, err := q.ListKindsWithCounts(ctx); return err },
+	} {
+		if err := f(); err != nil {
+			t.Errorf("%s под %s: %v", name, appRole, err)
+		}
+	}
+
+	// Запрещено.
+	forbidden := []string{
+		`CREATE TABLE evil (id int)`,
+		`CREATE TEMP TABLE evil_tmp (id int)`,
+		`CREATE SCHEMA evil`,
+		`CREATE FUNCTION evil() RETURNS int LANGUAGE sql AS 'SELECT 1'`,
+		`DROP TABLE episodes`,
+		`ALTER TABLE anime ADD COLUMN evil int`,
+		`TRUNCATE anime_relations`,
+		`CREATE INDEX evil_idx ON anime (title)`,
+		`CREATE TRIGGER evil BEFORE INSERT ON anime FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()`,
+		`GRANT SELECT ON anime TO PUBLIC`,
+		`SELECT * FROM goose_db_version`,
+		`DELETE FROM goose_db_version`,
+		`SELECT nextval('anime_id_seq')`,
+		`CREATE ROLE evil`,
+		`CREATE DATABASE evil`,
+	}
+	for _, tbl := range []string{"anime", "genres", "studios", "episodes", "anime_genres", "anime_studios", "anime_relations"} {
+		forbidden = append(forbidden,
+			fmt.Sprintf(`DELETE FROM %s`, tbl),
+			fmt.Sprintf(`UPDATE %s SET %s`, tbl, map[string]string{
+				"anime": "title = title", "genres": "name = name", "studios": "name = name", "episodes": "title = title",
+				"anime_genres": "anime_id = anime_id", "anime_studios": "anime_id = anime_id", "anime_relations": "anime_id = anime_id",
+			}[tbl]),
+			fmt.Sprintf(`INSERT INTO %s DEFAULT VALUES`, tbl),
+			fmt.Sprintf(`SELECT * FROM %s FOR UPDATE`, tbl),
+		)
+	}
+	for _, sql := range forbidden {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.Exec(ctx, sql)
+		_ = tx.Rollback(ctx)
+		if err == nil {
+			t.Errorf("под %s выполнилось запрещённое: %s", appRole, sql)
+		} else if !strings.Contains(err.Error(), "42501") && !strings.Contains(err.Error(), "permission denied") {
+			t.Errorf("%s: ожидалась ошибка прав (42501), получено %v", sql, err)
+		}
+	}
+}
+
+func TestCheckLeastPrivilegeRejectsOwner(t *testing.T) {
+	ctx := context.Background()
+	url := migratedAsOwner(t)
+	for _, u := range []string{url, asRole(t, url, migratorRole)} {
+		pool, err := pgxpool.New(ctx, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = dbrole.CheckLeastPrivilege(ctx, pool)
+		pool.Close()
+		if err == nil {
+			t.Fatal("суперпользователь/владелец должен отвергаться")
+		}
+	}
+}

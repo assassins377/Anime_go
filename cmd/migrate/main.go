@@ -35,9 +35,10 @@ func main() {
 	if destructive[cmd] && os.Getenv("APP_ENV") != "dev" && !force {
 		log.Fatalf("%s запрещён: нужен APP_ENV=dev (сейчас %q) или флаг --force", cmd, os.Getenv("APP_ENV"))
 	}
-	url := os.Getenv("DATABASE_URL")
+	// Только роль-владелец (goanime_migrator); веб-приложение этот DSN не получает (ADR 0003).
+	url := os.Getenv("MIGRATE_DATABASE_URL")
 	if url == "" {
-		log.Fatal("DATABASE_URL не задан")
+		log.Fatal("MIGRATE_DATABASE_URL не задан")
 	}
 	db, err := sql.Open("pgx", url)
 	if err != nil {
