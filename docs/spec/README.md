@@ -34,7 +34,7 @@
 
 ## Файлы рядом со спецификацией
 
-- `docs/design/` — официальный HTML-макет `Hentaiplus_compact_home_mockup.html` и preview-изображения (положить сюда; на них ссылается `design.md`).
+- `preview/` — официальный HTML-макет сайта, главная `preview/index.html` (на него ссылается `design.md`).
 - `docs/adr/` — принятые архитектурные решения.
 - `docs/STATUS.md` — текущее состояние работы.
 - `docs/archive/` — монолитная версия v1.4, только чтение.
