@@ -1,0 +1,7 @@
+/* Статус выхода тайтла: цвет из токенов (00-tokens.css). */
+.status{font-weight:600}
+.status--completed{color:var(--status-completed)}
+.status--ongoing{color:var(--status-ongoing)}
+.status--announced{color:var(--status-announced)}
+.status--paused{color:var(--status-paused)}
+.status--cancelled{color:var(--status-cancelled)}

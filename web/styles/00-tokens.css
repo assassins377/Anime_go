@@ -10,6 +10,9 @@
   --radius-sm:6px;--radius-md:10px;--radius-pill:999px;
   --page-max:1440px;--gutter:40px;--gutter-mobile:16px;
   --cover-ratio:2/3;--frame-ratio:16/9;
+  /* Статусы выхода: контраст на белом фоне ≥ 4.5:1 (WCAG AA). */
+  --status-completed:#1b7a3a;--status-ongoing:#1557b0;--status-announced:#8a5a00;
+  --status-paused:#5c5c5c;--status-cancelled:#b71c1c;
   color-scheme:light;
 }
 @media (max-width:720px){:root{--gutter:var(--gutter-mobile)}}

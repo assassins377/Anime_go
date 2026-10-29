@@ -79,5 +79,5 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 
 func card(id int64, slug, title, kind string, year int16, age, release string) view.Card {
 	return view.Card{Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age,
-		StatusLabel: view.ReleaseLabel(release), CoverURL: view.Cover(id, slug)}
+		Status: release, StatusLabel: view.ReleaseLabel(release), CoverURL: view.Cover(id, slug)}
 }

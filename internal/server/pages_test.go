@@ -31,8 +31,8 @@ func (f fakePages) Anime(_ context.Context, slug string) (view.AnimePage, error)
 	}
 	return view.AnimePage{Slug: "lantern", Title: "Фонарь <i>", KindLabel: "OVA", Year: 2021, AgeRating: "18+", CoverURL: view.CoverURL(1),
 		Genres: []view.Named{{Slug: "drama", Name: "Драма"}}, Episodes: []view.EpisodeRef{{Number: 1, URL: "/anime/lantern/episodes/1"}},
-		StatusLabel: "Выходит", Related: []view.Card{{Slug: "lantern-2", Title: "Фонарь 2 <i>", KindLabel: "ТВ-сериал", Year: 2022,
-			AgeRating: "18+", StatusLabel: "Анонсировано", CoverURL: view.CoverURL(2), Badge: "Сиквел"}}}, nil
+		Status: "ongoing", StatusLabel: "Выходит", Related: []view.Card{{Slug: "lantern-2", Title: "Фонарь 2 <i>", KindLabel: "ТВ-сериал", Year: 2022,
+			AgeRating: "18+", Status: "announced", StatusLabel: "Анонсировано", CoverURL: view.CoverURL(2), Badge: "Сиквел"}}}, nil
 }
 
 func (f fakePages) Episode(_ context.Context, slug string, n int) (view.EpisodePage, error) {

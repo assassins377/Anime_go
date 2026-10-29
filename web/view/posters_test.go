@@ -28,3 +28,11 @@ func TestCoverFallbackAndPosters(t *testing.T) {
 		t.Fatalf("нет файла — заглушка: %s", got)
 	}
 }
+
+func TestStatusClass(t *testing.T) {
+	for in, want := range map[string]string{"completed": "status status--completed", "ongoing": "status status--ongoing", "x\"y": "status", "": "status"} {
+		if got := StatusClass(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}

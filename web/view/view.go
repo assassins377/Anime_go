@@ -28,7 +28,8 @@ type Card struct {
 	AgeRating string
 	CoverURL  string
 	Badge     string // ручной бейдж подборки («ТОП-1») или вид связи («Сиквел»)
-	// StatusLabel — статус выхода по-русски («Вышел»); пусто — не показывать.
+	// Status — код release_status (класс status--<код>), StatusLabel — по-русски («Вышел»); пусто — не показывать.
+	Status      string
 	StatusLabel string
 }
 
@@ -101,6 +102,14 @@ func (h Home) YearGroups() []YearGroup {
 // FrameURL — собственная заглушка кадра (для плиток жанров) по порядковому номеру.
 func FrameURL(i int) string {
 	return fmt.Sprintf("/static/placeholders/frame-%02d.svg", i%8+1)
+}
+
+// StatusClass — CSS-класс статуса выхода; неизвестный код → только базовый класс.
+func StatusClass(s string) string {
+	if ReleaseLabel(s) == "" {
+		return "status"
+	}
+	return "status status--" + s
 }
 
 // ReleaseLabel переводит статус выхода (enum release_status).
@@ -260,6 +269,7 @@ type AnimePage struct {
 	Studios   []Named
 	Episodes  []EpisodeRef
 	// StatusLabel — статус выхода; Related — опубликованные связанные тайтлы (Badge — вид связи).
+	Status      string
 	StatusLabel string
 	Related     []Card
 }

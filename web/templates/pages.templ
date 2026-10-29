@@ -20,7 +20,7 @@ templ Anime(p view.Page, a view.AnimePage) {
 					<dd><a href={ templ.SafeURL("/years/" + strconv.Itoa(a.Year)) }>{ strconv.Itoa(a.Year) }</a></dd>
 					if a.StatusLabel != "" {
 						<dt>Статус</dt>
-						<dd class="release-status">{ a.StatusLabel }</dd>
+						<dd class="release-status"><span class={ view.StatusClass(a.Status) }>{ a.StatusLabel }</span></dd>
 					}
 					<dt>Возраст</dt>
 					<dd><span class="age-inline">{ a.AgeRating }</span></dd>

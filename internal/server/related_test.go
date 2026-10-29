@@ -8,7 +8,7 @@ import (
 
 func TestTitleRelatedAndStatus(t *testing.T) {
 	b := req(t, deps(), http.MethodGet, "/anime/lantern").Body.String()
-	for _, w := range []string{"<dt>Статус</dt>", "Выходит", "Связанное", `href="/anime/lantern-2"`, "Сиквел", "2022", "Анонсировано", "Фонарь 2 &lt;i&gt;"} {
+	for _, w := range []string{"<dt>Статус</dt>", `<span class="status status--ongoing">Выходит</span>`, `<span class="status status--announced">Анонсировано</span>`, "Связанное", `href="/anime/lantern-2"`, "Сиквел", "2022", "Анонсировано", "Фонарь 2 &lt;i&gt;"} {
 		if !strings.Contains(b, w) {
 			t.Errorf("нет %q", w)
 		}

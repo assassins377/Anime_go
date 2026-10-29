@@ -46,7 +46,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 	}
 	for _, a := range rows {
 		l.Cards = append(l.Cards, view.Card{Slug: a.Slug, Title: a.Title, KindLabel: view.KindLabel(string(a.Kind)),
-			Year: int(a.Year), AgeRating: a.AgeRating, StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)})
+			Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)})
 	}
 	l.Total = int(total)
 	gs, err := s.Q.ListGenresWithCounts(ctx)

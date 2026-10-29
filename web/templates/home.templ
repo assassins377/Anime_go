@@ -91,7 +91,7 @@ templ cards(cs []view.Card) {
 					<small>
 						{ c.KindLabel } · { strconv.Itoa(c.Year) }
 						if c.StatusLabel != "" {
-							· { c.StatusLabel }
+							· <span class={ view.StatusClass(c.Status) }>{ c.StatusLabel }</span>
 						}
 					</small>
 				</a>

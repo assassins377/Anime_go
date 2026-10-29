@@ -61,14 +61,14 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 		return p, notFound(err)
 	}
 	p = view.AnimePage{Slug: a.Slug, Title: a.Title, Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
-		Year: int(a.Year), AgeRating: a.AgeRating, StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)}
+		Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)}
 	rs, err := s.Q.ListRelatedAnime(ctx, a.ID)
 	if err != nil {
 		return p, fmt.Errorf("related: %w", err)
 	}
 	for _, r := range rs {
 		p.Related = append(p.Related, view.Card{Slug: r.Slug, Title: r.Title, KindLabel: view.KindLabel(string(r.Kind)), Year: int(r.Year),
-			AgeRating: r.AgeRating, StatusLabel: view.ReleaseLabel(string(r.ReleaseStatus)), CoverURL: view.Cover(r.ID, r.Slug),
+			AgeRating: r.AgeRating, Status: string(r.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(r.ReleaseStatus)), CoverURL: view.Cover(r.ID, r.Slug),
 			Badge: view.RelationLabel(string(r.Relation))})
 	}
 	gs, err := s.Q.ListGenresForAnime(ctx, a.ID)
