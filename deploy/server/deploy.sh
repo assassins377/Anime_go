@@ -30,6 +30,7 @@ install -m 644 deploy/server/goanime.service /etc/systemd/system/goanime.service
 install -m 644 deploy/server/Caddyfile /etc/caddy/Caddyfile
 systemctl daemon-reload
 docker compose up -d --wait db </dev/null
+chown root:root .env && chmod 600 .env  # приложение получает переменные от systemd, файл ему не нужен
 test -f .env.migrate || { echo "нет /opt/anime_go/.env.migrate (MIGRATE_DATABASE_URL): docs/runbooks/deploy-test-server.md" >&2; exit 1; }
 ( set -a; . ./.env; . ./.env.migrate; set +a; ./bin/migrate up ) </dev/null
 systemctl enable goanime >/dev/null 2>&1 </dev/null; systemctl restart goanime </dev/null

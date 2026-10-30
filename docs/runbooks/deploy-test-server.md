@@ -33,7 +33,7 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 Скачать/обновить: `scp deploy/server/fetch-posters.sh iron-179:/tmp/ && ssh iron-179 bash /tmp/fetch-posters.sh && ssh iron-179 systemctl restart goanime`.
 Приложение читает список при старте (`APP_POSTERS_DIR`); нет файла — SVG-заглушка. Отдаёт Caddy (`/media/posters/*`, кэш сутки). В git не хранятся.
 
-## Роли БД (ADR 0003): переход существующего сервера — НЕ ВЫПОЛНЕНО, ждёт доступа к серверу
+## Роли БД (ADR 0003): переход существующего сервера — выполнено, проверено 2026-10-30
 Сейчас (до перехода) приложение ходит в БД суперпользователем из `.env` (`DATABASE_URL`). Новый релиз читает
 `APP_DATABASE_URL`, `cmd/migrate` — `MIGRATE_DATABASE_URL`; `deploy.sh` без `/opt/anime_go/.env.migrate` останавливается
 до перезапуска сервиса, так что старый релиз продолжает работать. Шаги (с машины разработчика и на сервере под root):
@@ -73,3 +73,13 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
    ```
    Ожидание: `goanime_app` — все атрибуты false, `app_create=f`, `public_create=f`, на 7 таблиц только `sel=t`, `goose_db_version` и последовательности — всё `f`; владелец всех объектов — `goanime_migrator`; функций с EXECUTE для PUBLIC нет.
 7. Откат: вернуть предыдущий релиз (`bin/web` старой версии читает `DATABASE_URL`) и строку `DATABASE_URL` в `.env`; роли и гранты старому релизу не мешают.
+
+### Проверено на сервере 2026-10-30 (релиз bd7204b)
+- Бэкап перед проверкой: `backups/goanime-20261030T052914Z.dump`; `roles.sql` повторно — без ошибок (идемпотентен).
+- Приложение: `APP_DATABASE_URL` → `goanime_app`; в `pg_stat_activity` соединения сервиса только `goanime_app`; URL мигратора/суперпользователя в `.env` нет.
+- `goanime_app`: super/createdb/createrole/replication/bypassrls = f, `rolconnlimit=50`, `statement_timeout=5s`, `idle_in_transaction_session_timeout=10s`; только SELECT на 7 таблиц; `goose_db_version` и 5 последовательностей — всё f; `app_create=f`, `public_create=f`; в ACL базы и схемы нет PUBLIC.
+- Под `goanime_app`: INSERT/UPDATE/DELETE/TRUNCATE — permission denied; DROP — must be owner; CREATE TABLE — permission denied for schema public; `nextval` — denied; `migrate down` — отказ (рантайм-роль).
+- Владелец схемы и всех объектов — `goanime_migrator`; `bin/migrate status` под `.env.migrate` — версия 6; `bin/migrate --force --confirm-env=… --confirm-db=… reset` — отказ в production.
+- Файлы: `.env` 600 root:root (читает только systemd), `.env.migrate` 600 root:root. Unit: `UnsetEnvironment=POSTGRES_PASSWORD …` — пароля суперпользователя в окружении процесса нет.
+- smoke: `/readyz` и основные страницы 200 — локально и по https.
+- Остаток: `/root/goanime.env.before-roles` (600) хранит прежний `DATABASE_URL` и пароль суперпользователя (совпадает с текущим) — удалить после проверки бэкапов: `shred -u /root/goanime.env.before-roles`.

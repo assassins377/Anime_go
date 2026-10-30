@@ -10,6 +10,8 @@ User=goanime
 Group=goanime
 WorkingDirectory=/opt/anime_go
 EnvironmentFile=/opt/anime_go/.env
+# .env читает systemd (root); пароль суперпользователя БД нужен только docker compose — процессу приложения не передаётся.
+UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL
 ExecStart=/opt/anime_go/bin/web
 Restart=always
 RestartSec=3
