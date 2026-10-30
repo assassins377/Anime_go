@@ -220,12 +220,10 @@ func TestAppRoleRuntime(t *testing.T) {
 		`TRUNCATE anime_relations`,
 		`CREATE INDEX evil_idx ON anime (title)`,
 		`CREATE TRIGGER evil BEFORE INSERT ON anime FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()`,
-		`GRANT SELECT ON anime TO PUBLIC`,
 		`SELECT * FROM goose_db_version`,
 		`DELETE FROM goose_db_version`,
 		`SELECT nextval('anime_id_seq')`,
 		`CREATE ROLE evil`,
-		`CREATE DATABASE evil`,
 	}
 	for _, tbl := range []string{"anime", "genres", "studios", "episodes", "anime_genres", "anime_studios", "anime_relations"} {
 		forbidden = append(forbidden,
@@ -250,6 +248,25 @@ func TestAppRoleRuntime(t *testing.T) {
 		} else if !strings.Contains(err.Error(), "42501") && !strings.Contains(err.Error(), "permission denied") {
 			t.Errorf("%s: ожидалась ошибка прав (42501), получено %v", sql, err)
 		}
+	}
+}
+
+// grantAndCreateDB: GRANT без права grant option — лишь WARNING без эффекта; CREATE DATABASE — вне транзакции.
+func TestAppRoleCannotGrantOrCreateDB(t *testing.T) {
+	ctx := context.Background()
+	url := migratedAsOwner(t)
+	pool, err := pgxpool.New(ctx, asRole(t, url, appRole))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	_, _ = pool.Exec(ctx, `GRANT SELECT ON anime TO PUBLIC`)
+	var pub bool
+	if err := pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'anime', 'SELECT')`).Scan(&pub); err != nil || pub {
+		t.Fatalf("GRANT от %s подействовал: %v %v", appRole, pub, err)
+	}
+	if _, err := pool.Exec(ctx, `CREATE DATABASE evil_db`); err == nil || !strings.Contains(err.Error(), "42501") {
+		t.Fatalf("CREATE DATABASE: %v", err)
 	}
 }
 
