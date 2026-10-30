@@ -57,17 +57,20 @@ func TestGuard(t *testing.T) {
 }
 
 func TestParseDSN(t *testing.T) {
-	u, d, err := ParseDSN("postgres://goanime_migrator:s3cret@127.0.0.1:5433/goanime?sslmode=disable")
-	if err != nil || u != "goanime_migrator" || d != "goanime" {
-		t.Fatalf("%q %q %v", u, d, err)
+	for _, dsn := range []string{
+		"postgres://goanime_migrator:s3cret@127.0.0.1:5433/goanime?sslmode=disable",
+		"host=127.0.0.1 port=5433 dbname=goanime sslmode=disable user=goanime_migrator password=s3cret",
+	} {
+		u, d, err := ParseDSN(dsn)
+		if err != nil || u != "goanime_migrator" || d != "goanime" {
+			t.Fatalf("%q %q %v", u, d, err)
+		}
 	}
-	for _, bad := range []string{"host=x dbname=y password=s3cret", "mysql://u:s3cret@h/db"} {
-		_, _, err := ParseDSN(bad)
-		if err == nil {
-			t.Fatalf("%q: ожидалась ошибка", bad)
-		}
-		if strings.Contains(err.Error(), "s3cret") {
-			t.Fatal("пароль попал в ошибку")
-		}
+	_, _, err := ParseDSN("postgres://u:s3cret@host:notaport/db")
+	if err == nil {
+		t.Fatal("ожидалась ошибка")
+	}
+	if strings.Contains(err.Error(), "s3cret") {
+		t.Fatal("пароль попал в ошибку")
 	}
 }

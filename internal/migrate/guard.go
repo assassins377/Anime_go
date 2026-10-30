@@ -3,8 +3,9 @@ package migrate
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Destructive — команды, меняющие или стирающие данные.
@@ -71,13 +72,14 @@ func Guard(in GuardInput) error {
 	return nil
 }
 
-// ParseDSN возвращает пользователя и имя БД из postgres://user:pass@host/db; пароль не возвращается и не попадает в ошибки.
+// ParseDSN возвращает пользователя и имя БД из DSN (URL postgres://… или key=value);
+// пароль не возвращается и не попадает в ошибки.
 func ParseDSN(dsn string) (user, dbname string, err error) {
-	u, err := url.Parse(dsn)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		return "", "", errors.New("MIGRATE_DATABASE_URL: ожидается postgres://user@host/db")
+	c, err := pgconn.ParseConfig(dsn)
+	if err != nil {
+		return "", "", errors.New("MIGRATE_DATABASE_URL: не удалось разобрать DSN")
 	}
-	return u.User.Username(), strings.TrimPrefix(u.Path, "/"), nil
+	return c.User, c.Database, nil
 }
 
 // IsProd — боевое окружение: APP_ENV=prod или production (на сервере сейчас production).
