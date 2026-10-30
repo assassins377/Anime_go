@@ -74,6 +74,20 @@ type Page struct {
 	Indexable bool
 	// Section — активный пункт навигации: home, catalog, genres.
 	Section string
+	// Description — meta description; пусто — по заголовку (Desc).
+	Description string
+}
+
+// Desc — meta description страницы: Description (обрезанный до 160 символов) или описание по заголовку.
+func (p Page) Desc() string {
+	d := strings.Join(strings.Fields(p.Description), " ")
+	if d == "" {
+		return p.Title + " — Hentaiplus: каталог аниме для взрослых (18+), только собственный и лицензированный контент."
+	}
+	if r := []rune(d); len(r) > 160 {
+		d = strings.TrimRight(string(r[:157]), " ,.;:—-") + "…"
+	}
+	return d
 }
 
 // YearGroup — годы одного десятилетия для боковой колонки.

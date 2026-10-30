@@ -122,6 +122,8 @@ templ Age(p view.Page, a view.AgePage) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="robots" content="noindex, nofollow"/>
 			<title>Подтверждение возраста — Hentaiplus</title>
+			<meta name="description" content={ p.Desc() }/>
+			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href={ view.CSSURL() }/>
 		</head>
 		<body class="age-gate">

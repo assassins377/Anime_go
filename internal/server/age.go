@@ -81,7 +81,7 @@ func registerAge(e *echo.Echo, vf view.Flags, secure bool) {
 	show := func(c echo.Context, nextURL string) error {
 		tok, _ := c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
 		c.Response().Header().Set("Cache-Control", "no-store")
-		return render(c, http.StatusOK, templates.Age(view.Page{Title: "Подтверждение возраста", Flags: vf}, view.AgePage{Next: nextURL, CSRF: tok}))
+		return render(c, http.StatusOK, templates.Age(view.Page{Title: "Подтверждение возраста", Flags: vf, Description: "Hentaiplus — каталог аниме для взрослых. Вход только для лиц старше 18 лет: подтвердите возраст, чтобы продолжить."}, view.AgePage{Next: nextURL, CSRF: tok}))
 	}
 	e.GET("/age", func(c echo.Context) error {
 		return show(c, SafeNext(c.QueryParam("next")))

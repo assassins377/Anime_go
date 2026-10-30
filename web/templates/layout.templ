@@ -12,6 +12,8 @@ templ Layout(p view.Page) {
 				<meta name="robots" content="noindex, nofollow"/>
 			}
 			<title>{ p.Title } — Hentaiplus</title>
+			<meta name="description" content={ p.Desc() }/>
+			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href={ view.CSSURL() }/>
 		</head>
 		<body>

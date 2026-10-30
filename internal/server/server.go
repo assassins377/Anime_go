@@ -233,7 +233,7 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return pageErr(err)
 		}
-		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog"}, a))
+		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
 	}))
 	e.GET("/anime/:slug/episodes/:n", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
@@ -250,7 +250,7 @@ func New(d Deps) *echo.Echo {
 	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
 		kind, t := path[1:], title
 		e.GET(path, func(c echo.Context) error {
-			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf, Indexable: true}, kind))
+			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf, Indexable: true, Description: legalDesc[path]}, kind))
 		})
 	}
 	registerAge(e, vf, d.SecureCookies)
@@ -367,4 +367,11 @@ func staticCacheControl(next echo.HandlerFunc) echo.HandlerFunc {
 		}
 		return next(c)
 	}
+}
+
+// legalDesc — meta description индексируемых страниц.
+var legalDesc = map[string]string{
+	"/help":    "Помощь Hentaiplus: как пользоваться каталогом, возрастное ограничение 18+, поиск и фильтры, ответы на частые вопросы.",
+	"/privacy": "Политика конфиденциальности Hentaiplus: какие данные обрабатываются, cookie подтверждения возраста, сроки хранения и ваши права.",
+	"/terms":   "Пользовательское соглашение Hentaiplus: условия использования сайта для совершеннолетних, правила и ответственность.",
 }
