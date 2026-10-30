@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2046,SC1087,SC2164 # списки файлов намеренно разбиваются на слова; [ в регэкспах — не массив
 # make check-rules: автоматические запреты из CLAUDE.md / docs/spec/rules.md.
 # Исключение для строки: комментарий `check-rules:allow <причина>` (оформляется письменно, см. rules.md).
 set -uo pipefail
@@ -49,6 +50,13 @@ check "R8 нет ссылок на растровые постеры в preview/
 # R9. Без inline-скриптов и стилей в шаблонах (CSP script-src/style-src 'self' без 'unsafe-inline').
 check "R9 нет inline <script>/<style>, style=, on*=, javascript: в шаблонах" \
   '<script(?![^>]*\bsrc=)[^>]*>|<style\b|\sstyle=|\son[a-z]+=|javascript:' $(files '*.templ')
+# R10. shellcheck для всех shell-скриптов репозитория (в CI обязателен).
+SH=$(git ls-files '*.sh')
+if command -v shellcheck >/dev/null 2>&1; then
+  # shellcheck disable=SC2086
+  if shellcheck -S warning -x $SH; then echo "✓ R10 shellcheck"; else echo "✗ R10 shellcheck"; fail=1; fi
+elif [ -n "${CI:-}" ]; then echo "✗ R10 shellcheck не установлен"; fail=1
+else echo "⚠ R10 shellcheck не установлен — пропуск (apt install shellcheck)"; fi
 # R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
 if [ -f sqlc.yaml ]; then
   if scripts/sqlc.sh generate && git diff --quiet -- internal/db \

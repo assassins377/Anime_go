@@ -14,6 +14,12 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 ## Обновление
 `deploy/server/deploy.sh` (с машины разработчика): собирает linux/amd64 бинарники, отправляет архив (~10 МБ), ставит unit и Caddyfile, поднимает БД, `migrate up`, перезапускает сервис.
 
+## Проверка готовности (автоматически в deploy.sh)
+После рестарта `deploy.sh` на сервере запускает `scripts/smoke.sh http://127.0.0.1:8081`: ждёт `/readyz` = 200 до 30 с (`SMOKE_READY_TIMEOUT`), затем проверяет код и маркер в теле у `/`, `/catalog`, `/search?q=вож`, `/anime/frieren` (`SMOKE_SLUG`), `/help`, 404 для несуществующего тайтла и CSS по ссылке с главной (≈8 запросов — лимит частоты, burst 20, не задевается). Затем тот же smoke снаружи через Caddy (`PUBLIC_URL`, по умолчанию https://hentaiplus.com.ru).
+- Провал на сервере: причина, 30 последних строк `journalctl -u goanime`, **автооткат** к прошлому релизу из `/opt/anime_go/.prev/` (bin, web, config, scripts — сохраняются перед распаковкой), повторный smoke, выход с кодом 1. Миграции БД не откатываются (forward-only): несовместимая миграция требует ручной починки. `NO_ROLLBACK=1 deploy/server/deploy.sh` — без автоотката.
+- Провал снаружи при успехе на сервере: проблема в Caddy/HTTPS/DNS, выход 1, отката нет.
+- Вручную: `ssh iron-179 /opt/anime_go/scripts/smoke.sh` или `scripts/smoke.sh https://hentaiplus.com.ru`. Коды: 1 — не готов `/readyz`, 2 — провалилась страница.
+
 ## Проверка
 `curl -I https://hentaiplus.com.ru/` → 303 на `/age`; `/readyz` → 200.
 Логи: `journalctl -u goanime -f`, `journalctl -u caddy`.

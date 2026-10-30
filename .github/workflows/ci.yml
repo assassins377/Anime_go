@@ -39,6 +39,8 @@ jobs:
         run: make fmt-check
       - name: templ generate diff
         run: make generate-check
+      - name: shellcheck present (R10)
+        run: command -v shellcheck || sudo apt-get install -y shellcheck; shellcheck --version
       - name: Rules (check-rules)
         run: make check-rules
       - name: DB roles (goanime_migrator, goanime_app)
