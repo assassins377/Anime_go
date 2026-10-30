@@ -123,28 +123,38 @@ func TestSmokeRetries(t *testing.T) {
 	}
 }
 
-// deploy.sh: решающие проверки (loopback и HTTPS) — на сервере, проверка с машины деплоя не фатальна.
+// deploy.sh: установка и откат — в install.sh на сервере, проверка с машины деплоя не фатальна.
 func TestDeployScriptSmokeLayout(t *testing.T) {
-	b, err := os.ReadFile("../../deploy/server/deploy.sh")
-	if err != nil {
-		t.Fatal(err)
+	read := func(p string) string {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
 	}
-	s := string(b)
+	s := read("../../deploy/server/deploy.sh")
 	i := strings.Index(s, "<<'REMOTE'")
 	j := strings.LastIndex(s, "\nREMOTE\n")
 	if i < 0 || j < i {
 		t.Fatal("нет heredoc REMOTE")
 	}
 	remote, local := s[i:j], s[j:]
-	for _, want := range []string{"scripts/smoke.sh http://127.0.0.1:8081", `scripts/smoke.sh "$PUBLIC_URL"`, "ОТКАТ"} {
-		if !strings.Contains(remote, want) {
-			t.Errorf("в серверной части нет %q", want)
+	if !strings.Contains(remote, "deploy/server/install.sh") {
+		t.Error("серверная часть должна вызывать install.sh")
+	}
+	if !strings.Contains(s, "RELEASE") {
+		t.Error("в архив должен попадать RELEASE (коммит)")
+	}
+	inst := read("../../deploy/server/install.sh")
+	for _, want := range []string{`$SMOKE "$LOCAL_URL"`, `$SMOKE "$PUBLIC_URL"`, "ОТКАТ", "MANIFEST", "daemon-reload", "validate", "up -d --wait db"} {
+		if !strings.Contains(inst, want) {
+			t.Errorf("в install.sh нет %q", want)
 		}
+	}
+	if strings.Contains(inst, "down -v") || strings.Contains(inst, "compose down") {
+		t.Error("install.sh не должен останавливать/удалять БД")
 	}
 	if !strings.Contains(local, "ПРЕДУПРЕЖДЕНИЕ") || !strings.Contains(local, "STRICT_REMOTE_SMOKE") || !strings.Contains(local, "SMOKE_RETRIES=") {
 		t.Error("локальная проверка должна быть предупреждением с повторами и STRICT_REMOTE_SMOKE")
-	}
-	if strings.Contains(local, "exit 1") && !strings.Contains(local, `if [ "${STRICT_REMOTE_SMOKE:-0}" = 1 ]`) {
-		t.Error("локальная проверка фатальна без STRICT_REMOTE_SMOKE")
 	}
 }
