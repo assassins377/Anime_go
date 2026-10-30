@@ -43,3 +43,11 @@ make restore-test      # = scripts/restore-test.sh [файл.dump]
 
 ## Ротация
 `make backup` удаляет копии сверх `BACKUP_KEEP` (по умолчанию 7, `0` — не удалять) вместе с `.sha256`. `make restore-test` без аргумента создаёт свежий дамп во временном каталоге и удаляет его после проверки.
+
+## Роли и права при восстановлении (ADR 0003)
+Дамп снят с `--no-owner --no-privileges`, но содержит `ALTER SCHEMA public OWNER TO goanime_migrator`, поэтому:
+1. До `pg_restore`: `psql -v ON_ERROR_STOP=1 -d <БД> < scripts/db/roles.sql` (создаёт роли; иначе `role "goanime_migrator" does not exist`).
+2. `pg_restore --exit-on-error -d <БД> <дамп>`; затем снова `roles.sql` (владелец всех объектов — `goanime_migrator`).
+3. Гранты `goanime_app` не входят в дамп: применить блок Up из `db/migrations/00006_app_role_grants.sql` под `SET ROLE goanime_migrator` (goose считает 00006 уже применённой). Без этого у `goanime_app` нет SELECT и страницы отдают 503.
+4. Проверить `scripts/db/inspect-privileges.sql`: SELECT на 7 таблиц, остальное f.
+Проверено 2026-10-30 на `goanime-20261030T052914Z.dump` в одноразовом контейнере.

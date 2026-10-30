@@ -18,8 +18,9 @@ scp -q "$STAGE/release.tgz" "$HOST":/tmp/goanime-release.tgz
 # Удалённая часть читается bash из stdin (heredoc), поэтому у команд внутри stdin = /dev/null.
 # Удалённая часть: прошлый релиз (bin, web, config, scripts) — в .prev/ для отката.
 # NO_ROLLBACK=1 — не откатывать автоматически при провале проверки.
-# shellcheck disable=SC2029 # NO_ROLLBACK намеренно раскрывается локально
-ssh "$HOST" "NO_ROLLBACK=${NO_ROLLBACK:-0}" 'bash -s' <<'REMOTE'
+# shellcheck disable=SC2029 # NO_ROLLBACK и PUBLIC_URL намеренно раскрывается локально
+PUBLIC_URL=${PUBLIC_URL:-https://hentaiplus.com.ru}
+ssh "$HOST" "NO_ROLLBACK=${NO_ROLLBACK:-0} PUBLIC_URL=$PUBLIC_URL" 'bash -s' <<'REMOTE'
 set -euo pipefail
 cd /opt/anime_go
 rm -rf .prev.new && mkdir .prev.new
@@ -36,8 +37,13 @@ test -f .env.migrate || { echo "нет /opt/anime_go/.env.migrate (MIGRATE_DATAB
 systemctl enable goanime >/dev/null 2>&1 </dev/null; systemctl restart goanime </dev/null
 systemctl reload caddy </dev/null || systemctl restart caddy </dev/null
 # Готовность: /readyz (с БД) и smoke основных страниц напрямую на 127.0.0.1:8081.
+# Проверки на самом сервере — решающие: loopback (приложение), затем HTTPS через Caddy с сервера.
 if scripts/smoke.sh http://127.0.0.1:8081 </dev/null; then
-  exit 0
+  if SMOKE_READY_TIMEOUT=30 SMOKE_RETRIES=3 scripts/smoke.sh "$PUBLIC_URL" </dev/null; then
+    exit 0
+  fi
+  echo "ДЕПЛОЙ ПРОВАЛЕН: приложение отвечает на 127.0.0.1, но не через Caddy/HTTPS (проверка с сервера): journalctl -u caddy" >&2
+  exit 1  # без отката: релиз приложения исправен, проблема в Caddy/TLS/DNS
 fi
 echo "ДЕПЛОЙ ПРОВАЛЕН: приложение не прошло проверку готовности. Последние строки журнала:" >&2
 journalctl -u goanime -n 30 --no-pager -o cat >&2 </dev/null || true
@@ -57,9 +63,13 @@ else
 fi
 exit 1
 REMOTE
-# Снаружи через Caddy и HTTPS (несколько запросов, лимит не задевается).
-SMOKE_READY_TIMEOUT=15 scripts/smoke.sh "${PUBLIC_URL:-https://hentaiplus.com.ru}" || {
-  echo "ДЕПЛОЙ ПРОВАЛЕН: приложение отвечает на сервере, но не снаружи (Caddy/HTTPS/DNS): journalctl -u caddy" >&2
-  exit 1
-}
-echo "готово: ${PUBLIC_URL:-https://hentaiplus.com.ru}/"
+# Снаружи с машины деплоя — только предупреждение: канал до сервера бывает медленным,
+# решающие проверки уже прошли на сервере. STRICT_REMOTE_SMOKE=1 — сделать её обязательной.
+if ! SMOKE_READY_TIMEOUT=60 SMOKE_RETRIES=3 SMOKE_MAX_TIME=30 scripts/smoke.sh "$PUBLIC_URL"; then
+  if [ "${STRICT_REMOTE_SMOKE:-0}" = 1 ]; then
+    echo "ДЕПЛОЙ ПРОВАЛЕН: с машины деплоя $PUBLIC_URL не отвечает (STRICT_REMOTE_SMOKE=1)" >&2
+    exit 1
+  fi
+  echo "ПРЕДУПРЕЖДЕНИЕ: с машины деплоя $PUBLIC_URL отвечает не полностью (медленный канал?); на сервере проверки пройдены" >&2
+fi
+echo "готово: $PUBLIC_URL/"

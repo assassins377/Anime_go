@@ -4,6 +4,7 @@ package deploytest
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"strings"
 	"sync/atomic"
@@ -15,6 +16,9 @@ type fake struct {
 	readyCalls atomic.Int32
 	break_     string // путь, который сломан (500)
 	noMarker   string // путь без маркера
+	flaky      string // путь, отдающий 500 первые flakyN раз
+	flakyN     int32
+	flakyCalls atomic.Int32
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +33,10 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if c, err := r.Cookie("age_ok"); err != nil || c.Value != "v1" {
 		http.Redirect(w, r, "/age", http.StatusSeeOther)
+		return
+	}
+	if p == f.flaky && f.flakyCalls.Add(1) <= f.flakyN {
+		http.Error(w, "slow", http.StatusBadGateway)
 		return
 	}
 	if p == f.break_ {
@@ -54,7 +62,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(body))
 }
 
-func run(t *testing.T, f *fake, timeout string) (int, string) {
+func run(t *testing.T, f *fake, timeout string, env ...string) (int, string) {
 	t.Helper()
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("нет curl")
@@ -62,7 +70,7 @@ func run(t *testing.T, f *fake, timeout string) (int, string) {
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	cmd := exec.Command("bash", "../../scripts/smoke.sh", srv.URL)
-	cmd.Env = append(cmd.Environ(), "SMOKE_READY_TIMEOUT="+timeout)
+	cmd.Env = append(append(cmd.Environ(), "SMOKE_READY_TIMEOUT="+timeout), env...)
 	out, _ := cmd.CombinedOutput()
 	return cmd.ProcessState.ExitCode(), string(out)
 }
@@ -101,5 +109,42 @@ func TestSmokePageFailures(t *testing.T) {
 		if code != 2 || !strings.Contains(out, "smoke: FAIL") {
 			t.Errorf("%s: код %d:\n%s", name, code, out)
 		}
+	}
+}
+
+func TestSmokeRetries(t *testing.T) {
+	code, out := run(t, &fake{flaky: "/catalog", flakyN: 2}, "5", "SMOKE_RETRIES=3")
+	if code != 0 || !strings.Contains(out, "повтор /catalog") {
+		t.Fatalf("с повторами должно пройти, код %d:\n%s", code, out)
+	}
+	code, out = run(t, &fake{flaky: "/catalog", flakyN: 2}, "5")
+	if code != 2 || !strings.Contains(out, "FAIL /catalog: код 502") {
+		t.Fatalf("без повторов должно упасть, код %d:\n%s", code, out)
+	}
+}
+
+// deploy.sh: решающие проверки (loopback и HTTPS) — на сервере, проверка с машины деплоя не фатальна.
+func TestDeployScriptSmokeLayout(t *testing.T) {
+	b, err := os.ReadFile("../../deploy/server/deploy.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	i := strings.Index(s, "<<'REMOTE'")
+	j := strings.LastIndex(s, "\nREMOTE\n")
+	if i < 0 || j < i {
+		t.Fatal("нет heredoc REMOTE")
+	}
+	remote, local := s[i:j], s[j:]
+	for _, want := range []string{"scripts/smoke.sh http://127.0.0.1:8081", `scripts/smoke.sh "$PUBLIC_URL"`, "ОТКАТ"} {
+		if !strings.Contains(remote, want) {
+			t.Errorf("в серверной части нет %q", want)
+		}
+	}
+	if !strings.Contains(local, "ПРЕДУПРЕЖДЕНИЕ") || !strings.Contains(local, "STRICT_REMOTE_SMOKE") || !strings.Contains(local, "SMOKE_RETRIES=") {
+		t.Error("локальная проверка должна быть предупреждением с повторами и STRICT_REMOTE_SMOKE")
+	}
+	if strings.Contains(local, "exit 1") && !strings.Contains(local, `if [ "${STRICT_REMOTE_SMOKE:-0}" = 1 ]`) {
+		t.Error("локальная проверка фатальна без STRICT_REMOTE_SMOKE")
 	}
 }
