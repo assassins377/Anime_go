@@ -57,6 +57,13 @@ if command -v shellcheck >/dev/null 2>&1; then
   if shellcheck -S warning -x $SH; then echo "✓ R10 shellcheck"; else echo "✗ R10 shellcheck"; fail=1; fi
 elif [ -n "${CI:-}" ]; then echo "✗ R10 shellcheck не установлен"; fail=1
 else echo "⚠ R10 shellcheck не установлен — пропуск (apt install shellcheck)"; fi
+# R11. Каждый launch gate в docs/legal имеет строку статуса ОТКРЫТ или ЗАКРЫТ (сам gate может быть открыт).
+r11=0
+for f in docs/legal/*-launch-gate.md; do
+  [ -e "$f" ] || continue
+  grep -qE '^- \*\*Статус gate:\*\* (ОТКРЫТ|ЗАКРЫТ)$' "$f" || { echo "  $f: нет строки статуса"; r11=1; }
+done
+if [ $r11 -eq 0 ]; then echo "✓ R11 статус launch gates"; else echo "✗ R11 статус launch gates"; fail=1; fi
 # R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
 if [ -f sqlc.yaml ]; then
   if scripts/sqlc.sh generate && git diff --quiet -- internal/db \

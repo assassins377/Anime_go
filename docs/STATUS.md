@@ -16,7 +16,7 @@
 - **Срез 9 закрыт (2026-10-29):** приёмочный обход всего реестра маршрутов на БД с seed (GET/HEAD, с cookie и без, published/draft/missing/bad, запрет элементов выше L1 и черновиков на всех страницах, счётчики только по опубликованному, sitemap); `make backup` / `make restore-test` и runbook `docs/runbooks/backup-restore.md` (тест восстановления OK); `make mobile-check` (Chromium 375px, исправлен перелив шапки), скриншоты в `/home/rosa/anime_go_screens/`; actions/checkout и setup-go → v7; чек-лист `docs/acceptance/L1.md`. **Публикация заблокирована:** юр. проверка, контакт владельца, реальный контент, домен/сервер.
 - **Дальше:** закрыть открытые пункты `docs/acceptance/L1.md`; затем ADR для L2 (очередь, медиа, сессии, HLS).
 - **Открытые решения:**
-  - способ проверки возраста для L3: нужна юридическая консультация;
+  - способ проверки возраста для L3: нужна юридическая консультация — launch gate ОТКРЫТ, `docs/legal/age-gate-launch-gate.md`;
   - backend очереди (кандидат River), нужен ADR до старта L2.
 - **Роли БД (2026-10-30, ADR 0003):** `goanime_migrator` (владелец схемы, миграции/seed) и `goanime_app` (рантайм: только SELECT на 7 таблиц каталога), `scripts/db/roles.sql`/`setup-roles.sh`/`inspect-privileges.sql`, миграция 00006 с явными GRANT, раздельные `APP_DATABASE_URL`/`MIGRATE_DATABASE_URL`/`ADMIN_DATABASE_URL`, проверка роли при старте вне dev (`internal/dbrole`), тест полной матрицы прав в CI. **Тестовый сервер ещё не переведён** — шаги в `docs/runbooks/deploy-test-server.md`.
 - **Принятые ADR:**
