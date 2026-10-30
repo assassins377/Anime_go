@@ -29,17 +29,18 @@ type sample struct {
 
 // samples — пути для каждой строки реестра со статусом «есть». Строка без примеров ломает тест.
 var samples = map[string][]sample{
-	"GET /livez":         {{"/livez", 200, "static"}},
-	"GET /readyz":        {{"/readyz", 200, "static"}},
-	"GET /static*":       {{"/static/app.css", 200, "static"}, {"/static/placeholders/cover-01.svg", 200, "static"}, {"/static/nope.css", 404, "missing"}},
-	"GET /":              {{"/", 200, "published"}},
-	"GET /age":           {{"/age", 200, "static"}},
-	"POST /age":          {}, // поток подтверждения и CSRF — internal/server/age_test.go
-	"GET /catalog":       {{"/catalog", 200, "published"}, {"/catalog?kind=ova&sort=title", 200, "published"}, {"/catalog?status=announced", 200, "published"}, {"/catalog?status=finished", 400, "bad"}, {"/catalog?page=501", 400, "bad"}},
-	"GET /search":        {{"/search?q=%D1%84%D0%BE%D0%BD%D0%B0%D1%80%D1%8C", 200, "published"}, {"/search?q=draft", 200, "draft"}, {"/search", 200, "static"}},
-	"GET /genres":        {{"/genres", 200, "published"}},
-	"GET /genres/{slug}": {{"/genres/drama", 200, "published"}, {"/genres/no-such", 404, "missing"}, {"/genres/BAD!", 404, "bad"}},
-	"GET /years/{year}":  {{"/years/2016", 200, "published"}, {"/years/2099", 200, "missing"}, {"/years/1800", 404, "bad"}},
+	"GET /livez":           {{"/livez", 200, "static"}},
+	"GET /readyz":          {{"/readyz", 200, "static"}},
+	"GET /static*":         {{"/static/app.css", 200, "static"}, {"/static/placeholders/cover-01.svg", 200, "static"}, {"/static/nope.css", 404, "missing"}},
+	"GET /media/posters/*": {{"/media/posters/frieren.webp", 404, "missing"}, {"/media/posters/..%2Fx.webp", 404, "missing"}}, // без APP_POSTERS_DIR; выдача и барьер — internal/server/media_test.go
+	"GET /":                {{"/", 200, "published"}},
+	"GET /age":             {{"/age", 200, "static"}},
+	"POST /age":            {}, // поток подтверждения и CSRF — internal/server/age_test.go
+	"GET /catalog":         {{"/catalog", 200, "published"}, {"/catalog?kind=ova&sort=title", 200, "published"}, {"/catalog?status=announced", 200, "published"}, {"/catalog?status=finished", 400, "bad"}, {"/catalog?page=501", 400, "bad"}},
+	"GET /search":          {{"/search?q=%D1%84%D0%BE%D0%BD%D0%B0%D1%80%D1%8C", 200, "published"}, {"/search?q=draft", 200, "draft"}, {"/search", 200, "static"}},
+	"GET /genres":          {{"/genres", 200, "published"}},
+	"GET /genres/{slug}":   {{"/genres/drama", 200, "published"}, {"/genres/no-such", 404, "missing"}, {"/genres/BAD!", 404, "bad"}},
+	"GET /years/{year}":    {{"/years/2016", 200, "published"}, {"/years/2099", 200, "missing"}, {"/years/1800", 404, "bad"}},
 	"GET /anime/{slug}": {
 		{"/anime/fullmetal-alchemist-brotherhood", 200, "published"}, {"/anime/draft-unreleased-one", 404, "draft"},
 		{"/anime/no-such", 404, "missing"}, {"/anime/BAD_slug", 404, "bad"},
@@ -152,7 +153,11 @@ func TestL1AcceptanceWalk(t *testing.T) {
 			path := strings.SplitN(s.path, "?", 2)[0]
 			anon := do(http.MethodGet, s.path, false)
 			gated := !exempt[path] && !strings.HasPrefix(path, "/static/")
-			if gated && (anon.Code != http.StatusSeeOther || !strings.HasPrefix(anon.Header().Get("Location"), "/age?next=")) {
+			media := strings.HasPrefix(path, "/media/") // закрытые ресурсы: не-переход без cookie → 403 (ADR 0001)
+			if gated && media && anon.Code != http.StatusForbidden {
+				t.Errorf("без cookie %s: %d, ждали 403", s.path, anon.Code)
+			}
+			if gated && !media && (anon.Code != http.StatusSeeOther || !strings.HasPrefix(anon.Header().Get("Location"), "/age?next=")) {
 				t.Errorf("без cookie %s: %d %q", s.path, anon.Code, anon.Header().Get("Location"))
 			}
 			if !gated && anon.Code != s.code {
