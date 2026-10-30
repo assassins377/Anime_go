@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -77,7 +78,10 @@ func run() error {
 	}
 
 	if cfg.RateRPS > 0 {
-		deps.ListLimiter = ratelimit.New(cfg.RateRPS, cfg.RateBurst, cfg.RateMaxClients, nil)
+		deps.ListLimiter = ratelimit.New(cfg.RateRPS, cfg.RateBurst, cfg.RateMaxClients, nil).
+			WithInitial(cfg.RateNewBurst).
+			WithSubnet(ratelimit.New(cfg.RateSubnetRPS, cfg.RateSubnetBurst, cfg.RateMaxClients, nil))
+		go logRateStats(deps.ListLimiter, time.Minute)
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -106,4 +110,21 @@ func run() error {
 	sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	return srv.Shutdown(sctx)
+}
+
+// logRateStats — периодическая сводка лимитера (только при изменениях): вытеснения из LRU и 429.
+func logRateStats(l *ratelimit.Limiter, every time.Duration) {
+	var prev ratelimit.Stats
+	for range time.Tick(every) {
+		st := l.Stats()
+		if st.Evictions == prev.Evictions && st.SubnetEvictions == prev.SubnetEvictions &&
+			st.Denied == prev.Denied && st.DeniedSubnet == prev.DeniedSubnet {
+			continue
+		}
+		slog.Info("ratelimit summary", "keys", st.Keys, "subnet_keys", st.SubnetKeys,
+			"evictions", st.Evictions, "subnet_evictions", st.SubnetEvictions,
+			"denied_ip_429", st.Denied, "denied_subnet_429", st.DeniedSubnet,
+			"evictions_delta", st.Evictions-prev.Evictions, "denied_delta", st.Denied+st.DeniedSubnet-prev.Denied-prev.DeniedSubnet)
+		prev = st
+	}
 }

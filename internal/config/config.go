@@ -34,6 +34,11 @@ type Config struct {
 	RateRPS        float64
 	RateBurst      int
 	RateMaxClients int
+	// RateNewBurst — запас нового/вытесненного из LRU IP (меньше RateBurst: вытеснение не даёт полный burst).
+	RateNewBurst int
+	// Агрегатный bucket на подсеть (/24 IPv4, /64 IPv6): RateSubnetRPS = 5×RateRPS, запас RateSubnetBurst.
+	RateSubnetBurst int
+	RateSubnetRPS   float64
 	// TrustLoopbackProxy — IP из X-Forwarded-For только для соединений с loopback (Caddy).
 	TrustLoopbackProxy bool
 	// QueryTimeout — предел на данные страницы; SlowQuery — порог лога медленных SQL.
@@ -105,13 +110,16 @@ func Load() (Config, error) {
 		k        string
 		def, max int
 		dst      *int
-	}{{"APP_RATE_BURST", 20, 10000, &c.RateBurst}, {"APP_RATE_MAX_CLIENTS", 10000, 1000000, &c.RateMaxClients}} {
+	}{{"APP_RATE_BURST", 20, 10000, &c.RateBurst}, {"APP_RATE_MAX_CLIENTS", 10000, 1000000, &c.RateMaxClients},
+		{"APP_RATE_NEW_BURST", 5, 10000, &c.RateNewBurst}, {"APP_RATE_SUBNET_BURST", 60, 100000, &c.RateSubnetBurst}} {
 		v, e := strconv.Atoi(getenv(n.k, strconv.Itoa(n.def)))
 		if e != nil || v < 1 || v > n.max {
 			return c, fmt.Errorf("config: %s: целое 1–%d", n.k, n.max)
 		}
 		*n.dst = v
 	}
+	c.RateNewBurst = min(c.RateNewBurst, c.RateBurst)
+	c.RateSubnetRPS = 5 * c.RateRPS
 	st, err := os.Stat(c.StaticDir)
 	if err != nil || !st.IsDir() {
 		return c, fmt.Errorf("config: APP_STATIC_DIR %q не найден или не каталог", c.StaticDir)
