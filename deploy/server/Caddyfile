@@ -25,14 +25,8 @@ hentaiplus.com.ru {
 		-Server
 		-X-Powered-By
 	}
-	# Постеры (только тестовый сервер, не в git): /opt/anime_go/media/posters/<slug>.webp.
-	handle_path /media/posters/* {
-		root * /opt/anime_go/media/posters
-		header Cache-Control "public, max-age=86400"
-		header X-Content-Type-Options nosniff
-		header Cross-Origin-Resource-Policy same-origin
-		file_server
-	}
+	# Постеры (/media/posters/) и всё остальное — только через приложение: возрастной барьер (ADR 0001).
+	# file_server/root для закрытых путей здесь запрещены (check-rules R12, internal/deploytest).
 	reverse_proxy 127.0.0.1:8081 {
 		transport http {
 			dial_timeout 3s

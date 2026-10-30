@@ -64,6 +64,8 @@ for f in docs/legal/*-launch-gate.md; do
   grep -qE '^- \*\*Статус gate:\*\* (ОТКРЫТ|ЗАКРЫТ)$' "$f" || { echo "  $f: нет строки статуса"; r11=1; }
 done
 if [ $r11 -eq 0 ]; then echo "✓ R11 статус launch gates"; else echo "✗ R11 статус launch gates"; fail=1; fi
+# R12. Caddy не раздаёт файлы с диска (file_server/root): закрытый контент (постеры) — только через приложение и ageGate (ADR 0001).
+if grep -nE '^[[:space:]]*(file_server|root[[:space:]])' deploy/server/Caddyfile; then echo "✗ R12 file_server/root в Caddyfile"; fail=1; else echo "✓ R12 Caddy не раздаёт файлы в обход ageGate"; fi
 # R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
 if [ -f sqlc.yaml ]; then
   if scripts/sqlc.sh generate && git diff --quiet -- internal/db \

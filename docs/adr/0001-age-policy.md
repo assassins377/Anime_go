@@ -41,3 +41,11 @@
 - Текущее подтверждение — **самодекларация** (cookie `age_ok=v1` + CSRF на `/age`). Это не проверка возраста личности; наличие CSRF и cookie пункт не закрывает.
 - Юридическая достаточность способа проверки возраста — **открытый launch gate, блокирует L3 и публичный запуск**. Материалы, нормы с источниками, варианты и вопросы юристу: [`docs/legal/age-gate-launch-gate.md`](../legal/age-gate-launch-gate.md).
 - Готовность проверяет `scripts/launch-readiness.sh` (падает, пока gate открыт).
+
+## Дополнение 2026-10-30: постеры за возрастным барьером
+- Проблема (ревью, P1): Caddy отдавал `/media/posters/*` прямо с диска (`file_server`), минуя `ageGate`; прямая ссылка на постер открывалась без подтверждения возраста.
+- Решение: Caddy только проксирует всё на приложение (`reverse_proxy`), `file_server`/`root` в Caddyfile запрещены (check-rules R12, `TestCaddyfileNoDirectFileServing`). Постеры отдаёт `internal/server/media.go` за `ageGate`: имя только `slug.(webp|avif|jpg|jpeg|png)`, без экранированных символов и каталогов, открытие через `os.Root` (симлинки за пределы каталога не открываются), только обычные файлы, точный `Content-Type`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=86400`, `Vary: Cookie`, Last-Modified/If-Modified-Since/Range (`http.ServeContent`). Неверное имя, каталог, симлинк наружу, не-картинка — 404.
+- Правило без cookie для закрытых ресурсов `/media/*`: переход в браузере (`Sec-Fetch-Dest: document`, а без Sec-Fetch — `Accept` с `text/html`) → 303 на `/age?next=…`; всё остальное (картинка в `<img>`, curl, fetch) → 403. Ответ отказа — `Cache-Control: no-store`, `Vary: Cookie`.
+- `/static/` вне барьера и закрытого контента не содержит: `app.css`, `favicon.svg`, `placeholders/` (собственные SVG-заглушки обложек, без изображений тайтлов).
+- Известное ограничение (вне рамок этого исправления): cookie `age_ok=v1` не подписан — его можно выставить вручную. Для самодекларации это эквивалентно нажатию кнопки; подписанное значение (HMAC с ключом сервера и сроком) понадобится, если подтверждение станет чем-то большим, чем самодекларация (см. юридический launch gate выше).
+

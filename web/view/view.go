@@ -177,7 +177,7 @@ func KindLabel(kind string) string {
 	return kind
 }
 
-// PosterPrefix — URL-путь постеров; файлы отдаёт Caddy из APP_POSTERS_DIR (в git не хранятся).
+// PosterPrefix — URL-путь постеров; файлы из APP_POSTERS_DIR (в git не хранятся) отдаёт приложение за возрастным барьером.
 const PosterPrefix = "/media/posters/"
 
 var posters map[string]bool

@@ -46,7 +46,8 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 ## Постеры (только тестовый сервер)
 `/opt/anime_go/media/posters/<slug>.webp` — обложки с AniList (поиск по idMal, проверка года), webp шириной 480.
 Скачать/обновить: `scp deploy/server/fetch-posters.sh iron-179:/tmp/ && ssh iron-179 bash /tmp/fetch-posters.sh && ssh iron-179 systemctl restart goanime`.
-Приложение читает список при старте (`APP_POSTERS_DIR`); нет файла — SVG-заглушка. Отдаёт Caddy (`/media/posters/*`, кэш сутки). В git не хранятся.
+Приложение читает список при старте (`APP_POSTERS_DIR`); нет файла — SVG-заглушка. Отдаёт **приложение** за возрастным барьером (`/media/posters/*`, `Cache-Control: private`, `Vary: Cookie`); без cookie `age_ok`: картинка/curl → 403, переход в браузере → 303 `/age`. Caddy файлы с диска не раздаёт (R12, ADR 0001). Файлы должны быть читаемы пользователем `goanime`. В git не хранятся.
+Проверка: `curl -so /dev/null -w '%{http_code}' https://hentaiplus.com.ru/media/posters/frieren.webp` → 403; с `-b age_ok=v1` → 200 `image/webp`.
 
 ## Роли БД (ADR 0003): переход существующего сервера — выполнено, проверено 2026-10-30
 Сейчас (до перехода) приложение ходит в БД суперпользователем из `.env` (`DATABASE_URL`). Новый релиз читает

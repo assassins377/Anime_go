@@ -15,6 +15,7 @@
 | `/livez` | GET | все | — | — | L0 | есть |
 | `/readyz` | GET | все | — | — | L0 | есть |
 | `/static*` | GET | все | — | — | L0 | есть |
+| `/media/posters/*` | GET | age gate (без cookie: картинка → 403, переход → 303 /age) | — | — | L1 | есть |
 | `/` | GET | age gate | — | — | L1 | есть |
 | `/age` | GET | все | — | — | L1 | есть |
 | `/age` | POST | все | да | — | L1 | есть |

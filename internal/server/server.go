@@ -62,6 +62,8 @@ type Deps struct {
 	HSTS      bool
 	Flags     flags.File
 	StaticDir string // по умолчанию web/static
+	// PostersDir — каталог постеров (APP_POSTERS_DIR); отдаются по /media/posters/ за ageGate.
+	PostersDir string
 	// ListLimiter — лимит частоты по IP для /catalog, /search, /genres/:slug, /years/:year (nil — без лимита).
 	ListLimiter *ratelimit.Limiter
 	// TrustLoopbackProxy — брать IP из X-Forwarded-For, если соединение с loopback (Caddy на том же хосте).
@@ -256,6 +258,7 @@ func New(d Deps) *echo.Echo {
 	registerAge(e, vf, d.SecureCookies)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
+	registerPosters(e, d.PostersDir)
 	return e
 }
 

@@ -158,3 +158,27 @@ func TestDeployScriptSmokeLayout(t *testing.T) {
 		t.Error("локальная проверка должна быть предупреждением с повторами и STRICT_REMOTE_SMOKE")
 	}
 }
+
+// Caddy не раздаёт файлы напрямую: постеры и всё прочее — через приложение и ageGate (ADR 0001).
+func TestCaddyfileNoDirectFileServing(t *testing.T) {
+	b, err := os.ReadFile("../../deploy/server/Caddyfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
+			continue
+		}
+		switch f[0] {
+		case "file_server", "root", "handle_path", "try_files":
+			t.Errorf("строка %d: %q — раздача мимо приложения", i+1, strings.TrimSpace(line))
+		}
+		if strings.Contains(line, "/media") {
+			t.Errorf("строка %d: отдельный маршрут /media в Caddy", i+1)
+		}
+	}
+	if !strings.Contains(string(b), "reverse_proxy 127.0.0.1:8081") {
+		t.Error("нет reverse_proxy на приложение")
+	}
+}

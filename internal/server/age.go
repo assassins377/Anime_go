@@ -61,6 +61,11 @@ func ageGate(next echo.HandlerFunc) echo.HandlerFunc {
 			return echo.NewHTTPError(http.StatusForbidden)
 		}
 		c.Response().Header().Set("Cache-Control", "no-store")
+		c.Response().Header().Add("Vary", "Cookie")
+		// Закрытые ресурсы (/media/): загрузка картинкой → 403, переход в браузере → 303 на /age.
+		if strings.HasPrefix(r.URL.Path, "/media/") && !isNavigation(r) {
+			return echo.NewHTTPError(http.StatusForbidden)
+		}
 		return c.Redirect(http.StatusSeeOther, "/age?next="+url.QueryEscape(SafeNext(r.URL.RequestURI())))
 	}
 }

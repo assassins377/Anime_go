@@ -50,7 +50,7 @@ func run() error {
 	} else if cfg.PostersDir != "" {
 		slog.Info("постеры загружены", "count", n)
 	}
-	deps := server.Deps{QueryTimeout: cfg.QueryTimeout, TrustLoopbackProxy: cfg.TrustLoopbackProxy, BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS}
+	deps := server.Deps{QueryTimeout: cfg.QueryTimeout, TrustLoopbackProxy: cfg.TrustLoopbackProxy, BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, PostersDir: cfg.PostersDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS}
 	if cfg.DatabaseURL != "" {
 		pcfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 		if err != nil {

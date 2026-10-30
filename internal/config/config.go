@@ -23,7 +23,7 @@ type Config struct {
 	BodyLimit       string
 	FlagsPath       string
 	StaticDir       string
-	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт Caddy по /media/posters/).
+	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт приложение по /media/posters/ за ageGate).
 	PostersDir string
 	// BaseURL — внешний адрес сайта для robots.txt и sitemap.xml (без завершающего /).
 	BaseURL string
