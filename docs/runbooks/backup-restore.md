@@ -25,7 +25,7 @@ make backup            # = scripts/backup.sh → backups/goanime-<UTC>.dump + .s
 ```bash
 make restore-test      # = scripts/restore-test.sh [файл.dump]
 ```
-Шаги скрипта: проверка `sha256` → отдельная БД `goanime_restore_test` → `pg_restore --exit-on-error` → сравнение количества строк по всем таблицам с источником → версия схемы goose → smoke-тест приложения на копии (порт 18081: `/readyz` 200, каталог отдаёт «Найдено: N») → удаление тестовой БД. Фиксировать вывод в журнале ниже.
+Шаги скрипта: проверка `sha256` → отдельная БД `goanime_restore_test` → `pg_restore --exit-on-error` → набор таблиц `public` берётся из живой схемы (`pg_tables`, без зашитого списка) и должен совпасть в копии (нет лишних и недостающих) → по каждой таблице число строк и md5 содержимого (строки упорядочены по тексту) → версия схемы goose → smoke-тест приложения на копии (порт 18081: `/readyz` 200, каталог отдаёт «Найдено: N») → удаление тестовой БД. Фиксировать вывод в журнале ниже.
 
 ## Восстановление production (аварийное)
 
@@ -51,3 +51,7 @@ make restore-test      # = scripts/restore-test.sh [файл.dump]
 3. Гранты `goanime_app` не входят в дамп: применить блок Up из `db/migrations/00006_app_role_grants.sql` под `SET ROLE goanime_migrator` (goose считает 00006 уже применённой). Без этого у `goanime_app` нет SELECT и страницы отдают 503.
 4. Проверить `scripts/db/inspect-privileges.sql`: SELECT на 7 таблиц, остальное f.
 Проверено 2026-10-30 на `goanime-20261030T052914Z.dump` в одноразовом контейнере.
+
+### restore-test: уборка и проверка на сервере 2026-10-30
+Временная БД `goanime_restore_test`, процесс smoke, временный бинарник и временный дамп удаляются при любом выходе (trap EXIT; INT/TERM/ERR завершают скрипт через него), уборка идемпотентна. `RESTORE_TEST_FAIL_AT=restore` — намеренный сбой после создания БД. На сервере скрипт входит в релиз (`scripts/restore-test.sh`, без go — smoke на `bin/web`).
+Сервер: 8 таблиц (включая `anime_relations`), строки и md5 совпали, версия 6, smoke `/readyz 200`, «Найдено: 30», 5 с — OK. Намеренный сбой: rc=1, в `\l` только goanime, postgres, template0, template1; временных файлов нет.
