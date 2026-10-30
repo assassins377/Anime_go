@@ -26,7 +26,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 
 ## Первичная настройка (уже сделана)
 swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io docker-compose-v2 caddy`;
-`useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh; `bin/migrate --force seed` (только тестовый сервер).
+`useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh. Seed: `bin/migrate seed` при `APP_ENV=production` запрещён без исключений (как и `reset`); данные переносятся восстановлением дампа (backup-restore.md). Откат одной миграции на сервере: `bin/migrate --force --confirm-env=production --confirm-db=<имя БД из MIGRATE_DATABASE_URL> down` (только под `.env.migrate`, перед этим бэкап).
 
 ## Постеры (только тестовый сервер)
 `/opt/anime_go/media/posters/<slug>.webp` — обложки с AniList (поиск по idMal, проверка года), webp шириной 480.

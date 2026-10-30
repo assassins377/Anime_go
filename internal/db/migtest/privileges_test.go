@@ -285,3 +285,36 @@ func TestCheckLeastPrivilegeRejectsOwner(t *testing.T) {
 		}
 	}
 }
+
+// TestAppRoleCannotMigrate: рантайм-роль физически не может выполнить cmd/migrate
+// (up/down/reset через goose, seed, DROP, TRUNCATE) — даже если ей по ошибке дать этот DSN.
+func TestAppRoleCannotMigrate(t *testing.T) {
+	ctx := context.Background()
+	url := migratedAsOwner(t)
+	p, _ := provider(t, asRole(t, url, appRole))
+	if _, err := p.Down(ctx); err == nil {
+		t.Error("down под рантайм-ролью выполнился")
+	}
+	if _, err := p.DownTo(ctx, 0); err == nil {
+		t.Error("reset под рантайм-ролью выполнился")
+	}
+	if _, err := p.Up(ctx); err == nil {
+		// Все миграции уже применены: Up без ошибки значит, что роль прочла goose_db_version.
+		t.Error("up под рантайм-ролью прочёл goose_db_version")
+	}
+	pool, err := pgxpool.New(ctx, asRole(t, url, appRole))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	for _, sql := range []string{dbfiles.Seed, `DROP TABLE anime CASCADE`, `TRUNCATE anime CASCADE`, `DROP SCHEMA public CASCADE`} {
+		if _, err := pool.Exec(ctx, sql); err == nil {
+			t.Errorf("под %s выполнилось: %.40s", appRole, sql)
+		}
+	}
+	// Схема цела: версия миграций не изменилась.
+	owner, _ := provider(t, asRole(t, url, migratorRole))
+	if v, err := owner.GetDBVersion(ctx); err != nil || v == 0 {
+		t.Fatalf("версия схемы после попыток: %d %v", v, err)
+	}
+}
