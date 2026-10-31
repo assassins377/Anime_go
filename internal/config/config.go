@@ -29,6 +29,8 @@ type Config struct {
 	BaseURL string
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
 	HSTS bool
+	// Admin — вход администратора /login, /logout, /admin (APP_ADMIN=true; L2 этап 1, ADR 0005). По умолчанию выключен.
+	Admin bool
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
 	// RateMaxClients — предел числа отслеживаемых IP (память). RateRPS=0 — лимит выключен.
 	RateRPS        float64
@@ -100,6 +102,16 @@ func Load() (Config, error) {
 	}
 	if c.HSTS && !strings.HasPrefix(c.BaseURL, "https://") {
 		return c, fmt.Errorf("config: APP_HSTS=true требует https:// в APP_BASE_URL")
+	}
+	switch v := os.Getenv("APP_ADMIN"); v {
+	case "", "false":
+	case "true":
+		c.Admin = true
+		if c.DatabaseURL == "" {
+			return c, fmt.Errorf("config: APP_ADMIN=true требует APP_DATABASE_URL")
+		}
+	default:
+		return c, fmt.Errorf("config: APP_ADMIN %q: ожидается true или false", v)
 	}
 	c.TrustLoopbackProxy = getenv("APP_TRUST_LOOPBACK_PROXY", "true") == "true"
 	var err error

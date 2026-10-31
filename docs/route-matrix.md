@@ -31,11 +31,12 @@
 | `/terms` | GET | все | — | — | L1 | есть |
 | `/robots.txt` | GET | все | — | — | L1 | есть |
 | `/sitemap.xml` | GET | все | — | — | L1 | есть |
-| `/login` | GET | все | — | `auth_ui` | L2 | скрыт |
-| `/login` | POST | все | да | `auth_ui` | L2 | скрыт |
-| `/logout` | POST | сессия | да | `auth_ui` | L2 | скрыт |
-| `/admin*` | GET | роль + capability | — | — | L2 | скрыт |
-| `/admin*` | POST | роль + capability | да | — | L2 | скрыт |
+| `/login` | GET | age gate; с сессией → 303 `/admin` | — | `APP_ADMIN` | L2 | staging |
+| `/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL | да | `APP_ADMIN` | L2 | staging |
+| `/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
+| `/admin` | GET | сессия администратора (нет → 303 `/login`) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
+| `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
 | `/media/hls*` | GET | сессия, проверка на каждый запрос | — | — | L2 | скрыт |
 | `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
@@ -43,7 +44,7 @@
 | `/top` | GET | все | — | `ratings` | L4 | скрыт |
 | `/en*` | GET | все | — | `i18n_en` | L4 | скрыт |
 
-Статусы: `есть` — зарегистрирован; `план` — L1, ещё не реализован; `скрыт` — уровень выше текущего или флаг выключен, регистрировать нельзя.
+Статусы: `есть` — зарегистрирован; `staging` — L2, регистрируется только при `APP_ADMIN=true` (закрытый staging, ADR 0005; кнопки «Войти» нет — флаг `auth_ui` выключен, вход по прямой ссылке); `план` — L1, ещё не реализован; `скрыт` — уровень выше текущего или флаг выключен, регистрировать нельзя.
 
 ## Ответы по состояниям сущности (L1)
 

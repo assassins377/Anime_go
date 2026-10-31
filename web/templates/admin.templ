@@ -1,0 +1,59 @@
+package templates
+
+import "goanime/web/view"
+
+templ adminHead(title string) {
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="robots" content="noindex, nofollow"/>
+	<title>{ title } — Hentaiplus</title>
+	<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
+	<link rel="stylesheet" href={ view.CSSURL() }/>
+}
+
+// Login — вход администратора по прямой ссылке (кнопки «Войти» на сайте нет: флаг auth_ui выключен).
+templ Login(p view.Page, l view.LoginPage) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead("Вход")
+		</head>
+		<body class="admin-auth">
+			<main id="main" class="container auth-box">
+				<h1>Вход</h1>
+				if l.Error != "" {
+					<p class="auth-error" role="alert">{ l.Error }</p>
+				}
+				<form method="post" action="/login" class="auth-form">
+					<input type="hidden" name="_csrf" value={ l.CSRF }/>
+					<label for="username">Имя пользователя</label>
+					<input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required value={ l.Username }/>
+					<label for="password">Пароль</label>
+					<input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+					<button type="submit">Войти</button>
+				</form>
+			</main>
+		</body>
+	</html>
+}
+
+// AdminHome — защищённая страница-заглушка админки.
+templ AdminHome(p view.Page, a view.AdminHome) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead("Админка")
+		</head>
+		<body class="admin-auth">
+			<main id="main" class="container auth-box">
+				<h1>Админка</h1>
+				<p>Вы вошли как <strong>{ a.Username }</strong>.</p>
+				<p class="meta">Управление каталогом появится на следующих этапах.</p>
+				<form method="post" action="/logout" class="auth-form">
+					<input type="hidden" name="_csrf" value={ a.CSRF }/>
+					<button type="submit">Выйти</button>
+				</form>
+			</main>
+		</body>
+	</html>
+}

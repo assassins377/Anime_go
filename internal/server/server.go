@@ -68,6 +68,8 @@ type Deps struct {
 	ListLimiter *ratelimit.Limiter
 	// TrustLoopbackProxy — брать IP из X-Forwarded-For, если соединение с loopback (Caddy на том же хосте).
 	TrustLoopbackProxy bool
+	// Admin — вход администратора (APP_ADMIN=true, ADR 0005); nil — /login, /logout, /admin не регистрируются.
+	Admin AdminAuth
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
 	QueryTimeout time.Duration
 }
@@ -256,6 +258,7 @@ func New(d Deps) *echo.Echo {
 		})
 	}
 	registerAge(e, vf, d.SecureCookies)
+	registerAdmin(e, vf, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir)

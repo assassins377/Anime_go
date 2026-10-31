@@ -189,6 +189,24 @@ func (ns NullReleaseStatus) Value() (driver.Value, error) {
 	return string(ns.ReleaseStatus), nil
 }
 
+type AdminSession struct {
+	TokenHash  []byte
+	UserID     int64
+	CreatedAt  pgtype.Timestamptz
+	LastSeenAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+type AdminUser struct {
+	ID                int64
+	Username          string
+	PasswordHash      string
+	Disabled          bool
+	CreatedAt         pgtype.Timestamptz
+	PasswordChangedAt pgtype.Timestamptz
+}
+
 type Anime struct {
 	ID            int64
 	Slug          string
@@ -238,6 +256,12 @@ type Genre struct {
 	Slug      string
 	Name      string
 	CreatedAt pgtype.Timestamptz
+}
+
+type LoginThrottle struct {
+	Key         string
+	WindowStart pgtype.Timestamptz
+	Failures    int32
 }
 
 type Studio struct {

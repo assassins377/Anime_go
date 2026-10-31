@@ -314,3 +314,16 @@ func CSSURL() string {
 	}
 	return "/static/app.css?v=" + AssetVersion
 }
+
+// LoginPage — форма входа администратора (ADR 0005). Error — одно общее сообщение для всех отказов.
+type LoginPage struct {
+	CSRF     string
+	Error    string
+	Username string
+}
+
+// AdminHome — заглушка защищённой админки (этап 1 L2: только вход/выход).
+type AdminHome struct {
+	Username string
+	CSRF     string
+}

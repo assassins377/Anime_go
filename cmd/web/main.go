@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"goanime/internal/auth"
 	"goanime/internal/catalog"
 	"goanime/internal/config"
 	"goanime/internal/db"
@@ -73,6 +74,10 @@ func run() error {
 		deps.Home = home.Service{Q: q}
 		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}}
 		deps.Pages = catalog.Service{Q: q}
+		if cfg.Admin {
+			deps.Admin = auth.Service{Q: q}
+			slog.Info("admin login enabled (APP_ADMIN=true)")
+		}
 	} else {
 		slog.Warn("APP_DATABASE_URL not set; /readyz unavailable, home is empty")
 	}

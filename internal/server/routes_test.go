@@ -22,10 +22,11 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	if end := strings.Index(s[3:], "\n## "); end >= 0 {
 		s = s[:end+3]
 	}
-	row := regexp.MustCompile("(?m)^\\| `([^`]+)` \\| ([A-Z]+) \\|.*\\| (есть|план|скрыт) \\|$")
+	row := regexp.MustCompile("(?m)^\\| `([^`]+)` \\| ([A-Z]+) \\|.*\\| (есть|план|скрыт|staging) \\|$")
 	param := regexp.MustCompile(`\{([a-z_]+)\}`)
 	want := map[string]bool{} // "GET /path" со статусом «есть»
 	hidden := map[string]bool{}
+	staging := map[string]bool{} // только при APP_ADMIN=true
 	rows := 0
 	for _, m := range row.FindAllStringSubmatch(s, -1) {
 		rows++
@@ -35,16 +36,38 @@ func TestRoutesMatchMatrix(t *testing.T) {
 			want[key] = true
 		case "скрыт":
 			hidden[key] = true
+		case "staging":
+			staging[key] = true
 		}
 	}
 	if rows < 10 {
 		t.Fatalf("реестр распознан не полностью: %d строк", rows)
 	}
+	if len(staging) == 0 {
+		t.Fatal("нет строк staging (/login, /logout, /admin)")
+	}
+	// С APP_ADMIN: зарегистрированы ровно staging-маршруты сверх «есть».
+	withAdmin := map[string]bool{}
+	for _, r := range New(Deps{Admin: &fakeAdmin{sessions: map[string]bool{}}}).Routes() {
+		withAdmin[r.Method+" "+r.Path] = true
+	}
+	for key := range staging {
+		if !withAdmin[key] {
+			t.Errorf("staging-маршрут %s не зарегистрирован при APP_ADMIN", key)
+		}
+	}
+	for key := range withAdmin {
+		if !want[key] && !staging[key] {
+			t.Errorf("при APP_ADMIN зарегистрирован %s без строки «есть»/«staging»", key)
+		}
+	}
 	got := map[string]bool{}
 	for _, r := range New(Deps{}).Routes() {
 		key := r.Method + " " + r.Path
 		got[key] = true
-		if hidden[key] {
+		if staging[key] {
+			t.Errorf("маршрут %s (staging) зарегистрирован без APP_ADMIN", key)
+		} else if hidden[key] {
 			t.Errorf("маршрут %s помечен «скрыт» (уровень/флаг), но зарегистрирован", key)
 		} else if !want[key] {
 			t.Errorf("маршрут %s зарегистрирован, но в route-matrix.md нет строки со статусом «есть»", key)

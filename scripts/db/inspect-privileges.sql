@@ -1,6 +1,6 @@
 -- Фактические привилегии ролей (аналог \du, \dn+, \dp, \ddp). Только чтение.
 --   psql "$ADMIN_DATABASE_URL" -X -f scripts/db/inspect-privileges.sql
--- Ожидание (docs/adr/0003-db-roles.md): goanime_app — не super, без CREATE в схеме, только SELECT на 7 таблиц,
+-- Ожидание (docs/adr/0003-db-roles.md): goanime_app — не super, без CREATE в схеме, SELECT на 7 таблиц каталога и admin_users; admin_sessions/login_throttle — SELECT, INSERT, UPDATE отдельных колонок (00007);
 -- ничего на goose_db_version и последовательности; владелец всех объектов public — goanime_migrator.
 \pset footer off
 \echo '== Атрибуты ролей'

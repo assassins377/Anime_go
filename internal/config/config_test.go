@@ -101,3 +101,23 @@ func TestRateAndQueryDefaults(t *testing.T) {
 		t.Fatalf("%+v %v", c, err)
 	}
 }
+
+func TestAdminFlag(t *testing.T) {
+	t.Setenv("APP_ENV", "dev")
+	t.Setenv("APP_STATIC_DIR", t.TempDir())
+	if c, err := Load(); err != nil || c.Admin {
+		t.Fatalf("по умолчанию вход администратора выключен: %v %v", c.Admin, err)
+	}
+	t.Setenv("APP_ADMIN", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("APP_ADMIN=true без APP_DATABASE_URL принят")
+	}
+	t.Setenv("APP_DATABASE_URL", "postgres://u@127.0.0.1/x")
+	if c, err := Load(); err != nil || !c.Admin {
+		t.Fatalf("APP_ADMIN=true: %v %v", c.Admin, err)
+	}
+	t.Setenv("APP_ADMIN", "yes")
+	if _, err := Load(); err == nil {
+		t.Fatal("APP_ADMIN=yes принят")
+	}
+}

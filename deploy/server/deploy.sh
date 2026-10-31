@@ -10,6 +10,7 @@ STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/bin" "$STAGE/scripts"
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$STAGE/bin/web" ./cmd/web
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$STAGE/bin/migrate" ./cmd/migrate
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$STAGE/bin/admin" ./cmd/admin
 cp -r --parents web/static config docker-compose.yml deploy/server "$STAGE"/
 cp scripts/backup.sh scripts/smoke.sh scripts/restore-test.sh "$STAGE/scripts/"
 cp -r scripts/db "$STAGE/scripts/"

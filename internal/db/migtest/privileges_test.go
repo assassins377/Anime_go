@@ -27,6 +27,10 @@ var expectedAppPrivs = map[string]string{
 	"table:genres":                     "SELECT",
 	"table:studios":                    "SELECT",
 	"table:goose_db_version":           "",
+	"table:admin_users":                "SELECT",
+	"table:admin_sessions":             "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at) — по колонкам, см. TestAdminAuthAsAppRole
+	"table:login_throttle":             "SELECT,INSERT", // + UPDATE (window_start, failures)
+	"sequence:admin_users_id_seq":      "",
 	"sequence:anime_id_seq":            "",
 	"sequence:episodes_id_seq":         "",
 	"sequence:genres_id_seq":           "",

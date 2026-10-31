@@ -1,0 +1,7 @@
+/* Вход администратора (ADR 0005): одна колонка, удобна на 320–375px. */
+.auth-box{max-width:420px;padding-top:var(--space-10);padding-bottom:var(--space-10)}
+.auth-form{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-4)}
+.auth-form label{font-weight:600}
+.auth-form input{width:100%;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);font-size:16px}
+.auth-form button{margin-top:var(--space-3);padding:var(--space-3) var(--space-6);border:0;border-radius:var(--radius-pill);background:var(--color-accent);color:#fff;font-size:var(--fs-lg)}
+.auth-error{padding:var(--space-3);border:1px solid var(--color-accent);border-radius:var(--radius-sm)}

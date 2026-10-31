@@ -44,6 +44,23 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io docker-compose-v2 caddy`;
 `useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh. Данные на сервер переносятся восстановлением дампа (backup-restore.md). Что `bin/migrate` разрешает в production (seed/reset, down с подтверждениями) — единое описание в [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod).
 
+## Вход администратора (L2 этап 1, ADR 0005)
+Включён только при `APP_ADMIN=true` в `/opt/anime_go/.env` (на тестовом сервере включён; без переменной `/login` и `/admin` отдают 404). Вход по прямой ссылке `https://hentaiplus.com.ru/login` (после подтверждения возраста), кнопки «Войти» на сайте нет. Учёток по умолчанию нет.
+
+Учётки — только `bin/admin` под ролью-мигратором (пароль спрашивается дважды без эха, нигде не печатается):
+```bash
+ssh -t iron-179
+cd /opt/anime_go && set -a && . ./.env.migrate && set +a
+bin/admin create <имя>     # имя: 3–32 символа a-z 0-9 . _ -; пароль 12–256 байт
+bin/admin list             # имя, заблокирована, создана, активных сессий
+bin/admin passwd <имя>     # смена пароля + отзыв сессий
+bin/admin disable <имя>    # блокировка + отзыв сессий (enable — разблокировать)
+bin/admin revoke <имя>     # выйти со всех устройств
+bin/admin delete <имя>
+bin/admin cleanup          # старые сессии и счётчики неудачных входов
+```
+Лимиты: 5 неудач на имя за 15 мин — имя временно заперто (сообщение то же, что при неверном пароле); 20 неудач с адреса за 15 мин — 429. Сессия: 12 ч максимум, 30 мин простоя. Логи: `journalctl -u goanime | grep "admin login"`.
+
 ## Постеры (только тестовый сервер)
 `/opt/anime_go/media/posters/<slug>.webp` — обложки с AniList (поиск по idMal, проверка года), webp шириной 480.
 Скачать/обновить: `scp deploy/server/fetch-posters.sh iron-179:/tmp/ && ssh iron-179 bash /tmp/fetch-posters.sh && ssh iron-179 systemctl restart goanime`.
@@ -51,7 +68,7 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 Проверка: `curl -so /dev/null -w '%{http_code}' https://hentaiplus.com.ru/media/posters/frieren.webp` → 403; с `-b age_ok=v1` → 200 `image/webp`.
 
 ## Роли БД (ADR 0003): текущее состояние
-- Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: только SELECT на 7 таблиц, `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
+- Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: SELECT на 7 таблиц каталога и `admin_users`; на `admin_sessions`/`login_throttle` — SELECT, INSERT и UPDATE отдельных колонок (миграция 00007, ADR 0005); `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
 - Миграции — `bin/migrate` под `goanime_migrator` (владелец схемы) через `MIGRATE_DATABASE_URL` из `.env.migrate`; `deploy.sh` без `.env.migrate` останавливается до перезапуска сервиса.
 - Суперпользователь (`POSTGRES_USER`/`POSTGRES_PASSWORD` в `.env`) нужен только docker compose, бэкапу/восстановлению и `scripts/db/roles.sql`. В процесс приложения не попадает: в unit `UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL`.
 - `APP_ENV=production`: правила `bin/migrate` — [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod) (кратко: reset/seed запрещены всегда, down — одна версия с полным подтверждением, предпочтительно восстановление из бэкапа).
@@ -59,7 +76,7 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
   ```bash
   ssh iron-179 'cd /opt/anime_go && set -a && . ./.env && set +a && docker compose exec -T db psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" < scripts/db/inspect-privileges.sql'
   ```
-  Ожидание: `goanime_app` — все атрибуты false, `app_create=f`, `public_create=f`, на 7 таблиц только `sel=t`, `goose_db_version` и последовательности — всё `f`; владелец всех объектов — `goanime_migrator`; функций с EXECUTE для PUBLIC нет.
+  Ожидание: `goanime_app` — все атрибуты false, `app_create=f`, `public_create=f`, на 7 таблиц каталога и `admin_users` только `sel=t`, на `admin_sessions`/`login_throttle` — `sel`, `ins` (+UPDATE колонок), `goose_db_version` и последовательности — всё `f`; владелец всех объектов — `goanime_migrator`; функций с EXECUTE для PUBLIC нет.
 - Новый сервер с нуля: роли — `scripts/db/roles.sql` + пароли через `\getenv` (как в истории ниже), затем `.env`/`.env.migrate` с DSN выше и `deploy.sh`.
 
 ## История: переход на роли — выполнено 2026-10-30, не повторять
