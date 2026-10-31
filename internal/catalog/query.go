@@ -158,6 +158,16 @@ func SearchPattern(s string) string {
 	return "%" + e + "%"
 }
 
+// AltSearchPattern — шаблон для «Других названий» (строки, каждой предшествует \n — см. миграцию 00012):
+// подстрока — как SearchPattern, короткий запрос — начало любого из названий ('%\nтекст%').
+func AltSearchPattern(s string) string {
+	e := LikePattern(s)
+	if utf8.RuneCountInString(s) < MinSubstringLen {
+		return "%\n" + e + "%"
+	}
+	return "%" + e + "%"
+}
+
 // LikePattern экранирует спецсимволы ILIKE (\ % _).
 func LikePattern(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)

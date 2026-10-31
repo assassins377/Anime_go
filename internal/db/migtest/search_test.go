@@ -73,7 +73,8 @@ func TestSearchPlansUseTrigramIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, err := tx.Query(ctx, `SELECT indexname FROM pg_indexes WHERE tablename = 'anime' AND indexname LIKE 'anime_pub_%' AND indexname <> 'anime_pub_title_trgm_idx'`)
+	rows, err := tx.Query(ctx, `SELECT indexname FROM pg_indexes WHERE tablename = 'anime' AND indexname LIKE 'anime_pub_%'
+		AND indexname NOT IN ('anime_pub_title_trgm_idx', 'anime_pub_alt_titles_trgm_idx')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,9 @@ func TestSearchPlansUseTrigramIndex(t *testing.T) {
 	}
 	for _, q := range []string{"во", "абв", "Провожающая", "100"} {
 		var plan []string
-		r, err := tx.Query(ctx, `EXPLAIN (COSTS OFF) SELECT count(*) FROM anime a WHERE a.status = 'published' AND a.title ILIKE $1`, catalog.SearchPattern(q))
+		// То же условие, что в CountCatalog/ListCatalog: название или «Другие названия» (00012).
+		r, err := tx.Query(ctx, `EXPLAIN (COSTS OFF) SELECT count(*) FROM anime a WHERE a.status = 'published'
+			AND (a.title ILIKE $1 OR (E'\n' || a.alt_titles) ILIKE $2)`, catalog.SearchPattern(q), catalog.AltSearchPattern(q))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +108,7 @@ func TestSearchPlansUseTrigramIndex(t *testing.T) {
 		}
 		r.Close()
 		p := strings.Join(plan, "\n")
-		if !strings.Contains(p, "anime_pub_title_trgm_idx") {
+		if !strings.Contains(p, "anime_pub_title_trgm_idx") || !strings.Contains(p, "anime_pub_alt_titles_trgm_idx") {
 			t.Errorf("q=%q (%s): план без GIN-индекса:\n%s", q, catalog.SearchPattern(q), p)
 		}
 		t.Logf("q=%q pattern=%q\n%s", q, catalog.SearchPattern(q), p)

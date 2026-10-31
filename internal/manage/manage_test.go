@@ -66,3 +66,23 @@ func TestEpisodeValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestAltTitlesNormalize(t *testing.T) {
+	got, ok := altTitles(" Sousou no Frieren \r\n\r\nFRIEREN\nsousou no frieren\nFrieren: Beyond Journey's End", "Frieren")
+	if !ok || got != "Sousou no Frieren\nFrieren: Beyond Journey's End" {
+		t.Fatalf("altTitles = %q, %v", got, ok)
+	}
+	for name, raw := range map[string]string{
+		"tab":           "a\tb",
+		"длинное":       strings.Repeat("я", 257),
+		"слишком много": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11",
+		"NUL":           "a\x00b",
+	} {
+		if _, ok := altTitles(raw, "T"); ok {
+			t.Errorf("%s: ожидался отказ", name)
+		}
+	}
+	if got, ok := altTitles("", "T"); !ok || got != "" {
+		t.Errorf("пусто: %q %v", got, ok)
+	}
+}

@@ -49,6 +49,7 @@ type AdminAnimeForm struct {
 	ID        int64  // 0 — новый тайтл
 	Slug      string
 	Title     string
+	AltTitles string // по одному в строке
 	Synopsis  string
 	Kind      string
 	Year      string

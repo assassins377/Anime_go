@@ -85,3 +85,17 @@ func TestSearchPattern(t *testing.T) {
 		}
 	}
 }
+
+func TestAltSearchPattern(t *testing.T) {
+	for in, want := range map[string]string{
+		"S":       "%\nS%",
+		"аб":      "%\nаб%",
+		"_x":      "%\n\\_x%",
+		"Spy":     `%Spy%`,
+		"Frieren": `%Frieren%`,
+	} {
+		if got := AltSearchPattern(in); got != want {
+			t.Errorf("AltSearchPattern(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

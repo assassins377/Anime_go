@@ -2,6 +2,7 @@ package templates
 
 import (
 	"strconv"
+	"strings"
 
 	"goanime/web/view"
 )
@@ -13,6 +14,9 @@ templ Anime(p view.Page, a view.AnimePage) {
 			<img class="title-cover" src={ a.CoverURL } alt={ "Постер «" + a.Title + "»" } width="240" height="360"/>
 			<div class="title-body">
 				<h1>{ a.Title }</h1>
+				if len(a.AltTitles) > 0 {
+					<p class="alt-titles"><span>Другие названия:</span> { strings.Join(a.AltTitles, " · ") }</p>
+				}
 				<dl class="facts">
 					<dt>Тип</dt>
 					<dd>{ a.KindLabel }</dd>
@@ -49,15 +53,12 @@ templ Anime(p view.Page, a view.AnimePage) {
 				} else {
 					<p class="empty">Описание пока не добавлено.</p>
 				}
-				<h2>Эпизоды</h2>
+				<h2 id="episodes">Эпизоды</h2>
 				if len(a.Episodes) == 0 {
 					<p class="empty">Эпизоды пока не опубликованы.</p>
 				} else {
-					<ol class="ep-list">
-						for _, e := range a.Episodes {
-							<li><a href={ templ.SafeURL(e.URL) }>{ strconv.Itoa(e.Number) } серия</a> <span class="ep">{ e.Title }</span> <time>{ e.Date }</time></li>
-						}
-					</ol>
+					<p class="block-sub">Опубликовано серий: { strconv.Itoa(len(a.Episodes)) }</p>
+					@episodeGrid(a.Episodes)
 				}
 				if len(a.Related) > 0 {
 					<section class="related" aria-labelledby="related-title">
@@ -72,24 +73,38 @@ templ Anime(p view.Page, a view.AnimePage) {
 
 templ Episode(p view.Page, e view.EpisodePage) {
 	@Layout(p) {
+		<nav class="crumbs" aria-label="Навигационная цепочка"><a href="/">Главная</a> / <a href="/catalog">Каталог</a> / <a href={ templ.SafeURL("/anime/" + e.AnimeSlug) }>{ e.AnimeTitle }</a> / <span aria-current="page">{ strconv.Itoa(e.Number) } серия</span></nav>
 		<article class="episode-page">
-			<p><a href={ templ.SafeURL("/anime/" + e.AnimeSlug) }>← { e.AnimeTitle }</a></p>
-			<h1>{ e.AnimeTitle }: { strconv.Itoa(e.Number) } серия</h1>
-			if e.Title != "" {
-				<p class="meta">{ e.Title }</p>
-			}
-			<p class="meta">Опубликовано: <time>{ e.Date }</time></p>
-			<p class="notice">Просмотр видео появится на следующих этапах. Сейчас доступны только сведения об эпизоде.</p>
-			<nav class="pager" aria-label="Эпизоды">
-				if e.Prev != "" {
-					<a href={ templ.SafeURL(e.Prev) }>← Предыдущая</a>
+			<a class="episode-cover" href={ templ.SafeURL("/anime/" + e.AnimeSlug) } tabindex="-1" aria-hidden="true"><img src={ e.CoverURL } alt="" width="160" height="240"/></a>
+			<div class="episode-body">
+				<h1>{ e.AnimeTitle }: { strconv.Itoa(e.Number) } серия</h1>
+				if e.Title != "" {
+					<p class="episode-title">{ e.Title }</p>
 				}
-				if e.Next != "" {
-					<a href={ templ.SafeURL(e.Next) }>Следующая →</a>
+				if e.Date != "" {
+					<p class="meta">Опубликовано: <time>{ e.Date }</time></p>
 				}
-			</nav>
+				<nav class="pager" aria-label="Эпизоды">
+					if e.Prev != "" {
+						<a href={ templ.SafeURL(e.Prev) } rel="prev">← Предыдущая</a>
+					}
+					<a href={ templ.SafeURL("/anime/" + e.AnimeSlug + "#episodes") }>Все серии</a>
+					if e.Next != "" {
+						<a href={ templ.SafeURL(e.Next) } rel="next">Следующая →</a>
+					}
+				</nav>
+			</div>
 		</article>
 	}
+}
+
+// episodeGrid — плитки номеров серий (название и дата — в подсказке и для экранного диктора).
+templ episodeGrid(eps []view.EpisodeRef) {
+	<ol class="ep-grid">
+		for _, e := range eps {
+			<li><a href={ templ.SafeURL(e.URL) } aria-label={ episodeLabel(e) } title={ episodeHint(e) }>{ strconv.Itoa(e.Number) }</a></li>
+		}
+	</ol>
 }
 
 templ Genres(p view.Page, gs []view.Facet) {
@@ -161,4 +176,22 @@ templ Legal(p view.Page, kind string, contact string) {
 			}
 		</article>
 	}
+}
+
+// episodeLabel — имя ссылки для экранного диктора: «3 серия: Название».
+func episodeLabel(e view.EpisodeRef) string {
+	l := strconv.Itoa(e.Number) + " серия"
+	if e.Title != "" {
+		l += ": " + e.Title
+	}
+	return l
+}
+
+// episodeHint — всплывающая подсказка: название и дата публикации.
+func episodeHint(e view.EpisodeRef) string {
+	h := episodeLabel(e)
+	if e.Date != "" {
+		h += " · " + e.Date
+	}
+	return h
 }

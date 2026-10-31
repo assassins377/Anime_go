@@ -48,13 +48,14 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 	}
 	if q.Q != "" {
 		f.Q = pgtype.Text{String: SearchPattern(q.Q), Valid: true}
+		f.QAlt = pgtype.Text{String: AltSearchPattern(q.Q), Valid: true}
 	}
 	total, err := s.Q.CountCatalog(ctx, f)
 	if err != nil {
 		return l, fmt.Errorf("count catalog: %w", err)
 	}
 	rows, err := s.Q.ListCatalog(ctx, db.ListCatalogParams{
-		Kind: f.Kind, Year: f.Year, Release: f.Release, GenreSlug: f.GenreSlug, Q: f.Q,
+		Kind: f.Kind, Year: f.Year, Release: f.Release, GenreSlug: f.GenreSlug, Q: f.Q, QAlt: f.QAlt,
 		Sort: q.Sort, Lim: int32(q.Limit()), Off: int32(q.Offset()),
 	})
 	if err != nil {

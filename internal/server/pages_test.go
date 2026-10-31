@@ -29,8 +29,9 @@ func (f fakePages) Anime(_ context.Context, slug string) (view.AnimePage, error)
 	if slug != "lantern" {
 		return view.AnimePage{}, catalog.ErrNotFound
 	}
-	return view.AnimePage{Slug: "lantern", Title: "Фонарь <i>", KindLabel: "OVA", Year: 2021, AgeRating: "18+", CoverURL: view.CoverURL(1),
-		Genres: []view.Named{{Slug: "drama", Name: "Драма"}}, Episodes: []view.EpisodeRef{{Number: 1, URL: "/anime/lantern/episodes/1"}},
+	return view.AnimePage{Slug: "lantern", Title: "Фонарь <i>", AltTitles: []string{"Lantern <i>", "Tōrō"}, KindLabel: "OVA", Year: 2021, AgeRating: "18+", CoverURL: view.CoverURL(1),
+		Genres: []view.Named{{Slug: "drama", Name: "Драма"}}, Episodes: []view.EpisodeRef{{Number: 1, URL: "/anime/lantern/episodes/1"},
+			{Number: 2, Title: "Огни <i>", Date: "02.01.2026", URL: "/anime/lantern/episodes/2"}},
 		Status: "ongoing", StatusLabel: "Выходит", Related: []view.Card{{Slug: "lantern-2", Title: "Фонарь 2 <i>", KindLabel: "ТВ-сериал", Year: 2022,
 			AgeRating: "18+", Status: "announced", StatusLabel: "Анонсировано", CoverURL: view.CoverURL(2), Badge: "Сиквел"}}}, nil
 }
@@ -39,7 +40,7 @@ func (f fakePages) Episode(_ context.Context, slug string, n int) (view.EpisodeP
 	if slug != "lantern" || n > 2 {
 		return view.EpisodePage{}, catalog.ErrNotFound
 	}
-	return view.EpisodePage{AnimeSlug: slug, AnimeTitle: "Фонарь", Number: n, Next: "/anime/lantern/episodes/2"}, nil
+	return view.EpisodePage{AnimeSlug: slug, AnimeTitle: "Фонарь", CoverURL: view.CoverURL(1), Number: n, Next: "/anime/lantern/episodes/2"}, nil
 }
 
 func (f fakePages) Genres(context.Context) ([]view.Facet, error) {
@@ -66,7 +67,7 @@ func TestPagesStates(t *testing.T) {
 		{"/anime/draft-x", 404, ""},
 		{"/anime/no-such", 404, ""},
 		{"/anime/BAD_slug", 404, ""},
-		{"/anime/lantern/episodes/1", 200, "только сведения об эпизоде"},
+		{"/anime/lantern/episodes/1", 200, `href="/anime/lantern#episodes">Все серии</a>`},
 		{"/anime/lantern/episodes/3", 404, ""},
 		{"/anime/draft-x/episodes/1", 404, ""},
 		{"/anime/lantern/episodes/01", 404, ""},
@@ -102,6 +103,41 @@ func TestPagesStates(t *testing.T) {
 		}
 		if h := req(t, deps(), http.MethodHead, c.path); h.Code != c.code || h.Body.Len() != 0 {
 			t.Errorf("HEAD %s: %d len %d", c.path, h.Code, h.Body.Len())
+		}
+	}
+}
+
+// Страница тайтла: «Другие названия» (экранированы), сетка серий с подписью для экранного диктора.
+func TestAnimeAltTitlesAndEpisodeGrid(t *testing.T) {
+	b := req(t, deps(), http.MethodGet, "/anime/lantern").Body.String()
+	for _, w := range []string{
+		`<span>Другие названия:</span> Lantern &lt;i&gt; · Tōrō`,
+		`<ol class="ep-grid">`,
+		`<a href="/anime/lantern/episodes/1" aria-label="1 серия" title="1 серия">1</a>`,
+		`aria-label="2 серия: Огни &lt;i&gt;" title="2 серия: Огни &lt;i&gt; · 02.01.2026">2</a>`,
+		`id="episodes"`,
+	} {
+		if !strings.Contains(b, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	if strings.Contains(b, "ep-list") {
+		t.Error("старый построчный список серий")
+	}
+}
+
+// Страница серии: хлебные крошки, обложка, «Все серии», без обещаний о видео.
+func TestEpisodePageLayout(t *testing.T) {
+	b := req(t, deps(), http.MethodGet, "/anime/lantern/episodes/1").Body.String()
+	for _, w := range []string{`<a href="/anime/lantern">Фонарь</a> / <span aria-current="page">1 серия</span>`,
+		`<img src="/static/placeholders/cover-02.svg" alt=""`, `rel="next">Следующая →</a>`} {
+		if !strings.Contains(b, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	for _, no := range []string{"появится", "следующих этапах", "Опубликовано:"} {
+		if strings.Contains(b, no) {
+			t.Errorf("лишнее %q", no)
 		}
 	}
 }

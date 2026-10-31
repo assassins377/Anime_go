@@ -313,8 +313,10 @@ type EpisodeRef struct {
 
 // AnimePage — страница тайтла.
 type AnimePage struct {
-	Slug      string
-	Title     string
+	Slug  string
+	Title string
+	// AltTitles — «Другие названия» (оригинальное, английское …), в порядке ввода.
+	AltTitles []string
 	Synopsis  string
 	KindLabel string
 	Year      int
@@ -333,10 +335,34 @@ type AnimePage struct {
 type EpisodePage struct {
 	AnimeSlug  string
 	AnimeTitle string
+	CoverURL   string
 	Number     int
-	Title      string
+	Title      string // только собственное название (EpisodeTitle), иначе ""
 	Date       string
 	Prev, Next string // URL соседних опубликованных эпизодов или ""
+}
+
+// SplitAltTitles — строки поля alt_titles (по одной на строку) без пустых.
+func SplitAltTitles(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// genericEpisodeTitle — заглушки вместо названия серии: «Серия 3», «3 серия», «Эпизод 3», «Фильм».
+var genericEpisodeTitle = regexp.MustCompile(`(?i)^(?:(?:серия|эпизод|episode)\s*\d+|\d+\s*(?:серия|эпизод)|фильм)\.?$`)
+
+// EpisodeTitle — собственное название серии или "", если это заглушка (номер и так показан).
+func EpisodeTitle(title string) string {
+	t := strings.TrimSpace(title)
+	if genericEpisodeTitle.MatchString(t) {
+		return ""
+	}
+	return t
 }
 
 // AgePage — форма подтверждения возраста.

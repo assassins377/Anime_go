@@ -123,6 +123,7 @@ func (q *Queries) AdminClearAnimeStudios(ctx context.Context, animeID int64) err
 const adminCountAnime = `-- name: AdminCountAnime :one
 SELECT count(*)::int FROM anime a
 WHERE $1::text = '' OR a.title ILIKE '%' || $1::text || '%' OR a.slug ILIKE '%' || $1::text || '%'
+   OR a.alt_titles ILIKE '%' || $1::text || '%'
 `
 
 func (q *Queries) AdminCountAnime(ctx context.Context, q_ string) (int32, error) {
@@ -133,8 +134,8 @@ func (q *Queries) AdminCountAnime(ctx context.Context, q_ string) (int32, error)
 }
 
 const adminCreateAnime = `-- name: AdminCreateAnime :one
-INSERT INTO anime (slug, title, synopsis, kind, year, age_rating, release_status)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO anime (slug, title, synopsis, kind, year, age_rating, release_status, alt_titles)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id
 `
 
@@ -146,6 +147,7 @@ type AdminCreateAnimeParams struct {
 	Year          int16
 	AgeRating     string
 	ReleaseStatus ReleaseStatus
+	AltTitles     string
 }
 
 func (q *Queries) AdminCreateAnime(ctx context.Context, arg AdminCreateAnimeParams) (int64, error) {
@@ -157,6 +159,7 @@ func (q *Queries) AdminCreateAnime(ctx context.Context, arg AdminCreateAnimePara
 		arg.Year,
 		arg.AgeRating,
 		arg.ReleaseStatus,
+		arg.AltTitles,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -310,7 +313,7 @@ func (q *Queries) AdminFeaturedHolder(ctx context.Context, featuredRank pgtype.I
 }
 
 const adminGetAnime = `-- name: AdminGetAnime :one
-SELECT id, slug, title, synopsis, kind, year, age_rating, release_status, status, published_at, created_at, updated_at,
+SELECT id, slug, title, alt_titles, synopsis, kind, year, age_rating, release_status, status, published_at, created_at, updated_at,
        featured_rank, poster_key
 FROM anime WHERE id = $1 FOR UPDATE
 `
@@ -319,6 +322,7 @@ type AdminGetAnimeRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	AltTitles     string
 	Synopsis      string
 	Kind          AnimeKind
 	Year          int16
@@ -340,6 +344,7 @@ func (q *Queries) AdminGetAnime(ctx context.Context, id int64) (AdminGetAnimeRow
 		&i.ID,
 		&i.Slug,
 		&i.Title,
+		&i.AltTitles,
 		&i.Synopsis,
 		&i.Kind,
 		&i.Year,
@@ -407,6 +412,7 @@ SELECT a.id, a.slug, a.title, a.kind, a.year, a.status, a.updated_at,
        (SELECT count(*) FROM episodes e WHERE e.anime_id = a.id)::int AS episodes
 FROM anime a
 WHERE $1::text = '' OR a.title ILIKE '%' || $1::text || '%' OR a.slug ILIKE '%' || $1::text || '%'
+   OR a.alt_titles ILIKE '%' || $1::text || '%'
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT $3 OFFSET $2
 `
@@ -723,7 +729,7 @@ func (q *Queries) AdminSetPoster(ctx context.Context, arg AdminSetPosterParams) 
 }
 
 const adminUpdateAnime = `-- name: AdminUpdateAnime :execrows
-UPDATE anime SET title = $2, synopsis = $3, kind = $4, year = $5, age_rating = $6, release_status = $7, updated_at = now()
+UPDATE anime SET title = $2, synopsis = $3, kind = $4, year = $5, age_rating = $6, release_status = $7, alt_titles = $8, updated_at = now()
 WHERE id = $1
 `
 
@@ -735,6 +741,7 @@ type AdminUpdateAnimeParams struct {
 	Year          int16
 	AgeRating     string
 	ReleaseStatus ReleaseStatus
+	AltTitles     string
 }
 
 func (q *Queries) AdminUpdateAnime(ctx context.Context, arg AdminUpdateAnimeParams) (int64, error) {
@@ -746,6 +753,7 @@ func (q *Queries) AdminUpdateAnime(ctx context.Context, arg AdminUpdateAnimePara
 		arg.Year,
 		arg.AgeRating,
 		arg.ReleaseStatus,
+		arg.AltTitles,
 	)
 	if err != nil {
 		return 0, err

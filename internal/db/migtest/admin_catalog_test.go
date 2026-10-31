@@ -49,6 +49,15 @@ func TestAdminCatalogAsAppRole(t *testing.T) {
 	if err := svc.UpdateAnime(ctx, who, id, in); err != nil { // без изменений — без записи в журнал
 		t.Fatal(err)
 	}
+	// «Другие названия» (00012): правка рантайм-ролью, поле в журнале, поиск по ним.
+	in.AltTitles = "Test Show\nTS"
+	if err := svc.UpdateAnime(ctx, who, id, in); err != nil {
+		t.Fatalf("правка других названий под %s: %v", appRole, err)
+	}
+	var fields string
+	if err := app.QueryRow(ctx, `SELECT details->>'fields' FROM admin_audit_log WHERE action = 'anime.update' ORDER BY id DESC LIMIT 1`).Scan(&fields); err != nil || fields != `["alt_titles"]` {
+		t.Fatalf("журнал правки: %q %v", fields, err)
+	}
 	if err := svc.SetAnimePublished(ctx, who, id, true); err != nil {
 		t.Fatalf("публикация: %v", err)
 	}
@@ -56,7 +65,7 @@ func TestAdminCatalogAsAppRole(t *testing.T) {
 		t.Fatalf("повторная публикация: %v", err)
 	}
 	q := db.New(app)
-	if a, err := q.GetPublishedAnimeBySlug(ctx, "test-show"); err != nil || a.Title != "Тест 2" {
+	if a, err := q.GetPublishedAnimeBySlug(ctx, "test-show"); err != nil || a.Title != "Тест 2" || a.AltTitles != "Test Show\nTS" {
 		t.Fatalf("опубликованный тайтл не виден каталогу: %v", err)
 	}
 	eid, err := svc.CreateEpisode(ctx, who, id, manage.EpisodeInput{Number: "1", Title: "Первый"})
@@ -109,7 +118,7 @@ func TestAdminCatalogAsAppRole(t *testing.T) {
 		}
 		acts = append(acts, e.Action)
 	}
-	want := "anime.create anime.update anime.publish episode.create episode.update episode.publish episode.unpublish episode.delete episode.create anime.unpublish anime.delete auth.login"
+	want := "anime.create anime.update anime.update anime.publish episode.create episode.update episode.publish episode.unpublish episode.delete episode.create anime.unpublish anime.delete auth.login"
 	if got := strings.Join(acts, " "); got != want {
 		t.Fatalf("журнал:\n%s\nждали:\n%s", got, want)
 	}

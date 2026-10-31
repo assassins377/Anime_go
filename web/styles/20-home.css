@@ -28,7 +28,7 @@ a{color:inherit}
 .title-cover{width:100%;height:auto;aspect-ratio:var(--cover-ratio);border-radius:var(--radius-md);object-fit:cover;background:var(--color-chip)}
 .meta{color:var(--color-muted)}.age-inline{color:var(--color-age);font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}.chips a{padding:2px var(--space-3);border-radius:var(--radius-pill);background:var(--color-chip);text-decoration:none}
-.notice,.draft-banner{padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);background:var(--color-chip)}
+.draft-banner{padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);background:var(--color-chip)}
 .age-box{max-width:520px;padding-top:var(--space-10);text-align:center}
 .age-box button{padding:var(--space-3) var(--space-6);border:0;border-radius:var(--radius-pill);background:var(--color-accent);color:#fff;font-size:var(--fs-lg)}
 
@@ -88,9 +88,15 @@ a{color:inherit}
 .title-body{min-width:0}.title-body h1{margin-top:0}
 .facts{display:grid;grid-template-columns:max-content 1fr;gap:var(--space-1) var(--space-4);margin:0 0 var(--space-4)}
 .facts dt{color:var(--color-muted)}.facts dd{margin:0}
-.ep-list{list-style:none;padding:0;margin:0}.ep-list li{display:flex;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--color-line)}
-.ep-list .ep,.ep-list time{color:var(--color-muted);font-size:var(--fs-sm)}
-@media (max-width:720px){.title-page{grid-template-columns:1fr}.title-cover{max-width:240px}}
+.alt-titles{margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--color-muted);font-size:var(--fs-sm)}.alt-titles span{font-weight:500;color:var(--color-text)}
+/* Серии — плитки номеров: длинные сериалы (100+ серий) занимают несколько строк, а не экраны. */
+.ep-grid{list-style:none;padding:0;margin:var(--space-3) 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:var(--space-2)}
+.ep-grid a{display:block;padding:var(--space-2) 0;line-height:28px;text-align:center;border-radius:var(--radius-sm);background:var(--color-chip);text-decoration:none;font-variant-numeric:tabular-nums}
+.ep-grid a:hover{background:var(--color-chip-hover)}.ep-grid a:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.episode-page{display:grid;grid-template-columns:160px 1fr;gap:var(--space-6);align-items:start}
+.episode-cover img{display:block;width:100%;height:auto;aspect-ratio:var(--cover-ratio);border-radius:var(--radius-md);object-fit:cover;background:var(--color-chip)}
+.episode-body{min-width:0}.episode-body h1{margin-top:0}.episode-title{font-size:var(--fs-lg);margin:0 0 var(--space-2)}
+@media (max-width:720px){.title-page{grid-template-columns:1fr}.title-cover{max-width:240px}.episode-page{grid-template-columns:96px 1fr;gap:var(--space-4)}.episode-body h1{font-size:var(--fs-lg)}}
 
 /* Телефон: карточки — одна колонка списком (обложка слева), горизонтальная лента «Последние серии» остаётся лентой. */
 @media (max-width:480px){

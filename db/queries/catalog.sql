@@ -1,7 +1,7 @@
 -- Публичные запросы видят только status = 'published'. Лимит пагинации ограничивается в коде (срез 6).
 
 -- name: GetPublishedAnimeBySlug :one
-SELECT id, slug, title, synopsis, kind, year, age_rating, release_status, published_at
+SELECT id, slug, title, alt_titles, synopsis, kind, year, age_rating, release_status, published_at
 FROM anime
 WHERE slug = $1 AND status = 'published';
 
@@ -30,8 +30,10 @@ WHERE a.status = 'published'
   AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
-  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос).
-  AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text)
+  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
+  -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
+  AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text
+       OR (E'\n' || a.alt_titles) ILIKE sqlc.narg(q_alt)::text)
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'year'  THEN a.year  END DESC,
   CASE WHEN sqlc.arg(sort)::text = 'title' THEN a.title END ASC,
@@ -48,8 +50,10 @@ WHERE a.status = 'published'
   AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
-  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос).
-  AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text);
+  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
+  -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
+  AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text
+       OR (E'\n' || a.alt_titles) ILIKE sqlc.narg(q_alt)::text);
 
 -- name: ListGenresWithCounts :many
 SELECT g.slug, g.name, count(a.id) AS anime_count

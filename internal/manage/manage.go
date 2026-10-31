@@ -60,6 +60,33 @@ const PageSize = 50
 // AnimeInput — поля формы тайтла (строки как пришли из формы).
 type AnimeInput struct {
 	Slug, Title, Synopsis, Kind, Year, AgeRating, ReleaseStatus string
+	// AltTitles — «Другие названия», по одному в строке.
+	AltTitles string
+}
+
+// MaxAltTitles — сколько «Других названий» можно указать; каждое — до 256 символов.
+const MaxAltTitles = 10
+
+// altTitles нормализует «Другие названия»: строки без пробелов по краям, без пустых и повторов
+// (без учёта регистра), без управляющих символов; совпадающие с основным названием отбрасываются.
+func altTitles(raw, title string) (string, bool) {
+	seen := map[string]bool{strings.ToLower(title): true}
+	var out []string
+	for _, l := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		t, ok := clean(l, false)
+		if !ok || runes(t) > 256 {
+			return "", false
+		}
+		if t == "" || seen[strings.ToLower(t)] {
+			continue
+		}
+		seen[strings.ToLower(t)] = true
+		out = append(out, t)
+	}
+	if len(out) > MaxAltTitles {
+		return "", false
+	}
+	return strings.Join(out, "\n"), true
 }
 
 // EpisodeInput — поля формы эпизода.
@@ -116,6 +143,9 @@ func (in_ AnimeInput) validate(create bool) (db.AdminCreateAnimeParams, error) {
 	}
 	if p.Synopsis, ok = clean(in_.Synopsis, true); !ok || runes(p.Synopsis) > 5000 {
 		bad["synopsis"] = "Описание: до 5000 символов."
+	}
+	if p.AltTitles, ok = altTitles(in_.AltTitles, p.Title); !ok {
+		bad["alt_titles"] = "Другие названия: по одному в строке, до 10 названий по 256 символов."
 	}
 	if !in(in_.Kind, Kinds) {
 		bad["kind"] = "Выберите тип."
@@ -257,7 +287,7 @@ func (s Service) UpdateAnime(ctx context.Context, a Actor, id int64, in_ AnimeIn
 			return err
 		}
 		changed := []string{}
-		for f, d := range map[string]bool{"title": old.Title != p.Title, "synopsis": old.Synopsis != p.Synopsis, "kind": old.Kind != p.Kind,
+		for f, d := range map[string]bool{"title": old.Title != p.Title, "alt_titles": old.AltTitles != p.AltTitles, "synopsis": old.Synopsis != p.Synopsis, "kind": old.Kind != p.Kind,
 			"year": old.Year != p.Year, "age_rating": old.AgeRating != p.AgeRating, "release_status": old.ReleaseStatus != p.ReleaseStatus} {
 			if d {
 				changed = append(changed, f)
@@ -268,7 +298,7 @@ func (s Service) UpdateAnime(ctx context.Context, a Actor, id int64, in_ AnimeIn
 		}
 		sort.Strings(changed)
 		if _, err := q.AdminUpdateAnime(ctx, db.AdminUpdateAnimeParams{ID: id, Title: p.Title, Synopsis: p.Synopsis, Kind: p.Kind, Year: p.Year,
-			AgeRating: p.AgeRating, ReleaseStatus: p.ReleaseStatus}); err != nil {
+			AgeRating: p.AgeRating, ReleaseStatus: p.ReleaseStatus, AltTitles: p.AltTitles}); err != nil {
 			return err
 		}
 		det := map[string]any{"fields": changed}

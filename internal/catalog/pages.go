@@ -60,7 +60,7 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 	if err != nil {
 		return p, notFound(err)
 	}
-	p = view.AnimePage{Slug: a.Slug, Title: a.Title, Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
+	p = view.AnimePage{Slug: a.Slug, Title: a.Title, AltTitles: view.SplitAltTitles(a.AltTitles), Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
 		Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)}
 	rs, err := s.Q.ListRelatedAnime(ctx, a.ID)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 		return p, fmt.Errorf("episodes: %w", err)
 	}
 	for _, e := range es {
-		p.Episodes = append(p.Episodes, view.EpisodeRef{Number: int(e.Number), Title: e.Title, Date: date(e.PublishedAt),
+		p.Episodes = append(p.Episodes, view.EpisodeRef{Number: int(e.Number), Title: view.EpisodeTitle(e.Title), Date: date(e.PublishedAt),
 			URL: fmt.Sprintf("/anime/%s/episodes/%d", a.Slug, e.Number)})
 	}
 	return p, nil
@@ -112,7 +112,8 @@ func (s Service) Episode(ctx context.Context, slug string, n int) (view.EpisodeP
 	if err != nil {
 		return p, fmt.Errorf("neighbours: %w", err)
 	}
-	p = view.EpisodePage{AnimeSlug: a.Slug, AnimeTitle: a.Title, Number: int(e.Number), Title: e.Title, Date: date(e.PublishedAt),
+	p = view.EpisodePage{AnimeSlug: a.Slug, AnimeTitle: a.Title, CoverURL: view.Cover(a.ID, a.Slug), Number: int(e.Number),
+		Title: view.EpisodeTitle(e.Title), Date: date(e.PublishedAt),
 		Prev: episodeURL(a.Slug, nb.PrevNumber), Next: episodeURL(a.Slug, nb.NextNumber)}
 	return p, nil
 }

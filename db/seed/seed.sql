@@ -58,11 +58,22 @@ INSERT INTO seed_anime (n, slug, title, synopsis, kind, year, age, featured, eps
 -- Статус выхода на октябрь 2026 (по AniList): всё вышло, кроме объявленного 3-го сезона «Фрирен».
 UPDATE seed_anime SET release = 'announced' WHERE slug = 'frieren-season-3';
 
-INSERT INTO anime (slug, title, synopsis, kind, year, age_rating, status, featured_rank, release_status, published_at, created_at)
-SELECT slug, title, synopsis, kind, year, age, status, featured, release,
+-- Латинское название в начале описания («Sousou no Frieren. Текст…») — в «Другие названия» (как миграция 00012).
+INSERT INTO anime (slug, title, alt_titles, synopsis, kind, year, age_rating, status, featured_rank, release_status, published_at, created_at)
+SELECT slug, title, coalesce(m.r[1], ''), coalesce(m.r[2], synopsis), kind, year, age, status, featured, release,
        CASE WHEN status = 'published' THEN now() - (40 - n) * interval '1 day' - interval '6 hour' END,
        now() - (40 - n) * interval '1 day' - interval '6 hour'
-FROM seed_anime ORDER BY n;
+FROM seed_anime,
+LATERAL (SELECT regexp_match(synopsis, '^([A-Za-z0-9][^.А-Яа-яЁё\n]{3,199})\.\s+(\S.*)$') AS r) m
+ORDER BY n;
+-- Английские названия к японским (поиск по ним).
+UPDATE anime a SET alt_titles = a.alt_titles || E'\n' || v.en
+FROM (VALUES
+  ('spirited-away', 'Spirited Away'), ('attack-on-titan', 'Attack on Titan'), ('your-name', 'Your Name'),
+  ('a-silent-voice', 'A Silent Voice'), ('kaguya-sama', 'Kaguya-sama: Love Is War'), ('demon-slayer', 'Demon Slayer'),
+  ('frieren', 'Frieren: Beyond Journey''s End'), ('frieren-season-2', 'Frieren: Beyond Journey''s End Season 2'),
+  ('frieren-season-3', 'Frieren: Beyond Journey''s End Season 3'), ('demon-slayer-mugen-train', 'Demon Slayer: Mugen Train')
+) AS v(slug, en) WHERE a.slug = v.slug;
 
 INSERT INTO anime_genres (anime_id, genre_id)
 SELECT a.id, g.id FROM seed_anime s JOIN anime a USING (slug) JOIN genres g ON g.slug = ANY (string_to_array(s.genres, ','));

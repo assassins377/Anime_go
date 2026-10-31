@@ -245,6 +245,7 @@ type Anime struct {
 	UpdatedAt     pgtype.Timestamptz
 	ReleaseStatus ReleaseStatus
 	PosterKey     pgtype.Text
+	AltTitles     string
 }
 
 type AnimeGenre struct {

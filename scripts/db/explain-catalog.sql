@@ -6,11 +6,11 @@
 \echo '== поиск: 1 символ (префикс)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND a.title ILIKE 'в%';
 \echo '== поиск: 2 символа (префикс)'
-EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND a.title ILIKE 'во%';
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND (a.title ILIKE 'во%' OR (E'\n' || a.alt_titles) ILIKE E'%\nво%');
 \echo '== поиск: 2 символа как подстрока (так больше НЕ делается: нет триграмм, полный проход индекса)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND a.title ILIKE '%во%';
 \echo '== поиск: подстрока 3+'
-EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND a.title ILIKE '%вож%';
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND (a.title ILIKE '%вож%' OR (E'\n' || a.alt_titles) ILIKE '%вож%');
 \echo '== поиск + сортировка title, страница 1'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT a.id FROM anime a WHERE :f AND a.title ILIKE '%ова%' ORDER BY a.title, a.id LIMIT 24;
 \echo '== kind + year'
@@ -24,3 +24,5 @@ EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT a.id FROM anime a WHERE :f ORDER BY
 \echo '== фильтры: жанры со счётчиками (кэшируются в приложении, APP_FACET_TTL)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT g.slug, count(a.id) FROM genres g
   LEFT JOIN anime_genres ag ON ag.genre_id = g.id LEFT JOIN anime a ON a.id = ag.anime_id AND a.status = 'published' GROUP BY g.slug;
+\echo '== поиск по «Другим названиям» (00012): frieren'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND (a.title ILIKE '%frieren%' OR (E'\n' || a.alt_titles) ILIKE '%frieren%');

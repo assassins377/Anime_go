@@ -50,6 +50,10 @@ check "R8 нет ссылок на растровые постеры в preview/
 # R9. Без inline-скриптов и стилей в шаблонах (CSP script-src/style-src 'self' без 'unsafe-inline').
 check "R9 нет inline <script>/<style>, style=, on*=, javascript: в шаблонах" \
   '<script(?![^>]*\bsrc=)[^>]*>|<style\b|\sstyle=|\son[a-z]+=|javascript:' $(files '*.templ')
+# R14. Никаких текстов-обещаний о незавершённых функциях в интерфейсе (CLAUDE.md, правило 4):
+# «появится», «на следующих этапах», «в разработке», «скоро будет/появится», «coming soon». Закрытая функция просто не видна.
+check "R14 нет текстов-обещаний о будущих функциях в шаблонах" \
+  '(?i)появ(ится|ятся)|следующ(их|ем) этап|в разработке|скоро (будет|появ|откро|запуст)|будет доступ|coming soon' $(files '*.templ')
 # R10. shellcheck для всех shell-скриптов репозитория (в CI обязателен).
 SH=$(git ls-files '*.sh')
 if command -v shellcheck >/dev/null 2>&1; then

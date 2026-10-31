@@ -21,8 +21,10 @@ WHERE a.status = 'published'
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = $4::text))
-  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос).
-  AND ($5::text IS NULL OR a.title ILIKE $5::text)
+  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
+  -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
+  AND ($5::text IS NULL OR a.title ILIKE $5::text
+       OR (E'\n' || a.alt_titles) ILIKE $6::text)
 `
 
 type CountCatalogParams struct {
@@ -31,6 +33,7 @@ type CountCatalogParams struct {
 	Release   NullReleaseStatus
 	GenreSlug pgtype.Text
 	Q         pgtype.Text
+	QAlt      pgtype.Text
 }
 
 func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int64, error) {
@@ -40,6 +43,7 @@ func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int
 		arg.Release,
 		arg.GenreSlug,
 		arg.Q,
+		arg.QAlt,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -95,7 +99,7 @@ func (q *Queries) GetGenreBySlug(ctx context.Context, slug string) (GetGenreBySl
 
 const getPublishedAnimeBySlug = `-- name: GetPublishedAnimeBySlug :one
 
-SELECT id, slug, title, synopsis, kind, year, age_rating, release_status, published_at
+SELECT id, slug, title, alt_titles, synopsis, kind, year, age_rating, release_status, published_at
 FROM anime
 WHERE slug = $1 AND status = 'published'
 `
@@ -104,6 +108,7 @@ type GetPublishedAnimeBySlugRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	AltTitles     string
 	Synopsis      string
 	Kind          AnimeKind
 	Year          int16
@@ -120,6 +125,7 @@ func (q *Queries) GetPublishedAnimeBySlug(ctx context.Context, slug string) (Get
 		&i.ID,
 		&i.Slug,
 		&i.Title,
+		&i.AltTitles,
 		&i.Synopsis,
 		&i.Kind,
 		&i.Year,
@@ -214,13 +220,15 @@ WHERE a.status = 'published'
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = $4::text))
-  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос).
-  AND ($5::text IS NULL OR a.title ILIKE $5::text)
+  -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
+  -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
+  AND ($5::text IS NULL OR a.title ILIKE $5::text
+       OR (E'\n' || a.alt_titles) ILIKE $6::text)
 ORDER BY
-  CASE WHEN $6::text = 'year'  THEN a.year  END DESC,
-  CASE WHEN $6::text = 'title' THEN a.title END ASC,
+  CASE WHEN $7::text = 'year'  THEN a.year  END DESC,
+  CASE WHEN $7::text = 'title' THEN a.title END ASC,
   a.published_at DESC, a.id DESC
-LIMIT $8 OFFSET $7
+LIMIT $9 OFFSET $8
 `
 
 type ListCatalogParams struct {
@@ -229,6 +237,7 @@ type ListCatalogParams struct {
 	Release   NullReleaseStatus
 	GenreSlug pgtype.Text
 	Q         pgtype.Text
+	QAlt      pgtype.Text
 	Sort      string
 	Off       int32
 	Lim       int32
@@ -252,6 +261,7 @@ func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]Lis
 		arg.Release,
 		arg.GenreSlug,
 		arg.Q,
+		arg.QAlt,
 		arg.Sort,
 		arg.Off,
 		arg.Lim,
