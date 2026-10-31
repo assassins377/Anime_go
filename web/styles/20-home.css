@@ -12,6 +12,9 @@ a{color:inherit}
 .card a{display:flex;flex-direction:column;gap:var(--space-1);text-decoration:none;position:relative}
 .card img{width:100%;height:auto;aspect-ratio:var(--cover-ratio);border-radius:var(--radius-md);object-fit:cover;background:var(--color-chip)}
 .card small{color:var(--color-muted)}
+/* Длинные названия: не больше двух строк с многоточием, полное — в title. */
+.card,.card a{min-width:0}
+.card-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere}
 .badge,.age{position:absolute;top:var(--space-2);padding:2px var(--space-2);border-radius:var(--radius-sm);font-size:var(--fs-sm);color:#fff}
 .badge{left:var(--space-2);background:var(--color-accent)}.age{right:var(--space-2);background:var(--color-age)}
 .count{color:var(--color-muted)}

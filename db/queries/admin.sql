@@ -151,3 +151,8 @@ SELECT set_config('goanime.audit_purge', 'on', true);
 
 -- name: PurgeAdminAudit :execrows
 DELETE FROM admin_audit_log WHERE at < now() - make_interval(days => sqlc.arg(days)::int);
+
+-- name: ReplacePosterKey :one
+UPDATE anime SET poster_key = sqlc.arg(new_key)::text, updated_at = now()
+WHERE poster_key = sqlc.arg(old_key)::text
+RETURNING id, slug;

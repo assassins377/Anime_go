@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -41,7 +42,7 @@ func TestProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, f, err := image.DecodeConfig(bytes.NewReader(out))
-	if err != nil || f != "jpeg" || cfg.Width != 600 || cfg.Height != 600 {
+	if err != nil || f != "webp" || cfg.Width != 600 || cfg.Height != 600 || string(out[8:12]) != "WEBP" {
 		t.Fatalf("%v %s %+v", err, f, cfg)
 	}
 	// Маленькие не увеличиваются.
@@ -101,7 +102,7 @@ func TestStore(t *testing.T) {
 	if k1 == k2 {
 		t.Fatal("ключи совпали")
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, k1+".jpg")); string(b) != "a" {
+	if b, _ := os.ReadFile(filepath.Join(dir, k1+".webp")); string(b) != "a" {
 		t.Fatal("содержимое")
 	}
 	if err := s.Remove(k1); err != nil {
@@ -114,7 +115,7 @@ func TestStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	ents, _ := os.ReadDir(dir)
-	if len(ents) != 1 || ents[0].Name() != k2+".jpg" {
+	if len(ents) != 1 || ents[0].Name() != k2+".webp" {
 		t.Fatalf("остались файлы: %v", ents)
 	}
 	if _, err := Open(filepath.Join(dir, "nope")); err == nil {
@@ -169,5 +170,50 @@ func TestStale(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
 			t.Fatalf("%s удалён: %v", n, err)
 		}
+	}
+}
+
+// TestTranscodeLegacy — старый <ключ>.jpg читается, переводится в WebP того же размера без EXIF,
+// RemoveLegacy удаляет только .jpg; Transcode принимает только JPEG.
+func TestTranscodeLegacy(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := strings.Repeat("c", 32)
+	var j bytes.Buffer
+	_ = jpeg.Encode(&j, image.NewRGBA(image.Rect(0, 0, 600, 900)), nil)
+	exif := append([]byte{0xFF, 0xE1, 0, 0}, []byte("Exif\x00\x00GPS-SECRET")...)
+	binary.BigEndian.PutUint16(exif[2:], uint16(len(exif)-2))
+	legacy := append(append([]byte{0xFF, 0xD8}, exif...), j.Bytes()[2:]...)
+	if err := os.WriteFile(filepath.Join(dir, key+".jpg"), legacy, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReadLegacy(strings.Repeat("d", 32)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("нет файла: %v", err)
+	}
+	data, err := s.ReadLegacy(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Transcode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, f, err := image.DecodeConfig(bytes.NewReader(out))
+	if err != nil || f != "webp" || cfg.Width != 600 || cfg.Height != 900 || bytes.Contains(out, []byte("GPS-SECRET")) {
+		t.Fatalf("%v %s %+v", err, f, cfg)
+	}
+	if _, err := Transcode(pngOf(t, 300, 300)); !errors.Is(err, ErrFormat) {
+		t.Fatalf("PNG: %v", err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, key+".webp"), out, 0o640)
+	if err := s.RemoveLegacy(key); err != nil {
+		t.Fatal(err)
+	}
+	ents, _ := os.ReadDir(dir)
+	if len(ents) != 1 || ents[0].Name() != key+".webp" {
+		t.Fatalf("%v", ents)
 	}
 }

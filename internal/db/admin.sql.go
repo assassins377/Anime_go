@@ -903,3 +903,26 @@ func (q *Queries) PurgeAdminAudit(ctx context.Context, days int32) (int64, error
 	}
 	return result.RowsAffected(), nil
 }
+
+const replacePosterKey = `-- name: ReplacePosterKey :one
+UPDATE anime SET poster_key = $1::text, updated_at = now()
+WHERE poster_key = $2::text
+RETURNING id, slug
+`
+
+type ReplacePosterKeyParams struct {
+	NewKey string
+	OldKey string
+}
+
+type ReplacePosterKeyRow struct {
+	ID   int64
+	Slug string
+}
+
+func (q *Queries) ReplacePosterKey(ctx context.Context, arg ReplacePosterKeyParams) (ReplacePosterKeyRow, error) {
+	row := q.db.QueryRow(ctx, replacePosterKey, arg.NewKey, arg.OldKey)
+	var i ReplacePosterKeyRow
+	err := row.Scan(&i.ID, &i.Slug)
+	return i, err
+}

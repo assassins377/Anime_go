@@ -37,11 +37,11 @@ import (
 	"goanime/internal/poster"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -83,7 +83,7 @@ func run(args []string) error {
 		if name, ok = auth.NormalizeUsername(args[1]); !ok {
 			return errors.New("имя: 3–32 символа a-z 0-9 . _ -, начинается с буквы или цифры")
 		}
-	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge" && cmd != "posters-gc") {
+	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge" && cmd != "posters-gc" && cmd != "posters-webp") {
 		return errors.New(usage)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -266,6 +266,46 @@ func run(args []string) error {
 		}
 		fmt.Printf("журнал: удалено записей старше %d дн.: %d\n", days, purged)
 		return nil
+	case "posters-webp":
+		// Перевод постеров, загруженных до перехода на WebP (ADR 0008): <ключ>.jpg → новый <ключ>.webp,
+		// замена ключа в anime и запись журнала в одной транзакции, старый файл — после фиксации.
+		// Идемпотентна: постеры без .jpg пропускаются. Запускается install.sh до перезапуска приложения.
+		dir := os.Getenv("APP_POSTER_UPLOAD_DIR")
+		if dir == "" {
+			fmt.Println("постеры: APP_POSTER_UPLOAD_DIR не задан — пропуск")
+			return nil
+		}
+		st, err := poster.Open(dir)
+		if err != nil {
+			return err
+		}
+		defer st.Root.Close()
+		rows, err := q.ListPosterKeys(ctx)
+		if err != nil {
+			return err
+		}
+		var done, failed int
+		for _, r := range rows {
+			old := r.PosterKey
+			data, err := st.ReadLegacy(old)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err == nil {
+				err = convertPoster(ctx, conn, st, old, data)
+			}
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "постер %s (%s): %v\n", r.Slug, old, err)
+				failed++
+				continue
+			}
+			done++
+		}
+		fmt.Printf("постеры: переведено в WebP: %d, ошибок: %d\n", done, failed)
+		if failed > 0 {
+			return fmt.Errorf("не переведено постеров: %d (старые файлы оставлены и продолжают отдаваться)", failed)
+		}
+		return nil
 	case "posters-gc":
 		dir := os.Getenv("APP_POSTER_UPLOAD_DIR")
 		if dir == "" {
@@ -313,6 +353,43 @@ func run(args []string) error {
 		return nil
 	}
 	return errors.New(usage)
+}
+
+// convertPoster — один постер: WebP под новым ключом, замена ключа + журнал атомарно, затем удаление .jpg.
+func convertPoster(ctx context.Context, conn *pgx.Conn, st *poster.Store, old string, data []byte) error {
+	img, err := poster.Transcode(data)
+	if err != nil {
+		return err
+	}
+	key, err := st.Save(img)
+	if err != nil {
+		return err
+	}
+	t, err := conn.Begin(ctx)
+	if err != nil {
+		_ = st.Remove(key)
+		return err
+	}
+	defer t.Rollback(ctx) //nolint:errcheck
+	qt := db.New(conn).WithTx(t)
+	row, err := qt.ReplacePosterKey(ctx, db.ReplacePosterKeyParams{NewKey: key, OldKey: old})
+	if err == nil {
+		det, _ := json.Marshal(map[string]any{"slug": row.Slug, "old_key": old, "new_key": key, "old_bytes": len(data), "new_bytes": len(img)})
+		err = qt.InsertAdminAudit(ctx, db.InsertAdminAuditParams{Actor: cliActor(), Action: "anime.poster_webp", ObjectType: "anime",
+			ObjectID: pgtype.Int8{Int64: row.ID, Valid: true}, Details: det})
+	}
+	if err == nil {
+		err = t.Commit(ctx)
+	}
+	if err != nil {
+		_ = st.Remove(key) // ключ не сменился — новый файл не нужен, старый остаётся
+		return err
+	}
+	if err := st.RemoveLegacy(old); err != nil {
+		fmt.Fprintf(os.Stderr, "постер %s: старый файл не удалён (уберёт posters-gc): %v\n", old, err)
+	}
+	fmt.Printf("постер %s: %d → %d байт (WebP)\n", row.Slug, len(data), len(img))
+	return nil
 }
 
 // retentionDays — срок хранения журнала: пусто — 365, допустимо 30–36500.

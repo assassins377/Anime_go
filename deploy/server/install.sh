@@ -40,6 +40,13 @@ snapshot() { # текущий установленный комплект → $1
   [ -f "$CADDYFILE" ] && cp -a "$CADDYFILE" "$d/infra/Caddyfile"
   manifest "$d"
 }
+# Постеры до перехода на WebP (ADR 0008): bin/admin posters-webp до перезапуска приложения
+# (новое приложение загружает ключи при старте). Нет команды или bin/admin — пропуск.
+convert_posters() {
+  [ -x bin/admin ] && bin/admin commands 2>/dev/null | grep -qx posters-webp || return 0
+  ( set -a; . ./.env.migrate; set +a; APP_POSTER_UPLOAD_DIR="$APP_DIR/media/uploads/posters" bin/admin posters-webp ) </dev/null || return 1
+  if [ -n "$MEDIA_OWNER" ]; then chown -R "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads/posters; fi
+}
 reload_caddy() {
   $CADDY validate --config "$CADDYFILE" --adapter caddyfile >/dev/null </dev/null &&
     { $SYSTEMCTL reload caddy </dev/null || $SYSTEMCTL restart caddy </dev/null; }
@@ -73,6 +80,7 @@ $SYSTEMCTL daemon-reload </dev/null &&
   { chown root:root .env 2>/dev/null || true; } && chmod 600 .env &&  # приложению файл не нужен: переменные даёт systemd
   { test -f .env.migrate || { echo "нет $APP_DIR/.env.migrate (MIGRATE_DATABASE_URL)" >&2; false; }; } &&
   ( set -a; . ./.env; . ./.env.migrate; set +a; $MIGRATE up ) </dev/null &&
+  { convert_posters || echo "предупреждение: постеры не переведены в WebP (старые .jpg продолжают отдаваться)" >&2; } &&
   { $SYSTEMCTL enable goanime >/dev/null 2>&1 </dev/null || true; } &&
   $SYSTEMCTL restart goanime </dev/null &&
   { $SYSTEMCTL enable --now goanime-maintenance.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер обслуживания не включён" >&2; } &&

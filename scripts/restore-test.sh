@@ -72,14 +72,14 @@ done
 ver=$("${PSQL[@]}" -d "$T" -tA -c "SELECT max(version_id) FROM goose_db_version WHERE is_applied")
 echo "версия схемы в копии: $ver"
 
-# Постеры (ADR 0008): каждый poster_key копии — файл <key>.jpg в архиве рядом с дампом.
+# Постеры (ADR 0008): каждый poster_key копии — файл <key>.webp (или <key>.jpg до перехода на WebP) в архиве рядом с дампом.
 PA="${F%.dump}.posters.tar.gz"
 mapfile -t PKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT poster_key FROM anime WHERE poster_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)
 if [ -f "$PA" ]; then
   if ( cd "$(dirname "$PA")" && sha256sum -c "$(basename "$PA").sha256" ) && PFILES=$(tar -tzf "$PA"); then
     miss=0
-    for k in "${PKEYS[@]}"; do [ -z "$k" ] && continue; printf '%s\n' "$PFILES" | grep -qx -- "\./$k\.jpg" || { echo "постер $k.jpg нет в архиве"; miss=1; }; done
-    echo "постеры: в БД ${#PKEYS[@]}, файлов в архиве $(printf '%s\n' "$PFILES" | grep -c '\.jpg$' || true) $([ $miss = 0 ] && echo OK || echo РАЗЛИЧИЕ)"
+    for k in "${PKEYS[@]}"; do [ -z "$k" ] && continue; printf '%s\n' "$PFILES" | grep -qxE -- "\./$k\.(webp|jpg)" || { echo "постер $k нет в архиве"; miss=1; }; done
+    echo "постеры: в БД ${#PKEYS[@]}, файлов в архиве $(printf '%s\n' "$PFILES" | grep -cE '\.(webp|jpg)$' || true) $([ $miss = 0 ] && echo OK || echo РАЗЛИЧИЕ)"
     [ $miss = 0 ] || fail=1
   else echo "постеры: архив повреждён ($PA)"; fail=1; fi
 elif [ "${#PKEYS[@]}" -gt 0 ]; then

@@ -251,7 +251,7 @@ func TestRestoreTestPosters(t *testing.T) {
 	e := newRestoreEnv(t)
 	k1, k2 := strings.Repeat("a", 32), strings.Repeat("b", 32)
 	pd := filepath.Join(e.dir, "p")
-	write(t, filepath.Join(pd, k1+".jpg"), "x")
+	write(t, filepath.Join(pd, k1+".webp"), "x")
 	mk := func() {
 		out, err := exec.Command("bash", "-c", "cd "+e.dir+" && tar -czf x.posters.tar.gz -C p . && sha256sum x.posters.tar.gz > x.posters.tar.gz.sha256").CombinedOutput()
 		if err != nil {
@@ -265,7 +265,7 @@ func TestRestoreTestPosters(t *testing.T) {
 	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1); code != 0 || !strings.Contains(out, "постеры: в БД 1, файлов в архиве 1 OK") {
 		t.Fatalf("архив: %d\n%s", code, out)
 	}
-	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1+" "+k2); code != 1 || !strings.Contains(out, k2+".jpg нет в архиве") {
+	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1+" "+k2); code != 1 || !strings.Contains(out, "постер "+k2+" нет в архиве") {
 		t.Fatalf("нет файла: %d\n%s", code, out)
 	}
 	if err := os.WriteFile(filepath.Join(e.dir, "x.posters.tar.gz"), []byte("broken"), 0o644); err != nil {

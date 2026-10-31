@@ -3,6 +3,7 @@ package templates
 import (
 	"bytes"
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -41,5 +42,27 @@ func TestEmptyHome(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), "Каталог пока пуст") {
 		t.Fatal("нет пустого состояния")
+	}
+}
+
+// TestCardTitleTruncation — длинное название в карточке обрезается CSS (line-clamp 2), полное — в title.
+func TestCardTitleTruncation(t *testing.T) {
+	long := strings.Repeat("Очень длинное название тайтла ", 8)
+	var b bytes.Buffer
+	h := view.Home{NewInCatalog: []view.Card{{Slug: "a", Title: long, KindLabel: "TV", Year: 2020, AgeRating: "18+", CoverURL: view.CoverURL(1)}}}
+	if err := Home(view.Page{Title: "Главная"}, h).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `class="card-title" title="`+long+`"`) {
+		t.Fatal("у названия карточки нет title с полным текстом")
+	}
+	css, err := os.ReadFile("../styles/20-home.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"-webkit-line-clamp:2", "text-overflow:ellipsis"} {
+		if !strings.Contains(string(css), w) {
+			t.Errorf("нет %s в стилях карточки", w)
+		}
 	}
 }

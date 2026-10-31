@@ -268,21 +268,21 @@ func TestAdminStage4(t *testing.T) {
 	}
 	big := pngBytes(t, 1200, 1800)
 	r := c.upload("/admin/anime/1/poster", tok, big)
-	if r.Header().Get("Location") != "/admin/anime/1?ok=poster" || !bytes.HasPrefix(cat.lastImg, []byte{0xFF, 0xD8, 0xFF}) {
+	if r.Header().Get("Location") != "/admin/anime/1?ok=poster" || !bytes.HasPrefix(cat.lastImg, []byte("RIFF")) {
 		t.Fatalf("загрузка: %d %s", r.Code, r.Header().Get("Location"))
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(cat.lastImg))
-	if err != nil || format != "jpeg" || cfg.Width != 600 || cfg.Height != 900 {
+	if err != nil || format != "webp" || cfg.Width != 600 || cfg.Height != 900 {
 		t.Fatalf("перекодирование: %v %s %+v", err, format, cfg)
 	}
 	key := fmt.Sprintf("%032x", 1)
-	if view.Cover(1, "one") != "/media/posters/"+key+".jpg" || !strings.Contains(c.get("/admin/anime/1").Body.String(), key+".jpg") {
+	if view.Cover(1, "one") != "/media/posters/"+key+".webp" || !strings.Contains(c.get("/admin/anime/1").Body.String(), key+".webp") {
 		t.Fatal("постер не подключён")
 	}
 	if r := c.post("/admin/anime/1/poster/delete", url.Values{"_csrf": {tok}, "code": {"1"}}, nil); r.Header().Get("Location") != "/admin/anime/1?e=code" || !cat.anime[1].PosterKey.Valid {
 		t.Fatal("постер удалён без кода")
 	}
-	if r := c.post("/admin/anime/1/poster/delete", url.Values{"_csrf": {tok}, "code": {"654321"}}, nil); r.Header().Get("Location") != "/admin/anime/1?ok=poster_deleted" || view.Cover(1, "one") == "/media/posters/"+key+".jpg" {
+	if r := c.post("/admin/anime/1/poster/delete", url.Values{"_csrf": {tok}, "code": {"654321"}}, nil); r.Header().Get("Location") != "/admin/anime/1?ok=poster_deleted" || view.Cover(1, "one") == "/media/posters/"+key+".webp" {
 		t.Fatal("удаление постера")
 	}
 	cat.posters = false
@@ -318,6 +318,20 @@ func TestUploadedPosterServing(t *testing.T) {
 	}
 	if w := get("/media/posters/" + key + ".jpg"); w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("постер: %d %v", w.Code, w.Header())
+	}
+	// Ещё не переведённый постер: запрос .webp отдаёт <ключ>.jpg как image/jpeg.
+	if w := get("/media/posters/" + key + ".webp"); w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("откат на .jpg: %d %v", w.Code, w.Header())
+	}
+	wkey := strings.Repeat("cd", 16)
+	if err := os.WriteFile(filepath.Join(up, wkey+".webp"), []byte("RIFF\x00\x00\x00\x00WEBP"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w := get("/media/posters/" + wkey + ".webp"); w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" || w.Body.Len() != 12 {
+		t.Fatalf("webp: %d %v", w.Code, w.Header())
+	}
+	if w := get("/media/posters/" + wkey + ".jpg"); w.Code != 404 {
+		t.Fatalf("jpg вместо webp: %d", w.Code)
 	}
 	if w := get("/media/posters/frieren.webp"); w.Code != 404 {
 		t.Fatalf("файл из каталога загрузок по чужому имени: %d", w.Code)

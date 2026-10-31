@@ -207,7 +207,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		// Этап 4: постер, подборка, жанры/студии, связи.
 		f.PostersEnabled, f.PosterMax = mc.PostersEnabled(), "5 МБ"
 		if a.PosterKey.Valid {
-			f.PosterURL = "/media/posters/" + a.PosterKey.String + ".jpg"
+			f.PosterURL = "/media/posters/" + a.PosterKey.String + ".webp"
 		}
 		if a.FeaturedRank.Valid {
 			f.Featured = strconv.Itoa(int(a.FeaturedRank.Int16))

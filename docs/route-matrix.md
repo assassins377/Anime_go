@@ -56,7 +56,7 @@
 | `/admin/anime/{id}/featured` | POST | сессия с подтверждённым TOTP; позиция в «Подборке» + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/relations` | POST | сессия с подтверждённым TOTP; новая связь + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/relations/{rid}/delete` | POST | сессия с подтверждённым TOTP; связь убрана + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/anime/{id}/poster` | POST | сессия с подтверждённым TOTP; multipart до 5 МБ, проверка декодированием, перекодирование в JPEG + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/poster` | POST | сессия с подтверждённым TOTP; multipart до 5 МБ, проверка декодированием, перекодирование в WebP + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/poster/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/genres` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
 | `/admin/genres` | POST | сессия с подтверждённым TOTP; новый жанр + журнал | да | `APP_ADMIN` | L2 | staging |

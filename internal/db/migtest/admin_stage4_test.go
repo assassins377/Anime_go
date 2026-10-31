@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"os/exec"
@@ -118,7 +119,7 @@ func TestAdminStage4AsAppRole(t *testing.T) {
 		}
 		return n
 	}
-	if f := files(); len(f) != 1 || f[0] != r2.Key+".jpg" {
+	if f := files(); len(f) != 1 || f[0] != r2.Key+".webp" {
 		t.Fatalf("после замены: %v", f)
 	}
 	keys, err := svc.PosterKeys(ctx)
@@ -361,5 +362,72 @@ func TestAdminPostersGC(t *testing.T) {
 	var det string
 	if err := mig.QueryRow(ctx, `SELECT count(*), max(details::text) FROM admin_audit_log WHERE action = 'poster.gc' AND actor = 'cli:tester'`).Scan(&n, &det); err != nil || n != 1 || !strings.Contains(det, orphan) {
 		t.Fatalf("журнал poster.gc: n=%d %s %v", n, det, err)
+	}
+}
+
+// TestAdminPostersWebP — bin/admin posters-webp: старый <ключ>.jpg → новый <ключ>.webp, ключ в anime
+// заменён, запись anime.poster_webp в журнале, .jpg удалён; повтор ничего не делает; битый .jpg —
+// ошибка, ключ и файл остаются.
+func TestAdminPostersWebP(t *testing.T) {
+	ctx := context.Background()
+	url := migratedAsOwner(t)
+	bin := filepath.Join(t.TempDir(), "admin")
+	if out, err := exec.Command("go", "build", "-o", bin, "../../../cmd/admin").CombinedOutput(); err != nil {
+		t.Fatalf("сборка: %v\n%s", err, out)
+	}
+	mdsn := asRole(t, url, migratorRole)
+	mig, err := pgxpool.New(ctx, mdsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mig.Close()
+	dir := t.TempDir()
+	good, bad := strings.Repeat("1", 32), strings.Repeat("2", 32)
+	var j bytes.Buffer
+	if err := jpeg.Encode(&j, image.NewRGBA(image.Rect(0, 0, 600, 900)), nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, good+".jpg"), j.Bytes(), 0o640)
+	_ = os.WriteFile(filepath.Join(dir, bad+".jpg"), []byte("not a jpeg"), 0o640)
+	if _, err := mig.Exec(ctx, `INSERT INTO anime (slug, title, kind, year, poster_key) VALUES ('webp-good','x','tv',2020,$1), ('webp-bad','y','tv',2020,$2)`, good, bad); err != nil {
+		t.Fatal(err)
+	}
+	run := func() (string, error) {
+		cmd := exec.Command(bin, "posters-webp")
+		cmd.Env = []string{"MIGRATE_DATABASE_URL=" + mdsn, "USER=tester", "APP_POSTER_UPLOAD_DIR=" + dir}
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := run(); err == nil || !strings.Contains(out, "переведено в WebP: 1, ошибок: 1") {
+		t.Fatalf("первый запуск: %v\n%s", err, out)
+	}
+	var key, badKey string
+	_ = mig.QueryRow(ctx, `SELECT poster_key FROM anime WHERE slug='webp-good'`).Scan(&key)
+	_ = mig.QueryRow(ctx, `SELECT poster_key FROM anime WHERE slug='webp-bad'`).Scan(&badKey)
+	if key == good || len(key) != 32 || badKey != bad {
+		t.Fatalf("ключи: %s %s", key, badKey)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, key+".webp"))
+	if err != nil || string(b[8:12]) != "WEBP" {
+		t.Fatalf("webp: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, good+".jpg")); err == nil {
+		t.Fatal("старый .jpg не удалён")
+	}
+	if _, err := os.Stat(filepath.Join(dir, bad+".jpg")); err != nil {
+		t.Fatal("битый .jpg удалён")
+	}
+	_ = os.Remove(filepath.Join(dir, bad+".jpg"))
+	if out, err := run(); err != nil || !strings.Contains(out, "переведено в WebP: 0, ошибок: 0") {
+		t.Fatalf("повтор: %v\n%s", err, out)
+	}
+	var n int
+	var det string
+	if err := mig.QueryRow(ctx, `SELECT count(*), max(details::text) FROM admin_audit_log WHERE action='anime.poster_webp' AND actor='cli:tester' AND object_type='anime'`).Scan(&n, &det); err != nil || n != 1 || !strings.Contains(det, key) || !strings.Contains(det, good) {
+		t.Fatalf("журнал: %d %s %v", n, det, err)
+	}
+	ents, _ := os.ReadDir(dir)
+	if len(ents) != 1 {
+		t.Fatalf("лишние файлы: %v", ents)
 	}
 }

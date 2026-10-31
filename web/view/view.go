@@ -207,7 +207,7 @@ func LoadPosters(dir string) (int, error) {
 
 var posterSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// Загруженные из админки постеры (ADR 0008): slug → случайный ключ файла <key>.jpg.
+// Загруженные из админки постеры (ADR 0008): slug → случайный ключ файла <key>.webp.
 var (
 	uploadedMu sync.RWMutex
 	uploaded   = map[string]string{}
@@ -239,7 +239,7 @@ func UploadedPosterURL(slug string) string {
 	uploadedMu.RLock()
 	defer uploadedMu.RUnlock()
 	if k, ok := uploaded[slug]; ok {
-		return PosterPrefix + k + ".jpg"
+		return PosterPrefix + k + ".webp"
 	}
 	return ""
 }

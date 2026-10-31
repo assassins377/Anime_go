@@ -21,7 +21,7 @@ templ Home(p view.Page, h view.Home) {
 								<li class="card">
 									<a href={ templ.SafeURL(e.URL()) }>
 										<img src={ e.CoverURL } alt="" width="200" height="300" loading="lazy"/>
-										<strong class="card-title">{ e.AnimeTitle }</strong>
+										<strong class="card-title" title={ e.AnimeTitle }>{ e.AnimeTitle }</strong>
 										<small>{ strconv.Itoa(e.Number) } серия · <time datetime={ e.DateISO }>{ e.Date }</time></small>
 									</a>
 								</li>
@@ -87,7 +87,7 @@ templ cards(cs []view.Card) {
 						<span class="badge">{ c.Badge }</span>
 					}
 					<span class="age">{ c.AgeRating }</span>
-					<strong class="card-title">{ c.Title }</strong>
+					<strong class="card-title" title={ c.Title }>{ c.Title }</strong>
 					<small>
 						{ c.KindLabel } · { strconv.Itoa(c.Year) }
 						if c.StatusLabel != "" {

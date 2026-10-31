@@ -103,7 +103,7 @@ templ AdminAnimeList(p view.Page, l view.AdminAnimeList) {
 			<ul class="admin-list">
 				for _, it := range l.Items {
 					<li>
-						<a href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", it.ID)) }><strong>{ it.Title }</strong></a>
+						<a class="admin-title" href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", it.ID)) } title={ it.Title }><strong>{ it.Title }</strong></a>
 						<span class="meta">{ it.Slug } · { it.Kind } · { fmt.Sprint(it.Year) } · эпизодов: { fmt.Sprint(it.Episodes) } · { it.Updated }</span>
 						@statusBadge(it.Published)
 					</li>
@@ -342,7 +342,7 @@ templ animeExtras(f view.AdminAnimeForm) {
 					Файл JPEG, PNG или WebP, до { f.PosterMax }, сторона от 200 px
 					<input name="poster" type="file" accept="image/jpeg,image/png,image/webp" required/>
 				</label>
-				<p class="meta">Изображение перекодируется в JPEG до 600×900, метаданные (EXIF, геометки) удаляются.</p>
+				<p class="meta">Изображение перекодируется в WebP до 600×900, метаданные (EXIF, геометки) удаляются.</p>
 				<button type="submit" class="btn">Загрузить</button>
 			</form>
 			if f.PosterURL != "" {
@@ -398,7 +398,7 @@ templ animeExtras(f view.AdminAnimeForm) {
 			<ul class="admin-list">
 				for _, r := range f.Relations {
 					<li>
-						<a href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", r.RelatedID)) }>{ r.Title }</a>
+						<a class="admin-title" href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", r.RelatedID)) } title={ r.Title }>{ r.Title }</a>
 						<span class="meta">{ r.Kind }</span>
 						@statusBadge(r.Published)
 						<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/relations/%d/delete", f.ID, r.RelatedID)) } class="inline-form">

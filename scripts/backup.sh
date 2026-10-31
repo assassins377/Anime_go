@@ -21,7 +21,7 @@ if [ -d "$PD" ]; then
   tar -czf "$P.part" -C "$PD" --exclude='.tmp-*' .
   mv "$P.part" "$P"
   ( cd "$OUT" && sha256sum "$(basename "$P")" > "$(basename "$P").sha256" )
-  echo "$P ($(du -h "$P" | cut -f1), файлов: $(tar -tzf "$P" | grep -c '\.jpg$' || true))"
+  echo "$P ($(du -h "$P" | cut -f1), файлов: $(tar -tzf "$P" | grep -cE '\.(webp|jpg)$' || true))"
 fi
 KEEP=${BACKUP_KEEP:-7}
 case "$KEEP" in ''|*[!0-9]*) echo "BACKUP_KEEP должен быть числом" >&2; exit 1;; esac

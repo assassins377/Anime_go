@@ -1,6 +1,6 @@
 // Package poster — приём постеров из админки (L2, этап 4, ADR 0008): проверка по сигнатуре и фактическому
-// декодированию, ограничения размера и числа пикселей, перекодирование в JPEG (метаданные EXIF/ICC/XMP
-// не переносятся), случайное имя файла, хранение вне web root (отдаёт приложение за ageGate).
+// декодированию, ограничения размера и числа пикселей, перекодирование (метаданные EXIF/ICC/XMP
+// не переносятся), перекодирование в WebP (lossy), случайное имя файла, хранение вне web root (отдаёт приложение за ageGate).
 package poster
 
 import (
@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"time"
 
+	vpxwebp "github.com/gen2brain/vpx/webp"
 	"golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 )
@@ -32,7 +33,10 @@ const (
 	MinSide   = 200
 	OutW      = 600 // постер вписывается в 600×900, меньшие не увеличиваются
 	OutH      = 900
-	Quality   = 85
+	Quality   = 80 // WebP lossy
+	// Ext — формат хранения (ADR 0008): WebP; .jpg — наследие до перехода (только чтение и удаление).
+	Ext       = ".webp"
+	LegacyExt = ".jpg"
 )
 
 var (
@@ -42,14 +46,14 @@ var (
 	ErrBusy     = errors.New("poster: обрабатывается другой постер")
 )
 
-// KeyRe — имя файла постера в хранилище: <32 hex>.jpg.
+// KeyRe — ключ постера (имя файла <ключ>.webp, наследие — <ключ>.jpg).
 var KeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // sem — одна обработка за раз (сервер: 1 CPU, 2 ГБ RAM).
 var sem = make(chan struct{}, 1)
 
 // Process читает не больше MaxBytes, определяет формат по сигнатуре (не по имени и Content-Type клиента),
-// проверяет размеры до полного декодирования, декодирует, уменьшает и кодирует в JPEG.
+// проверяет размеры до полного декодирования, декодирует, уменьшает и кодирует в WebP.
 func Process(r io.Reader) ([]byte, error) {
 	select {
 	case sem <- struct{}{}:
@@ -103,11 +107,45 @@ func Process(r io.Reader) ([]byte, error) {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src) // прозрачность → белый фон
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Over, nil)
+	return encode(dst)
+}
+
+// encode — WebP lossy без метаданных (EXIF/ICC/XMP не пишутся), в один поток (1 CPU).
+func encode(img image.Image) ([]byte, error) {
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: Quality}); err != nil {
+	if err := vpxwebp.Encode(&out, img, vpxwebp.EncodeOptions{Quality: Quality, Method: 4, Threads: 1}); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// Transcode — перевод старого постера (<ключ>.jpg, наш же вывод до 600×900) в WebP без масштабирования.
+// Те же лимиты размера файла и пикселей; формат — только JPEG по сигнатуре.
+func Transcode(data []byte) ([]byte, error) {
+	select {
+	case sem <- struct{}{}:
+		defer func() { <-sem }()
+	default:
+		return nil, ErrBusy
+	}
+	if len(data) > MaxBytes {
+		return nil, ErrTooLarge
+	}
+	if http.DetectContentType(data) != "image/jpeg" {
+		return nil, ErrFormat
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, ErrFormat
+	}
+	if cfg.Width > MaxSide || cfg.Height > MaxSide || cfg.Width*cfg.Height > MaxPixels {
+		return nil, ErrTooLarge
+	}
+	src, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, ErrFormat
+	}
+	return encode(src)
 }
 
 // Store — каталог загруженных постеров (APP_POSTER_UPLOAD_DIR), доступ через os.Root.
@@ -151,7 +189,7 @@ func (s *Store) Save(img []byte) (string, error) {
 		err = cerr
 	}
 	if err == nil {
-		err = s.Root.Rename(tmp, key+".jpg")
+		err = s.Root.Rename(tmp, key+Ext)
 	}
 	if err != nil {
 		_ = s.Root.Remove(tmp)
@@ -160,18 +198,20 @@ func (s *Store) Save(img []byte) (string, error) {
 	return key, nil
 }
 
-// Remove удаляет файл постера (отсутствующий — не ошибка).
+// Remove удаляет файл постера в обоих форматах (отсутствующий — не ошибка).
 func (s *Store) Remove(key string) error {
 	if !KeyRe.MatchString(key) {
 		return nil
 	}
-	if err := s.Root.Remove(key + ".jpg"); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, ext := range []string{Ext, LegacyExt} {
+		if err := s.Root.Remove(key + ext); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
 
-var fileRe = regexp.MustCompile(`^(?:([0-9a-f]{32})\.jpg|\.tmp-([0-9a-f]{32}))$`)
+var fileRe = regexp.MustCompile(`^(?:([0-9a-f]{32})\.(?:webp|jpg)|\.tmp-([0-9a-f]{32}))$`)
 
 // Candidate — файл хранилища: Key — ключ постера (пусто для недописанного .tmp-файла).
 type Candidate struct {
@@ -212,6 +252,34 @@ func (s *Store) RemoveFile(name string) error {
 		return errors.New("poster: недопустимое имя файла")
 	}
 	if err := s.Root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// ReadLegacy читает старый файл <ключ>.jpg; os.ErrNotExist — его нет.
+func (s *Store) ReadLegacy(key string) ([]byte, error) {
+	if !KeyRe.MatchString(key) {
+		return nil, os.ErrNotExist
+	}
+	f, err := s.Root.Open(key + LegacyExt)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, MaxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// RemoveLegacy удаляет только <ключ>.jpg (после успешного перевода в WebP).
+func (s *Store) RemoveLegacy(key string) error {
+	if !KeyRe.MatchString(key) {
+		return nil
+	}
+	if err := s.Root.Remove(key + LegacyExt); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
