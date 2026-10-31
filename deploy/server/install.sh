@@ -4,7 +4,9 @@
 #   APP_DIR/{bin,web,config,scripts,deploy,docker-compose.yml,RELEASE}, $UNIT (systemd), $CADDYFILE.
 # Не версионируется (неизменяемая инфраструктура/данные): .env, .env.migrate, backups/, media/, тома docker (pgdata).
 # Миграции БД — только вперёд (откат их не трогает).
+# Срок хранения журналов (ADR 0009) — конфиги journald, logrotate, rsyslog — тоже вне релиза (не откатываются).
 # Переопределения для тестов: MEDIA_OWNER (пусто — без chown) MAINT_BIN APP_DIR UNIT CADDYFILE SYSTEMCTL COMPOSE CADDY MIGRATE SMOKE LOCAL_URL PUBLIC_URL NO_ROLLBACK
+#   JOURNALD_DROPIN LOGROTATE_CONF LOGROTATE RSYSLOG_DIR RSYSLOGD CADDY_LOG
 set -euo pipefail
 SRC=$(cd "${1:?каталог релиза}" && pwd)
 APP_DIR=${APP_DIR:-/opt/anime_go}
@@ -20,6 +22,12 @@ PUBLIC_URL=${PUBLIC_URL:-https://hentaiplus.com.ru}
 NO_ROLLBACK=${NO_ROLLBACK:-0}
 MEDIA_OWNER=${MEDIA_OWNER-goanime}
 MAINT_BIN=${MAINT_BIN:-/usr/local/lib/goanime/maintenance.sh}
+JOURNALD_DROPIN=${JOURNALD_DROPIN:-/etc/systemd/journald.conf.d/60-goanime-retention.conf}
+LOGROTATE_CONF=${LOGROTATE_CONF:-/etc/logrotate.d/goanime}
+LOGROTATE=${LOGROTATE:-logrotate}
+RSYSLOG_DIR=${RSYSLOG_DIR:-/etc/rsyslog.d}
+RSYSLOGD=${RSYSLOGD:-rsyslogd}
+CADDY_LOG=${CADDY_LOG:-/var/log/caddy/goanime.log}
 UNIT_DIR=$(dirname "$UNIT")
 ITEMS=(bin web config scripts deploy docker-compose.yml RELEASE)
 cd "$APP_DIR"
@@ -47,6 +55,40 @@ convert_posters() {
   ( set -a; . ./.env.migrate; set +a; APP_POSTER_UPLOAD_DIR="$APP_DIR/media/uploads/posters" bin/admin posters-webp ) </dev/null || return 1
   if [ -n "$MEDIA_OWNER" ]; then chown -R "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads/posters; fi
 }
+# put_conf <исходник> <назначение>: ставит файл, если он отличается; 0 — установлен заново.
+put_conf() {
+  [ -f "$1" ] || { echo "нет $1 в релизе" >&2; return 1; }
+  [ "$(sha "$1")" = "$(sha "$2")" ] && return 1
+  install -D -m 644 "$1" "$2"
+}
+# Срок хранения журналов 15 дней (ADR 0009). Службы перезапускаются только при изменении конфига.
+# Сбой — предупреждение: релиз приложения от этого не зависит, но обещание /privacy надо довести вручную.
+install_log_retention() {
+  local w=0
+  # Caddy 2.6 с roll_disabled открывает файл уже при `caddy validate` (от root) и создал бы его root:600 —
+  # тогда сам Caddy (пользователь caddy) не смог бы писать. Создаём заранее от имени caddy.
+  if [ ! -e "$CADDY_LOG" ] && id caddy >/dev/null 2>&1; then
+    install -D -o caddy -g caddy -m 640 /dev/null "$CADDY_LOG" || w=1
+  fi
+  if put_conf deploy/server/journald-goanime.conf "$JOURNALD_DROPIN"; then
+    $SYSTEMCTL restart systemd-journald </dev/null || w=1
+  fi
+  if put_conf deploy/server/logrotate-goanime "$LOGROTATE_CONF"; then
+    $LOGROTATE -d "$LOGROTATE_CONF" >/dev/null 2>&1 </dev/null || { echo "logrotate: ошибка в $LOGROTATE_CONF" >&2; w=1; }
+  fi
+  # rsyslog есть не на каждом сервере; если есть — сообщения goanime/caddy в syslog не дублируются.
+  if [ -d "$RSYSLOG_DIR" ] && command -v "$RSYSLOGD" >/dev/null 2>&1; then
+    if put_conf deploy/server/rsyslog-goanime.conf "$RSYSLOG_DIR/10-goanime.conf"; then
+      if $RSYSLOGD -N1 >/dev/null 2>&1 </dev/null; then
+        $SYSTEMCTL restart rsyslog </dev/null || w=1
+      else
+        echo "rsyslog: конфигурация не прошла проверку, $RSYSLOG_DIR/10-goanime.conf убран" >&2
+        rm -f "$RSYSLOG_DIR/10-goanime.conf"; w=1
+      fi
+    fi
+  fi
+  [ "$w" = 0 ] || echo "предупреждение: срок хранения журналов (ADR 0009) применён не полностью — runbook «Журналы»" >&2
+}
 reload_caddy() {
   $CADDY validate --config "$CADDYFILE" --adapter caddyfile >/dev/null </dev/null &&
     { $SYSTEMCTL reload caddy </dev/null || $SYSTEMCTL restart caddy </dev/null; }
@@ -68,6 +110,7 @@ install -m 644 deploy/server/Caddyfile "$CADDYFILE"
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
 # Обёртка таймера — вне релиза (не откатывается): пропускает команды, которых нет в bin/admin.
 install -D -m 755 deploy/server/maintenance.sh "$MAINT_BIN"
+install_log_retention
 mkdir -p media/uploads/posters
 if [ -n "$MEDIA_OWNER" ]; then
   chown "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads media/uploads/posters && chmod 750 media/uploads media/uploads/posters

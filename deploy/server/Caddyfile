@@ -33,10 +33,11 @@ hentaiplus.com.ru {
 			response_header_timeout 20s
 		}
 	}
+	# Срок хранения 15 дней (ADR 0009): своя ротация Caddy (по объёму) выключена, файл раз в сутки
+	# ротирует logrotate (deploy/server/logrotate-goanime, 14 архивов). roll_interval есть только с Caddy 2.11.
 	log {
 		output file /var/log/caddy/goanime.log {
-			roll_size 50MiB
-			roll_keep 5
+			roll_disabled
 		}
 		format json
 	}

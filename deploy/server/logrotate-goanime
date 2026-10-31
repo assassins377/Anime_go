@@ -1,0 +1,18 @@
+# Журнал доступа Caddy (ADR 0009): записи не старше 15 дней.
+# Ротация раз в сутки, 14 архивов + текущий файл. Caddy пишет файл в режиме добавления без своей
+# ротации (roll_disabled в Caddyfile), поэтому copytruncate. Ставится install.sh в /etc/logrotate.d/goanime.
+/var/log/caddy/goanime.log {
+	daily
+	rotate 14
+	maxage 15
+	missingok
+	notifempty
+	copytruncate
+	compress
+	delaycompress
+	su caddy caddy
+	postrotate
+		# Архивы прежней ротации Caddy по объёму (goanime-<время>.log[.gz]) — тот же срок.
+		find /var/log/caddy -maxdepth 1 -name 'goanime-*.log*' -mtime +14 -delete
+	endscript
+}

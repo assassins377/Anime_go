@@ -48,6 +48,9 @@ func release(t *testing.T, dir, ver, web string) {
 	write(t, filepath.Join(dir, "deploy/server/goanime-maintenance.timer"), "[Timer]\nOnCalendar=daily\n")
 	write(t, filepath.Join(dir, "deploy/server/maintenance.sh"), "#!/bin/sh\n")
 	write(t, filepath.Join(dir, "deploy/server/Caddyfile"), "# "+ver+"\nexample.com\n")
+	write(t, filepath.Join(dir, "deploy/server/journald-goanime.conf"), "[Journal]\nMaxRetentionSec=14day\n")
+	write(t, filepath.Join(dir, "deploy/server/logrotate-goanime"), "/var/log/caddy/goanime.log {\n}\n")
+	write(t, filepath.Join(dir, "deploy/server/rsyslog-goanime.conf"), "if ($programname == \"goanime\") then stop\n")
 	write(t, filepath.Join(dir, "RELEASE"), ver)
 }
 
@@ -62,6 +65,12 @@ func newEnv(t *testing.T) *env {
 	write(t, filepath.Join(r, "fake/systemctl"), fake)
 	write(t, filepath.Join(r, "fake/compose"), fake)
 	write(t, filepath.Join(r, "fake/caddy"), fake)
+	write(t, filepath.Join(r, "fake/logrotate"), fake)
+	// rsyslogd -N1: провал, если рядом лежит файл-маркер rsyslog-bad.
+	write(t, filepath.Join(r, "fake/rsyslogd"), fake+"test -f "+filepath.Join(r, "rsyslog-bad")+" && exit 1\nexit 0\n")
+	if err := os.MkdirAll(filepath.Join(r, "etc/rsyslog.d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	// smoke: провал, если установлен «сломанный» bin/web.
 	write(t, filepath.Join(r, "fake/smoke"), fake+"grep -q broken "+e.app+"/bin/web && exit 1\nexit 0\n")
 	release(t, e.app, "v1", "good")
@@ -82,7 +91,11 @@ func (e *env) install(t *testing.T, src string) (int, string) {
 	f := filepath.Join(e.root, "fake")
 	cmd.Env = append(os.Environ(), "APP_DIR="+e.app, "UNIT="+e.unit, "CADDYFILE="+e.caddy,
 		"SYSTEMCTL="+f+"/systemctl", "COMPOSE="+f+"/compose", "CADDY="+f+"/caddy", "SMOKE="+f+"/smoke",
-		"MIGRATE=true", "MEDIA_OWNER=", "MAINT_BIN="+filepath.Join(e.root, "lib/maintenance.sh"), "PATH="+os.Getenv("PATH"))
+		"MIGRATE=true", "MEDIA_OWNER=", "MAINT_BIN="+filepath.Join(e.root, "lib/maintenance.sh"), "PATH="+os.Getenv("PATH"),
+		"JOURNALD_DROPIN="+filepath.Join(e.root, "etc/journald.conf.d/60-goanime-retention.conf"),
+		"LOGROTATE_CONF="+filepath.Join(e.root, "etc/logrotate.d/goanime"), "LOGROTATE="+f+"/logrotate",
+		"RSYSLOG_DIR="+filepath.Join(e.root, "etc/rsyslog.d"), "RSYSLOGD="+f+"/rsyslogd",
+		"CADDY_LOG="+filepath.Join(e.root, "log/caddy/goanime.log"))
 	out, _ := cmd.CombinedOutput()
 	return cmd.ProcessState.ExitCode(), string(out)
 }
@@ -163,5 +176,68 @@ func TestInstallOKWritesManifest(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(e.app, ".current/MANIFEST")); !strings.Contains(string(b), "release: v2") {
 		t.Error(".current/MANIFEST не про v2")
+	}
+}
+
+// Срок хранения журналов (ADR 0009): конфиги ставятся, проверяются, службы перезапускаются только при изменении.
+func TestInstallLogRetention(t *testing.T) {
+	e := newEnv(t)
+	src := filepath.Join(e.root, "rel")
+	release(t, src, "v2", "good")
+	if code, out := e.install(t, src); code != 0 || strings.Contains(out, "предупреждение: срок хранения") {
+		t.Fatalf("код %d:\n%s", code, out)
+	}
+	for _, p := range []string{"etc/journald.conf.d/60-goanime-retention.conf", "etc/logrotate.d/goanime", "etc/rsyslog.d/10-goanime.conf"} {
+		if _, err := os.Stat(filepath.Join(e.root, p)); err != nil {
+			t.Errorf("не установлен %s", p)
+		}
+	}
+	calls, _ := os.ReadFile(e.log)
+	for _, want := range []string{"systemctl restart systemd-journald", "logrotate -d ", "rsyslogd -N1", "systemctl restart rsyslog"} {
+		if !strings.Contains(string(calls), want) {
+			t.Errorf("нет вызова %q:\n%s", want, calls)
+		}
+	}
+	// Повторная установка с теми же конфигами — без перезапуска journald/rsyslog.
+	if err := os.Truncate(e.log, 0); err != nil {
+		t.Fatal(err)
+	}
+	release(t, src, "v3", "good")
+	if code, out := e.install(t, src); code != 0 {
+		t.Fatalf("код %d:\n%s", code, out)
+	}
+	calls, _ = os.ReadFile(e.log)
+	for _, no := range []string{"systemd-journald", "rsyslog", "logrotate"} {
+		if strings.Contains(string(calls), no) {
+			t.Errorf("лишний вызов %q при неизменных конфигах:\n%s", no, calls)
+		}
+	}
+}
+
+// rsyslog с ошибкой проверки — свой файл убирается, деплой не падает, есть предупреждение; без rsyslog — файла нет.
+func TestInstallLogRetentionRsyslog(t *testing.T) {
+	e := newEnv(t)
+	write(t, filepath.Join(e.root, "rsyslog-bad"), "")
+	src := filepath.Join(e.root, "rel")
+	release(t, src, "v2", "good")
+	code, out := e.install(t, src)
+	if code != 0 || !strings.Contains(out, "убран") || !strings.Contains(out, "предупреждение: срок хранения") {
+		t.Fatalf("код %d:\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "etc/rsyslog.d/10-goanime.conf")); err == nil {
+		t.Error("непроверенный конфиг rsyslog оставлен")
+	}
+	if calls, _ := os.ReadFile(e.log); strings.Contains(string(calls), "restart rsyslog") {
+		t.Errorf("rsyslog перезапущен с плохим конфигом:\n%s", calls)
+	}
+
+	e2 := newEnv(t)
+	if err := os.RemoveAll(filepath.Join(e2.root, "etc/rsyslog.d")); err != nil {
+		t.Fatal(err)
+	}
+	src2 := filepath.Join(e2.root, "rel")
+	release(t, src2, "v2", "good")
+	if code, out := e2.install(t, src2); code != 0 || strings.Contains(out, "предупреждение: срок хранения") {
+		t.Fatalf("без rsyslog: код %d:\n%s", code, out)
 	}
 }

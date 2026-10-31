@@ -9,7 +9,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 - `/opt/anime_go/.env.migrate` — `MIGRATE_DATABASE_URL` (роль `goanime_migrator`), 600 root:root; читают только `deploy.sh`/`bin/migrate`.
 - PostgreSQL 17 — docker compose (`anime_go-db-1`), порт только `127.0.0.1:5433`, том `anime_go_pgdata`.
 - Приложение — systemd `goanime.service` (пользователь `goanime`, 127.0.0.1:8081, Restart=always).
-- Caddy (apt) — `/etc/caddy/Caddyfile` из `deploy/server/Caddyfile`: HTTPS Let's Encrypt, www → apex, HTTP → HTTPS. Лог `/var/log/caddy/goanime.log`.
+- Caddy (apt) — `/etc/caddy/Caddyfile` из `deploy/server/Caddyfile`: HTTPS Let's Encrypt, www → apex, HTTP → HTTPS. Лог `/var/log/caddy/goanime.log` (срок 15 дней, см. «Журналы»).
 - Бэкап — `/etc/cron.d/goanime-backup`, ежедневно 03:30 (время сервера), `BACKUP_KEEP=7`, в `/opt/anime_go/backups`, лог `/var/log/goanime-backup.log`.
 
 ## Обновление
@@ -39,6 +39,22 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 ## Проверка
 `curl -I https://hentaiplus.com.ru/` → 303 на `/age`; `/readyz` → 200.
 Логи: `journalctl -u goanime -f`, `journalctl -u caddy`.
+
+## Журналы: срок хранения 15 дней (ADR 0009)
+Ставит `install.sh` при каждом деплое (только если конфиг изменился), вне релиза — откат их не трогает:
+- `/etc/logrotate.d/goanime` — журнал доступа Caddy: раз в сутки, 14 архивов `goanime.log.N[.gz]`; в Caddyfile `roll_disabled`.
+- `/etc/systemd/journald.conf.d/60-goanime-retention.conf` — journald всего сервера: `MaxFileSec=1day`, `MaxRetentionSec=14day`.
+- `/etc/rsyslog.d/10-goanime.conf` — только если есть rsyslog: сообщения `goanime` и `caddy` не пишутся в `/var/log/syslog`.
+
+Предупреждение деплоя «срок хранения журналов применён не полностью» — проверить вручную:
+```bash
+ssh iron-179 'logrotate -d /etc/logrotate.d/goanime 2>&1 | grep -iE "error|rotating pattern"; \
+  systemd-analyze cat-config systemd/journald.conf | grep -E "MaxFileSec|MaxRetentionSec"; \
+  journalctl --header | grep -m1 "Head timestamp"; journalctl --disk-usage; \
+  command -v rsyslogd && rsyslogd -N1; ls -la /var/log/caddy/'
+```
+Ожидание: ошибок logrotate нет; `MaxFileSec=1day`, `MaxRetentionSec=14day`; самая старая запись journald — не старше 15 дней (через 15 дней после установки); в `/var/log/caddy` не больше 15 файлов `goanime.log*`, владелец `caddy`.
+Копии сообщений `goanime`/`caddy` в `/var/log/syslog*`, сделанные до установки, уходят по ротации rsyslog (до 4 недель). Где они есть: `ssh iron-179 'grep -lE " (goanime|caddy)\[" /var/log/syslog*'`; файлы общие с другими службами, поэтому не удаляются автоматически.
 
 ## Первичная настройка (уже сделана)
 swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io docker-compose-v2 caddy`;
