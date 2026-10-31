@@ -104,6 +104,8 @@ func TestRateAndQueryDefaults(t *testing.T) {
 
 func TestAdminFlag(t *testing.T) {
 	t.Setenv("APP_ENV", "dev")
+	t.Setenv("APP_ADMIN", "")
+	t.Setenv("APP_DATABASE_URL", "") // в CI задан глобально
 	t.Setenv("APP_STATIC_DIR", t.TempDir())
 	if c, err := Load(); err != nil || c.Admin {
 		t.Fatalf("по умолчанию вход администратора выключен: %v %v", c.Admin, err)
