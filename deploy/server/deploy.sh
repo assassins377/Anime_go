@@ -17,7 +17,15 @@ cp -r scripts/db "$STAGE/scripts/"
 # RELEASE — коммит (с пометкой -dirty при незакоммиченных изменениях), попадает в манифест.
 { git rev-parse HEAD; git diff --quiet HEAD -- || echo dirty; } 2>/dev/null | paste -sd- > "$STAGE/RELEASE" || echo unknown > "$STAGE/RELEASE"
 tar czf "$STAGE/release.tgz" -C "$STAGE" bin web config docker-compose.yml scripts deploy RELEASE
-scp -q "$STAGE/release.tgz" "$HOST":/tmp/goanime-release.tgz
+# Медленный канал рвёт соединение: докачка rsync --partial, до UPLOAD_TRIES попыток, затем сверка sha256.
+sum=$(sha256sum "$STAGE/release.tgz" | cut -d' ' -f1)
+ok=0
+for i in $(seq 1 "${UPLOAD_TRIES:-10}"); do
+  if rsync -q --partial --inplace --timeout=60 "$STAGE/release.tgz" "$HOST":/tmp/goanime-release.tgz &&
+     [ "$(ssh "$HOST" sha256sum /tmp/goanime-release.tgz | cut -d' ' -f1)" = "$sum" ]; then ok=1; break; fi
+  echo "выгрузка: попытка $i не удалась, повтор" >&2; sleep 5
+done
+[ "$ok" = 1 ] || { echo "ДЕПЛОЙ ПРОВАЛЕН: не удалось выгрузить релиз" >&2; exit 1; }
 PUBLIC_URL=${PUBLIC_URL:-https://hentaiplus.com.ru}
 # Установка и полный откат комплекта — deploy/server/install.sh на сервере.
 # NO_ROLLBACK=1 — не откатывать автоматически при провале проверки.
