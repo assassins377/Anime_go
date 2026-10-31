@@ -1,0 +1,65 @@
+package deploytest
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestMaintenanceWrapper — обёртка таймера: новый bin/admin — все три команды; старый (без «commands»,
+// как после отката) — только cleanup, остальные пропускаются без ошибки; сбой команды — код 1.
+func TestMaintenanceWrapper(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	fake := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	newBin := fake("new", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\nposters-gc\n'; exit 0; }; echo "$1" >> `+log+"\n")
+	oldBin := fake("old", `case "$1" in cleanup) echo cleanup >> `+log+`;; *) echo usage >&2; exit 1;; esac`+"\n")
+	badBin := fake("bad", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\n'; exit 0; }; [ "$1" = audit-purge ] && exit 1; echo "$1" >> `+log+"\n")
+	run := func(bin string) (string, string, error) {
+		_ = os.Remove(log)
+		cmd := exec.Command("sh", "../../deploy/server/maintenance.sh")
+		cmd.Env = []string{"ADMIN_BIN=" + bin, "PATH=" + os.Getenv("PATH")}
+		out, err := cmd.CombinedOutput()
+		calls, _ := os.ReadFile(log)
+		return string(out), strings.TrimSpace(string(calls)), err
+	}
+	if _, calls, err := run(newBin); err != nil || calls != "cleanup\naudit-purge\nposters-gc" {
+		t.Fatalf("новый: %v %q", err, calls)
+	}
+	if out, calls, err := run(oldBin); err != nil || calls != "cleanup" || !strings.Contains(out, "пропуск audit-purge") || !strings.Contains(out, "пропуск posters-gc") {
+		t.Fatalf("старый: %v %q %s", err, calls, out)
+	}
+	if out, calls, err := run(badBin); err == nil || calls != "cleanup" || !strings.Contains(out, "пропуск posters-gc") {
+		t.Fatalf("сбой: %v %q %s", err, calls, out)
+	}
+}
+
+// TestMaintenanceUnits — таймер по ночи Якутска, сервис через обёртку вне релиза и от владельца постеров.
+func TestMaintenanceUnits(t *testing.T) {
+	read := func(n string) string {
+		b, err := os.ReadFile("../../deploy/server/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	tm, sv := read("goanime-maintenance.timer"), read("goanime-maintenance.service")
+	for _, w := range []string{"OnCalendar=*-*-* 04:30:00 Asia/Yakutsk", "Persistent=true"} {
+		if !strings.Contains(tm, w) {
+			t.Errorf("таймер: нет %q", w)
+		}
+	}
+	for _, w := range []string{"ExecStart=/usr/local/lib/goanime/maintenance.sh", "User=goanime", "ReadWritePaths=/opt/anime_go/media/uploads", "APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters"} {
+		if !strings.Contains(sv, w) {
+			t.Errorf("сервис: нет %q", w)
+		}
+	}
+}

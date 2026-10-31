@@ -1,8 +1,9 @@
 [Unit]
-Description=GO_anime_1: ежедневное обслуживание (сессии, журнал)
+Description=GO_anime_1: ежедневное обслуживание (сессии, журнал, постеры)
 
 [Timer]
-OnCalendar=*-*-* 04:30:00
+# Ночь по времени пользователя (Якутск, UTC+9) = 19:30 UTC; сервер живёт в UTC.
+OnCalendar=*-*-* 04:30:00 Asia/Yakutsk
 RandomizedDelaySec=15min
 Persistent=true
 

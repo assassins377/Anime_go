@@ -34,9 +34,18 @@ import (
 	"goanime/internal/auth"
 	"goanime/internal/db"
 	"goanime/internal/migrate"
+	"goanime/internal/poster"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | commands"
+
+// commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
+// которых нет в установленном (например, откаченном) бинарнике.
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc"}
+
+// orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
+// транзакции в БД, запас исключает гонку с идущей загрузкой.
+const orphanGrace = 24 * time.Hour
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -48,6 +57,10 @@ func main() {
 func run(args []string) error {
 	if len(args) == 0 {
 		return errors.New(usage)
+	}
+	if len(args) == 1 && args[0] == "commands" {
+		fmt.Println(strings.Join(commands, "\n"))
+		return nil
 	}
 	dsn := os.Getenv("MIGRATE_DATABASE_URL")
 	if dsn == "" {
@@ -70,7 +83,7 @@ func run(args []string) error {
 		if name, ok = auth.NormalizeUsername(args[1]); !ok {
 			return errors.New("имя: 3–32 символа a-z 0-9 . _ -, начинается с буквы или цифры")
 		}
-	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge") {
+	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge" && cmd != "posters-gc") {
 		return errors.New(usage)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -252,6 +265,51 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Printf("журнал: удалено записей старше %d дн.: %d\n", days, purged)
+		return nil
+	case "posters-gc":
+		dir := os.Getenv("APP_POSTER_UPLOAD_DIR")
+		if dir == "" {
+			fmt.Println("постеры: APP_POSTER_UPLOAD_DIR не задан — пропуск")
+			return nil
+		}
+		st, err := poster.Open(dir)
+		if err != nil {
+			return err
+		}
+		defer st.Root.Close()
+		// Сначала список файлов, затем ссылки из БД: файл, привязанный после листинга, уже в БД.
+		cands, err := st.Stale(orphanGrace, time.Now())
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListPosterKeys(ctx)
+		if err != nil {
+			return err
+		}
+		used := make(map[string]bool, len(rows))
+		for _, r := range rows {
+			used[r.PosterKey] = true
+		}
+		var removed []string
+		for _, c := range cands {
+			if c.Key != "" && used[c.Key] {
+				continue
+			}
+			if err := st.RemoveFile(c.Name); err != nil {
+				return fmt.Errorf("удаление %s: %w", c.Name, err)
+			}
+			removed = append(removed, c.Name)
+		}
+		if len(removed) > 0 {
+			det := map[string]any{"deleted": len(removed), "grace_hours": int(orphanGrace.Hours())}
+			if len(removed) <= 100 {
+				det["files"] = removed
+			}
+			if _, err := tx("poster.gc", func(*db.Queries) (int64, int64, map[string]any, error) { return 1, 0, det, nil }); err != nil {
+				return err
+			}
+		}
+		fmt.Printf("постеры: удалено файлов без ссылки (старше %s): %d\n", orphanGrace, len(removed))
 		return nil
 	}
 	return errors.New(usage)

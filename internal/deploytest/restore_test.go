@@ -32,6 +32,7 @@ case "$sql" in
   *"DROP DATABASE"*) rm -f "$STATE/db_$name";;
 esac
 case "$sql" in
+  *poster_key*) printf '%s\n' ${FAKE_POSTER_KEYS:-};;
   *pg_tables*) if [ "${db#goanime_restore_test}" != "$db" ]; then printf '%s\n' ${FAKE_RESTORED_TABLES:-$FAKE_TABLES}; else printf '%s\n' $FAKE_TABLES; fi;;
   *md5*) if [ "${db#goanime_restore_test}" != "$db" ] && [ -n "${FAKE_SIG_DIFF:-}" ]; then echo "5 bbb"; else echo "5 aaa"; fi;;
   *goose_db_version*) echo 6;;
@@ -241,5 +242,36 @@ func TestRestoreTestNameAndDropGuard(t *testing.T) {
 	drop := strings.Index(s, "DROP DATABASE")
 	if drop < guard || strings.Count(s, "DROP DATABASE") != 1 {
 		t.Error("DROP должен быть один и только под проверкой CREATED")
+	}
+}
+
+// TestRestoreTestPosters — архив постеров рядом с дампом: все poster_key копии есть — OK;
+// недостающий файл, повреждённый архив или его отсутствие при ключах в БД — ошибка.
+func TestRestoreTestPosters(t *testing.T) {
+	e := newRestoreEnv(t)
+	k1, k2 := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	pd := filepath.Join(e.dir, "p")
+	write(t, filepath.Join(pd, k1+".jpg"), "x")
+	mk := func() {
+		out, err := exec.Command("bash", "-c", "cd "+e.dir+" && tar -czf x.posters.tar.gz -C p . && sha256sum x.posters.tar.gz > x.posters.tar.gz.sha256").CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out))
+		}
+	}
+	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1); code != 1 || !strings.Contains(out, "копия неполная") {
+		t.Fatalf("без архива: %d\n%s", code, out)
+	}
+	mk()
+	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1); code != 0 || !strings.Contains(out, "постеры: в БД 1, файлов в архиве 1 OK") {
+		t.Fatalf("архив: %d\n%s", code, out)
+	}
+	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1+" "+k2); code != 1 || !strings.Contains(out, k2+".jpg нет в архиве") {
+		t.Fatalf("нет файла: %d\n%s", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir, "x.posters.tar.gz"), []byte("broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1); code != 1 {
+		t.Fatalf("повреждён: %d\n%s", code, out)
 	}
 }

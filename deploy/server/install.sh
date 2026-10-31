@@ -4,7 +4,7 @@
 #   APP_DIR/{bin,web,config,scripts,deploy,docker-compose.yml,RELEASE}, $UNIT (systemd), $CADDYFILE.
 # Не версионируется (неизменяемая инфраструктура/данные): .env, .env.migrate, backups/, media/, тома docker (pgdata).
 # Миграции БД — только вперёд (откат их не трогает).
-# Переопределения для тестов: MEDIA_OWNER (пусто — без chown) APP_DIR UNIT CADDYFILE SYSTEMCTL COMPOSE CADDY MIGRATE SMOKE LOCAL_URL PUBLIC_URL NO_ROLLBACK
+# Переопределения для тестов: MEDIA_OWNER (пусто — без chown) MAINT_BIN APP_DIR UNIT CADDYFILE SYSTEMCTL COMPOSE CADDY MIGRATE SMOKE LOCAL_URL PUBLIC_URL NO_ROLLBACK
 set -euo pipefail
 SRC=$(cd "${1:?каталог релиза}" && pwd)
 APP_DIR=${APP_DIR:-/opt/anime_go}
@@ -19,6 +19,7 @@ LOCAL_URL=${LOCAL_URL:-http://127.0.0.1:8081}
 PUBLIC_URL=${PUBLIC_URL:-https://hentaiplus.com.ru}
 NO_ROLLBACK=${NO_ROLLBACK:-0}
 MEDIA_OWNER=${MEDIA_OWNER-goanime}
+MAINT_BIN=${MAINT_BIN:-/usr/local/lib/goanime/maintenance.sh}
 UNIT_DIR=$(dirname "$UNIT")
 ITEMS=(bin web config scripts deploy docker-compose.yml RELEASE)
 cd "$APP_DIR"
@@ -58,6 +59,8 @@ install -m 644 deploy/server/goanime.service "$UNIT"
 install -m 644 deploy/server/Caddyfile "$CADDYFILE"
 # Обслуживание по таймеру (bin/admin cleanup + audit-purge) и каталог постеров из админки (ADR 0008).
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
+# Обёртка таймера — вне релиза (не откатывается): пропускает команды, которых нет в bin/admin.
+install -D -m 755 deploy/server/maintenance.sh "$MAINT_BIN"
 mkdir -p media/uploads/posters
 if [ -n "$MEDIA_OWNER" ]; then
   chown "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads media/uploads/posters && chmod 750 media/uploads media/uploads/posters

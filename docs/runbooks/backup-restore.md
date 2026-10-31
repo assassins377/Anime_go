@@ -18,7 +18,7 @@
 ```bash
 make backup            # = scripts/backup.sh → backups/goanime-<UTC>.dump + .sha256
 ```
-`pg_dump -Fc --no-owner --no-privileges` из контейнера `db`. Каталог `backups/` в `.gitignore`. Скопировать оба файла во внешнее хранилище.
+`pg_dump -Fc --no-owner --no-privileges` из контейнера `db`. С L2 (ADR 0008) рядом — архив загруженных постеров `goanime-<UTC>.posters.tar.gz` + `.sha256` (каталог `media/uploads/posters`, переопределение `POSTER_DIR`); ротация удаляет его вместе с дампом; `restore-test.sh` проверяет его sha256 и что для каждого `poster_key` копии есть файл. Каталог `backups/` в `.gitignore`. Скопировать оба файла во внешнее хранилище.
 
 ## Тестовое восстановление (обязательно для приёмки уровня)
 

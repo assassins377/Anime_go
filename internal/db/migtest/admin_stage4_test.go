@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -299,5 +300,66 @@ func TestAdminCLIAudit(t *testing.T) {
 	want := "admin.create admin.passwd admin.disable admin.enable admin.revoke admin.totp_reset admin.delete audit.purge"
 	if got := strings.Join(acts, " "); got != want {
 		t.Fatalf("журнал CLI:\n%s\nждали:\n%s", got, want)
+	}
+}
+
+// TestAdminPostersGC — bin/admin posters-gc: удаляются только файлы без ссылки старше суток (и старые
+// .tmp-), привязанный и свежий остаются; удаление попадает в журнал. commands работает без БД.
+func TestAdminPostersGC(t *testing.T) {
+	ctx := context.Background()
+	url := migratedAsOwner(t)
+	bin := filepath.Join(t.TempDir(), "admin")
+	if out, err := exec.Command("go", "build", "-o", bin, "../../../cmd/admin").CombinedOutput(); err != nil {
+		t.Fatalf("сборка: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(bin, "commands").Output(); err != nil || !strings.Contains(string(out), "posters-gc\n") {
+		t.Fatalf("commands: %v %q", err, out)
+	}
+	mdsn := asRole(t, url, migratorRole)
+	mig, err := pgxpool.New(ctx, mdsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mig.Close()
+	used, orphan, fresh, tmp := strings.Repeat("a", 32), strings.Repeat("b", 32), strings.Repeat("c", 32), strings.Repeat("d", 32)
+	if _, err := mig.Exec(ctx, `INSERT INTO anime (slug, title, kind, year, poster_key) VALUES ('gc-poster', 'x', 'tv', 2020, $1)`, used); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	old := time.Now().Add(-48 * time.Hour)
+	for name, mt := range map[string]time.Time{used + ".jpg": old, orphan + ".jpg": old, fresh + ".jpg": time.Now(), ".tmp-" + tmp: old, "keep.txt": old} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("x"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mt, mt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gc := func(env ...string) string {
+		cmd := exec.Command(bin, "posters-gc")
+		cmd.Env = append([]string{"MIGRATE_DATABASE_URL=" + mdsn, "USER=tester"}, env...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("posters-gc: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+	if out := gc(); !strings.Contains(out, "пропуск") {
+		t.Fatalf("без каталога: %s", out)
+	}
+	if out := gc("APP_POSTER_UPLOAD_DIR=" + dir); !strings.Contains(out, ": 2") {
+		t.Fatalf("posters-gc: %s", out)
+	}
+	for name, want := range map[string]bool{used + ".jpg": true, orphan + ".jpg": false, fresh + ".jpg": true, ".tmp-" + tmp: false, "keep.txt": true} {
+		if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != want {
+			t.Errorf("%s: есть=%v, ждали %v", name, err == nil, want)
+		}
+	}
+	gc("APP_POSTER_UPLOAD_DIR=" + dir) // повтор — нечего удалять, без записи
+	var n int
+	var det string
+	if err := mig.QueryRow(ctx, `SELECT count(*), max(details::text) FROM admin_audit_log WHERE action = 'poster.gc' AND actor = 'cli:tester'`).Scan(&n, &det); err != nil || n != 1 || !strings.Contains(det, orphan) {
+		t.Fatalf("журнал poster.gc: n=%d %s %v", n, det, err)
 	}
 }

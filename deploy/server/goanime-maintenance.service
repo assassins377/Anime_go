@@ -1,19 +1,24 @@
 [Unit]
-Description=GO_anime_1: уборка сессий админки и срок хранения журнала действий (ADR 0008)
+Description=GO_anime_1: уборка сессий админки, срок хранения журнала, постеры без ссылки (ADR 0008)
 After=docker.service
 Requires=docker.service
 
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/anime_go
-# Только DSN роли-мигратора; .env (секреты приложения) не читается.
+# Только DSN роли-мигратора; .env (секреты приложения) не читается. Файл читает systemd (root).
 EnvironmentFile=/opt/anime_go/.env.migrate
 # Срок хранения журнала в днях (30–36500); переопределение: systemctl edit goanime-maintenance.
 Environment=AUDIT_RETENTION_DAYS=365
+Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
 Environment=USER=systemd-timer
-ExecStart=/opt/anime_go/bin/admin cleanup
-ExecStart=/opt/anime_go/bin/admin audit-purge
-DynamicUser=yes
+# Обёртка вне релиза: переживает откат на bin/admin без новых команд.
+ExecStart=/usr/local/lib/goanime/maintenance.sh
+# Владелец каталога постеров — удаление файлов без ссылки.
+User=goanime
+Group=goanime
+UMask=0027
+ReadWritePaths=/opt/anime_go/media/uploads
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

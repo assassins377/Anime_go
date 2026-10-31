@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func pngOf(t *testing.T, w, h int) []byte {
@@ -118,5 +119,55 @@ func TestStore(t *testing.T) {
 	}
 	if _, err := Open(filepath.Join(dir, "nope")); err == nil {
 		t.Fatal("несуществующий каталог")
+	}
+}
+
+func TestStale(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	mk := func(name string, mt time.Time) {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("x"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mt, mt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k1, k2, k3 := "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	mk(k1+".jpg", old)
+	mk(k2+".jpg", time.Now()) // свежий — в пределах запаса
+	mk(".tmp-"+k3, old)
+	mk("README.txt", old) // посторонний — не трогается
+	if err := os.Mkdir(filepath.Join(dir, k3+".jpg"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Stale(24*time.Hour, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, x := range c {
+		got[x.Name] = x.Key
+	}
+	if len(got) != 2 || got[k1+".jpg"] != k1 || got[".tmp-"+k3] != "" {
+		t.Fatalf("Stale = %+v", c)
+	}
+	for _, x := range c {
+		if err := s.RemoveFile(x.Name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.RemoveFile("README.txt"); err == nil {
+		t.Fatal("RemoveFile принял постороннее имя")
+	}
+	for _, n := range []string{k2 + ".jpg", "README.txt"} {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Fatalf("%s удалён: %v", n, err)
+		}
 	}
 }

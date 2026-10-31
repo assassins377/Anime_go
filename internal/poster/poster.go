@@ -17,15 +17,18 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"time"
 
 	"golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 )
 
 const (
-	MaxBytes  = 5 << 20    // размер файла
-	MaxPixels = 24_000_000 // ширина×высота исходника (~96 МБ RGBA при декодировании)
-	MaxSide   = 10000
+	MaxBytes = 5 << 20 // размер файла
+	// Замер на сервере (1 CPU, 2 ГБ): 24 Мпикс — ~1,5 с и до ~200 МБ аллокаций; лимит снижен до 16 Мпикс
+	// (~64 МБ RGBA), с запасом для постера 600×900. Одновременно обрабатывается один файл.
+	MaxPixels = 16_000_000 // ширина×высота исходника
+	MaxSide   = 8000
 	MinSide   = 200
 	OutW      = 600 // постер вписывается в 600×900, меньшие не увеличиваются
 	OutH      = 900
@@ -163,6 +166,52 @@ func (s *Store) Remove(key string) error {
 		return nil
 	}
 	if err := s.Root.Remove(key + ".jpg"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+var fileRe = regexp.MustCompile(`^(?:([0-9a-f]{32})\.jpg|\.tmp-([0-9a-f]{32}))$`)
+
+// Candidate — файл хранилища: Key — ключ постера (пусто для недописанного .tmp-файла).
+type Candidate struct {
+	Name string
+	Key  string
+}
+
+// Stale — файлы постеров и временные файлы старше minAge (запас против гонки с идущей загрузкой:
+// файл пишется до транзакции в БД). Посторонние имена не трогаются.
+func (s *Store) Stale(minAge time.Duration, now time.Time) ([]Candidate, error) {
+	d, err := s.Root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	es, err := d.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	var out []Candidate
+	for _, e := range es {
+		m := fileRe.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsRegular() {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || now.Sub(fi.ModTime()) < minAge {
+			continue
+		}
+		out = append(out, Candidate{Name: e.Name(), Key: m[1]})
+	}
+	return out, nil
+}
+
+// RemoveFile удаляет файл, ранее возвращённый Stale.
+func (s *Store) RemoveFile(name string) error {
+	if !fileRe.MatchString(name) {
+		return errors.New("poster: недопустимое имя файла")
+	}
+	if err := s.Root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil

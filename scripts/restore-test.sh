@@ -2,7 +2,8 @@
 # Тестовое восстановление: копия → отдельная временная БД с уникальным именем на запуск
 # (goanime_restore_test_<utc>_<pid>_<hex>), проверка sha256,
 # набор таблиц public (из живой схемы, без жёсткого списка) совпадает, по каждой таблице —
-# число строк и md5 содержимого; версия схемы goose; smoke приложения на копии.
+# число строк и md5 содержимого; версия схемы goose; постеры: архив <копия>.posters.tar.gz рядом с дампом
+# (sha256, читаемость) содержит файл для каждого anime.poster_key копии; smoke приложения на копии.
 # Использование: scripts/restore-test.sh [файл.dump]
 #   без аргумента — свежая копия во временный каталог (удаляется после проверки);
 #   с аргументом — проверяется указанный файл (не удаляется).
@@ -70,6 +71,20 @@ for tbl in "${SRC_TABLES[@]}"; do
 done
 ver=$("${PSQL[@]}" -d "$T" -tA -c "SELECT max(version_id) FROM goose_db_version WHERE is_applied")
 echo "версия схемы в копии: $ver"
+
+# Постеры (ADR 0008): каждый poster_key копии — файл <key>.jpg в архиве рядом с дампом.
+PA="${F%.dump}.posters.tar.gz"
+mapfile -t PKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT poster_key FROM anime WHERE poster_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)
+if [ -f "$PA" ]; then
+  if ( cd "$(dirname "$PA")" && sha256sum -c "$(basename "$PA").sha256" ) && PFILES=$(tar -tzf "$PA"); then
+    miss=0
+    for k in "${PKEYS[@]}"; do [ -z "$k" ] && continue; printf '%s\n' "$PFILES" | grep -qx -- "\./$k\.jpg" || { echo "постер $k.jpg нет в архиве"; miss=1; }; done
+    echo "постеры: в БД ${#PKEYS[@]}, файлов в архиве $(printf '%s\n' "$PFILES" | grep -c '\.jpg$' || true) $([ $miss = 0 ] && echo OK || echo РАЗЛИЧИЕ)"
+    [ $miss = 0 ] || fail=1
+  else echo "постеры: архив повреждён ($PA)"; fail=1; fi
+elif [ "${#PKEYS[@]}" -gt 0 ]; then
+  echo "постеры: в БД ${#PKEYS[@]}, архива $PA нет — копия неполная"; fail=1
+fi
 
 if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
   # Smoke: приложение на копии (свободный порт из 18081–18999 — параллельные запуски не делят порт),

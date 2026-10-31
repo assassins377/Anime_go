@@ -46,6 +46,7 @@ func release(t *testing.T, dir, ver, web string) {
 	write(t, filepath.Join(dir, "deploy/server/goanime.service"), "[Service]\nExecStart=/opt/anime_go/bin/web # "+ver+"\n")
 	write(t, filepath.Join(dir, "deploy/server/goanime-maintenance.service"), "[Service]\nType=oneshot\n")
 	write(t, filepath.Join(dir, "deploy/server/goanime-maintenance.timer"), "[Timer]\nOnCalendar=daily\n")
+	write(t, filepath.Join(dir, "deploy/server/maintenance.sh"), "#!/bin/sh\n")
 	write(t, filepath.Join(dir, "deploy/server/Caddyfile"), "# "+ver+"\nexample.com\n")
 	write(t, filepath.Join(dir, "RELEASE"), ver)
 }
@@ -81,7 +82,7 @@ func (e *env) install(t *testing.T, src string) (int, string) {
 	f := filepath.Join(e.root, "fake")
 	cmd.Env = append(os.Environ(), "APP_DIR="+e.app, "UNIT="+e.unit, "CADDYFILE="+e.caddy,
 		"SYSTEMCTL="+f+"/systemctl", "COMPOSE="+f+"/compose", "CADDY="+f+"/caddy", "SMOKE="+f+"/smoke",
-		"MIGRATE=true", "MEDIA_OWNER=", "PATH="+os.Getenv("PATH"))
+		"MIGRATE=true", "MEDIA_OWNER=", "MAINT_BIN="+filepath.Join(e.root, "lib/maintenance.sh"), "PATH="+os.Getenv("PATH"))
 	out, _ := cmd.CombinedOutput()
 	return cmd.ProcessState.ExitCode(), string(out)
 }
