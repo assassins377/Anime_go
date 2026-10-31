@@ -33,7 +33,23 @@ make restore-test      # = scripts/restore-test.sh [файл.dump]
 2. Проверить контрольную сумму копии: `sha256sum -c <файл>.sha256`.
 3. Восстановить в новую БД `goanime_restored` (`pg_restore -d goanime_restored --no-owner --exit-on-error`), проверить количество строк и `goose status`.
 4. Переключить `APP_DATABASE_URL` (роль `goanime_app`, не суперпользователь) на восстановленную БД (или переименовать БД), запустить приложение, проверить `/readyz`, главную и каталог.
-5. Миграции после восстановления: `go run ./cmd/migrate status`; применять только вперёд (forward-fix). `migrate down` в production запрещён (APP_ENV).
+5. Миграции после восстановления: `bin/migrate status` (под `.env.migrate`); дальше — только вперёд (forward-fix), см. «Миграции в production» ниже.
+
+## Миграции в production: что разрешает код (единственное описание правила)
+<a id="migrate-prod"></a>Источник истины — `internal/migrate/guard.go` (тест `guard_test.go`, соответствие этого раздела коду — `runbook_test.go`). `bin/migrate` берёт `MIGRATE_DATABASE_URL` (на сервере — из `/opt/anime_go/.env.migrate`, роль `goanime_migrator`); приложение — `APP_DATABASE_URL` из `.env` (роль `goanime_app`).
+
+| Команда | `APP_ENV=dev` | другой не-prod (`staging` и т.п.) | `APP_ENV=prod`/`production` |
+|---|---|---|---|
+| `up`, `status` | разрешено | разрешено | разрешено |
+| `down` | разрешено | только с `--force --confirm-env=<APP_ENV> --confirm-db=<БД>` | **разрешено** только с `--force --confirm-env=production --confirm-db=<имя БД из MIGRATE_DATABASE_URL>`, откатывает ровно одну версию |
+| `reset`, `seed` | разрешено | только с теми же подтверждениями | **запрещено всегда** |
+
+Во всех окружениях разрушающие команды (`down`/`reset`/`seed`) отклоняются, если `MIGRATE_DATABASE_URL` указывает на `goanime_app` или совпадает с `APP_DATABASE_URL`; пустой `APP_ENV` — отказ. Подтверждения можно передать и через `MIGRATE_CONFIRM_ENV`/`MIGRATE_CONFIRM_DB`.
+
+Политика (не ограничение кода): в production предпочтительно восстановление из бэкапа или forward-fix новой миграцией; `down` — крайняя мера, только после свежего `scripts/backup.sh`:
+```bash
+cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a && APP_ENV=production bin/migrate --force --confirm-env=production --confirm-db=<БД> down
+```
 
 ## Журнал проверок
 

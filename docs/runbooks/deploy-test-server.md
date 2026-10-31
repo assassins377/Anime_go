@@ -42,7 +42,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 
 ## Первичная настройка (уже сделана)
 swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io docker-compose-v2 caddy`;
-`useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh. Seed: `bin/migrate seed` при `APP_ENV=production` запрещён без исключений (как и `reset`); данные переносятся восстановлением дампа (backup-restore.md). Откат одной миграции на сервере: `bin/migrate --force --confirm-env=production --confirm-db=<имя БД из MIGRATE_DATABASE_URL> down` (только под `.env.migrate`, перед этим бэкап).
+`useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh. Данные на сервер переносятся восстановлением дампа (backup-restore.md). Что `bin/migrate` разрешает в production (seed/reset, down с подтверждениями) — единое описание в [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod).
 
 ## Постеры (только тестовый сервер)
 `/opt/anime_go/media/posters/<slug>.webp` — обложки с AniList (поиск по idMal, проверка года), webp шириной 480.
@@ -54,7 +54,7 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 - Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: только SELECT на 7 таблиц, `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
 - Миграции — `bin/migrate` под `goanime_migrator` (владелец схемы) через `MIGRATE_DATABASE_URL` из `.env.migrate`; `deploy.sh` без `.env.migrate` останавливается до перезапуска сервиса.
 - Суперпользователь (`POSTGRES_USER`/`POSTGRES_PASSWORD` в `.env`) нужен только docker compose, бэкапу/восстановлению и `scripts/db/roles.sql`. В процесс приложения не попадает: в unit `UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL`.
-- `APP_ENV=production`: `bin/migrate reset` и `seed` запрещены всегда; `down` — одна версия с `--force --confirm-env=production --confirm-db=<БД>`; под ролью `goanime_app` миграции запрещены в любом окружении (`internal/migrate/guard.go`).
+- `APP_ENV=production`: правила `bin/migrate` — [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod) (кратко: reset/seed запрещены всегда, down — одна версия с полным подтверждением, предпочтительно восстановление из бэкапа).
 - Проверка прав (в любой момент):
   ```bash
   ssh iron-179 'cd /opt/anime_go && set -a && . ./.env && set +a && docker compose exec -T db psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" < scripts/db/inspect-privileges.sql'
