@@ -85,3 +85,10 @@ func TestHomeYearsCollapsed(t *testing.T) {
 		t.Error("старое десятилетие не свёрнуто")
 	}
 }
+
+// Плашка возраста несёт рейтинг в data-age (цвет по рейтингу, как в макете).
+func TestAgeBadgeDataAttr(t *testing.T) {
+	if s := render(t, view.Flags{}); !strings.Contains(s, `<span class="age" data-age="18+">18+</span>`) {
+		t.Error("нет data-age у плашки возраста")
+	}
+}

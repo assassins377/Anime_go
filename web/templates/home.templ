@@ -90,7 +90,7 @@ templ cards(cs []view.Card) {
 					if c.Badge != "" {
 						<span class="badge">{ c.Badge }</span>
 					}
-					<span class="age">{ c.AgeRating }</span>
+					<span class="age" data-age={ c.AgeRating }>{ c.AgeRating }</span>
 					<strong class="card-title" title={ c.Title }>{ c.Title }</strong>
 					<small>
 						{ c.KindLabel } · { strconv.Itoa(c.Year) }

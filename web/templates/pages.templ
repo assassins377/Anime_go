@@ -27,7 +27,7 @@ templ Anime(p view.Page, a view.AnimePage) {
 						<dd class="release-status"><span class={ view.StatusClass(a.Status) }>{ a.StatusLabel }</span></dd>
 					}
 					<dt>Возраст</dt>
-					<dd><span class="age-inline">{ a.AgeRating }</span></dd>
+					<dd><span class="age-inline" data-age={ a.AgeRating }>{ a.AgeRating }</span></dd>
 					if len(a.Studios) > 0 {
 						<dt>Студия</dt>
 						<dd>

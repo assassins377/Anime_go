@@ -27,6 +27,8 @@ a{color:inherit}
 .pager span[aria-current]{background:var(--color-accent);color:#fff}
 .title-cover{width:100%;height:auto;aspect-ratio:var(--cover-ratio);border-radius:var(--radius-md);object-fit:cover;background:var(--color-chip)}
 .meta{color:var(--color-muted)}.age-inline{color:var(--color-age);font-weight:600}
+.age[data-age="16+"]{background:var(--age-16)}.age[data-age="18+"]{background:var(--age-18)}
+.age-inline[data-age="16+"]{color:var(--age-16)}.age-inline[data-age="18+"]{color:var(--age-18)}
 .chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}.chips a{padding:2px var(--space-3);border-radius:var(--radius-pill);background:var(--color-chip);text-decoration:none}
 .draft-banner{padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);background:var(--color-chip)}
 .age-box{max-width:520px;padding-top:var(--space-10);text-align:center}

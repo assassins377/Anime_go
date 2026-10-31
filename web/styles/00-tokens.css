@@ -3,6 +3,8 @@
   --color-text:#1a1a1a;--color-muted:#5c5c5c;--color-line:#efefef;
   --color-bg:#fff;--color-chip:#f3f3f4;--color-chip-hover:#e7e7e9;
   --color-accent:#1a73e8;--color-focus:#111;--color-age:#c62828;
+  /* Возрастные отметки (макет: data-age): белый текст на плашке и цвет на белом фоне — контраст ≥ 4.5:1. */
+  --age-16:#b35c00;--age-18:#c62828;
   --font-sans:Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --font-display:"Google Sans Flex",Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --fs-sm:.875rem;--fs-base:1rem;--fs-lg:1.25rem;--fs-xl:1.75rem;
