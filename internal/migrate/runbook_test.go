@@ -3,7 +3,6 @@ package migrate
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -28,16 +27,17 @@ func TestRunbooksMatchGuardInProduction(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("нет docs/runbooks/*.md")
 	}
-	// Утверждение «down запрещён в production» (в одной фразе) противоречит Guard.
-	downForbidden := regexp.MustCompile("(?i)down`?[^.|\\n]*(запрещ|forbidden)[^.|\\n]*(prod|production)|(prod|production)[^.|\\n]*down`?[^.|\\n]*(запрещ|forbidden)")
+	// Строка, где down, production и «запрещ» вместе (без reset/seed), утверждает запрет down — противоречит Guard.
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(b), "\n") {
-			if m := downForbidden.FindString(line); m != "" && !strings.Contains(m, "reset") && !strings.Contains(m, "seed") {
-				t.Errorf("%s:%d утверждает, что down запрещён в production: %q", filepath.Base(f), i+1, m)
+			l := strings.ToLower(line)
+			if strings.Contains(l, "down") && strings.Contains(l, "prod") && (strings.Contains(l, "запрещ") || strings.Contains(l, "forbidden")) &&
+				!strings.Contains(l, "reset") && !strings.Contains(l, "seed") {
+				t.Errorf("%s:%d утверждает, что down запрещён в production: %q", filepath.Base(f), i+1, line)
 			}
 		}
 	}
