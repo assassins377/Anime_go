@@ -114,3 +114,13 @@ func TestMetaRobots(t *testing.T) {
 		t.Error("/help закрыт от индексации")
 	}
 }
+
+// TestPermissionsPolicyNoCohortDirectives — устаревшие interest-cohort/browsing-topics не отправляются
+// (браузеры пишут предупреждения о нераспознанных директивах).
+func TestPermissionsPolicyNoCohortDirectives(t *testing.T) {
+	for _, d := range []string{"interest-cohort", "browsing-topics"} {
+		if strings.Contains(PermissionsPolicy, d) {
+			t.Errorf("Permissions-Policy содержит %s", d)
+		}
+	}
+}

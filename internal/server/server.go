@@ -342,7 +342,7 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 	"form-action 'self'; frame-ancestors 'none'"
 
 // PermissionsPolicy отключает ненужные API браузера.
-const PermissionsPolicy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()"
+const PermissionsPolicy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 
 // securityHeaders выставляет заголовки безопасности. HSTS — только если включён и запрос пришёл по HTTPS
 // (TLS напрямую или X-Forwarded-Proto от Caddy; приложение слушает только 127.0.0.1).
