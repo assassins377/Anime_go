@@ -95,6 +95,7 @@ func (p Page) Desc() string {
 type YearGroup struct {
 	Label string // «2020-е»
 	Years []Facet
+	Count int // тайтлов за десятилетие (сумма по годам)
 }
 
 // YearGroups группирует h.Years (по убыванию) по десятилетиям.
@@ -110,6 +111,7 @@ func (h Home) YearGroups() []YearGroup {
 			gs = append(gs, YearGroup{Label: l})
 		}
 		gs[len(gs)-1].Years = append(gs[len(gs)-1].Years, y)
+		gs[len(gs)-1].Count += y.Count
 	}
 	return gs
 }

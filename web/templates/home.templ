@@ -49,13 +49,17 @@ templ Home(p view.Page, h view.Home) {
 				if len(h.Years) > 0 {
 					<section class="facet">
 						<h2>Годы</h2>
-						for _, g := range h.YearGroups() {
-							<h3>{ g.Label }</h3>
-							<ul>
-								for _, y := range g.Years {
-									<li><a href={ templ.SafeURL(y.URL) }>{ y.Label }</a> <span class="count">{ strconv.Itoa(y.Count) }</span></li>
-								}
-							</ul>
+						// Последнее десятилетие — списком, более ранние свёрнуты (details/summary, без JS).
+						for i, g := range h.YearGroups() {
+							if i == 0 {
+								<h3>{ g.Label }</h3>
+								@yearList(g.Years)
+							} else {
+								<details class="year-group">
+									<summary>{ g.Label } <span class="count">{ strconv.Itoa(g.Count) }</span></summary>
+									@yearList(g.Years)
+								</details>
+							}
 						}
 					</section>
 				}
@@ -111,4 +115,12 @@ templ facets(title string, fs []view.Facet) {
 			</ul>
 		</section>
 	}
+}
+
+templ yearList(ys []view.Facet) {
+	<ul>
+		for _, y := range ys {
+			<li><a href={ templ.SafeURL(y.URL) }>{ y.Label }</a> <span class="count">{ strconv.Itoa(y.Count) }</span></li>
+		}
+	</ul>
 }
