@@ -189,6 +189,18 @@ func (ns NullReleaseStatus) Value() (driver.Value, error) {
 	return string(ns.ReleaseStatus), nil
 }
 
+type AdminAuditLog struct {
+	ID         int64
+	At         pgtype.Timestamptz
+	ActorID    pgtype.Int8
+	Actor      string
+	Action     string
+	ObjectType string
+	ObjectID   pgtype.Int8
+	Ip         string
+	Details    []byte
+}
+
 type AdminRecoveryCode struct {
 	UserID   int64
 	CodeHash []byte

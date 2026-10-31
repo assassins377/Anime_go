@@ -39,6 +39,20 @@
 | `/admin/totp` | POST | то же; лимит кодов в PostgreSQL, защита от повтора | да | `APP_ADMIN` | L2 | staging |
 | `/admin/totp/setup` | GET | сессия после пароля, TOTP ещё не включён (обязательная настройка) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/totp/setup` | POST | то же | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/new` | GET | сессия с подтверждённым TOTP (ADR 0007) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/anime` | POST | сессия с подтверждённым TOTP; создание черновика + запись в журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}` | POST | сессия с подтверждённым TOTP; правка + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/publish` | POST | сессия с подтверждённым TOTP; публикация + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/unpublish` | POST | сессия с подтверждённым TOTP + повторный код TOTP; снятие + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; удаление + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/episodes` | POST | сессия с подтверждённым TOTP; новый эпизод + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/episodes/{id}` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
+| `/admin/episodes/{id}` | POST | сессия с подтверждённым TOTP; правка + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/episodes/{id}/publish` | POST | сессия с подтверждённым TOTP; публикация + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/episodes/{id}/unpublish` | POST | сессия с подтверждённым TOTP + повторный код TOTP; снятие + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/episodes/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; удаление + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/audit` | GET | сессия с подтверждённым TOTP; журнал только для чтения | — | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
 | `/media/hls*` | GET | сессия, проверка на каждый запрос | — | — | L2 | скрыт |

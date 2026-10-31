@@ -70,6 +70,8 @@ type Deps struct {
 	TrustLoopbackProxy bool
 	// Admin — вход администратора (APP_ADMIN=true, ADR 0005); nil — /login, /logout, /admin не регистрируются.
 	Admin AdminAuth
+	// AdminCatalog — админка каталога и журнал (ADR 0007); маршруты есть при Admin != nil, без каталога — 503.
+	AdminCatalog AdminCatalog
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
 	QueryTimeout time.Duration
 }

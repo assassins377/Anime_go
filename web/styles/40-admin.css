@@ -10,3 +10,41 @@
 .recovery-codes{columns:2;column-gap:var(--space-6);padding-left:var(--space-6);font-size:var(--fs-lg)}
 @media (max-width:420px){.recovery-codes{columns:1}}
 .auth-form button.auth-secondary{background:transparent;color:var(--color-text);border:1px solid var(--color-line)}
+
+/* Админка каталога (ADR 0007): одна колонка на телефоне, сетка полей от 600px. */
+.admin-bar{border-bottom:1px solid var(--color-line);background:var(--color-bg)}
+.admin-bar-in{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);padding-top:var(--space-3);padding-bottom:var(--space-3)}
+.admin-brand{font-weight:700;text-decoration:none;color:var(--color-text)}
+.admin-nav{display:flex;gap:var(--space-4);flex:1 1 auto}
+.admin-nav a{color:var(--color-text);text-decoration:none;padding:var(--space-2) 0}
+.admin-nav a[aria-current="page"]{border-bottom:2px solid var(--color-accent)}
+.admin-logout{display:flex;align-items:center;gap:var(--space-2);margin:0}
+.admin-user{font-size:var(--fs-sm,14px);opacity:.8;overflow-wrap:anywhere}
+.admin-main{padding-top:var(--space-6);padding-bottom:var(--space-10);max-width:860px}
+.admin-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-3)}
+.admin-head h1{margin:0;overflow-wrap:anywhere}
+.admin-crumbs{margin:0 0 var(--space-3)}
+.admin-notice{padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-sm)}
+.btn{display:inline-block;padding:var(--space-3) var(--space-6);border:0;border-radius:var(--radius-pill);background:var(--color-accent);color:#fff;font-size:16px;text-decoration:none;cursor:pointer;min-height:44px}
+.btn-ghost{background:transparent;color:var(--color-text);border:1px solid var(--color-line);padding:var(--space-2) var(--space-4)}
+.btn-danger{background:#b3261e}
+.admin-search{display:flex;gap:var(--space-2);margin:var(--space-4) 0}
+.admin-search input{flex:1 1 auto;min-width:0}
+.admin-form{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-4)}
+.admin-form label{font-weight:600;display:flex;flex-direction:column;gap:var(--space-2)}
+.admin-form input,.admin-form select,.admin-form textarea,.admin-search input{width:100%;box-sizing:border-box;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);font-size:16px;font-family:inherit}
+.admin-form .btn{align-self:flex-start;margin-top:var(--space-3)}
+.admin-grid{display:grid;grid-template-columns:1fr;gap:var(--space-3)}
+.admin-grid>div{display:flex;flex-direction:column;gap:var(--space-2)}
+@media (min-width:600px){.admin-grid{grid-template-columns:1fr 1fr}}
+.field-error{color:#b3261e;font-size:14px}
+.admin-section{margin-top:var(--space-8,48px);padding-top:var(--space-4);border-top:1px solid var(--color-line)}
+.admin-danger h2{color:#b3261e}
+.admin-list,.audit-list{list-style:none;padding:0;margin:var(--space-4) 0}
+.admin-list li,.audit-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2);padding:var(--space-3) 0;border-bottom:1px solid var(--color-line);overflow-wrap:anywhere}
+.audit-list li{flex-direction:column}
+.badge{font-size:12px;padding:2px var(--space-2);border-radius:var(--radius-pill);border:1px solid var(--color-line)}
+.badge-pub{background:#1e7d3a;color:#fff;border-color:#1e7d3a}
+.audit-details{margin:0;max-width:100%;overflow-x:auto;white-space:pre-wrap;word-break:break-all;font-size:13px}
+.admin-pager{display:flex;justify-content:space-between;gap:var(--space-4);margin-top:var(--space-4)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

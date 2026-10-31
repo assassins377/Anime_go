@@ -1,0 +1,99 @@
+package view
+
+// Админка каталога (L2, этап 3, ADR 0007).
+
+// AdminBar — шапка админки: пользователь и токен CSRF для форм страницы.
+type AdminBar struct {
+	Username string
+	CSRF     string
+	Section  string // anime | audit — активный пункт меню
+}
+
+// AdminAnimeRow — строка списка тайтлов.
+type AdminAnimeRow struct {
+	ID        int64
+	Title     string
+	Slug      string
+	Kind      string
+	Year      int
+	Published bool
+	Episodes  int
+	Updated   string
+}
+
+// AdminAnimeList — /admin.
+type AdminAnimeList struct {
+	Bar    AdminBar
+	Notice string
+	Query  string
+	Items  []AdminAnimeRow
+	Total  int
+	Page   int
+	Prev   string // адрес предыдущей страницы ("" — нет)
+	Next   string
+}
+
+// AdminEpisodeRow — эпизод в карточке тайтла.
+type AdminEpisodeRow struct {
+	ID        int64
+	Number    int
+	Title     string
+	Published bool
+}
+
+// AdminAnimeForm — /admin/anime/new и /admin/anime/{id}.
+type AdminAnimeForm struct {
+	Bar       AdminBar
+	Notice    string
+	Error     string // общая ошибка (конфликт, неверный код подтверждения)
+	ID        int64  // 0 — новый тайтл
+	Slug      string
+	Title     string
+	Synopsis  string
+	Kind      string
+	Year      string
+	AgeRating string
+	Release   string
+	Errors    map[string]string
+	Published bool
+	PublicURL string // адрес на сайте (для опубликованного)
+	Kinds     []Option
+	Ratings   []Option
+	Releases  []Option
+	Episodes  []AdminEpisodeRow
+	NewNumber string // предлагаемый номер следующего эпизода
+	EpErrors  map[string]string
+	EpTitle   string
+}
+
+// AdminEpisodeForm — /admin/episodes/{id}.
+type AdminEpisodeForm struct {
+	Bar        AdminBar
+	Notice     string
+	Error      string
+	ID         int64
+	AnimeID    int64
+	AnimeTitle string
+	Number     string
+	Title      string
+	Errors     map[string]string
+	Published  bool
+}
+
+// AdminAuditRow — запись журнала.
+type AdminAuditRow struct {
+	At      string
+	Actor   string
+	Action  string
+	Object  string
+	Link    string // ссылка на объект в админке ("" — нет)
+	IP      string
+	Details string
+}
+
+// AdminAudit — /admin/audit.
+type AdminAudit struct {
+	Bar   AdminBar
+	Items []AdminAuditRow
+	Next  string
+}

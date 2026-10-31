@@ -21,6 +21,7 @@ import (
 	"goanime/internal/dbtrace"
 	"goanime/internal/flags"
 	"goanime/internal/home"
+	"goanime/internal/manage"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
 	"goanime/web/view"
@@ -80,6 +81,7 @@ func run() error {
 				return err
 			}
 			deps.Admin = auth.Service{Q: q, Box: box}
+			deps.AdminCatalog = manage.Service{DB: pool}
 			slog.Info("admin login enabled (APP_ADMIN=true)")
 		}
 	} else {

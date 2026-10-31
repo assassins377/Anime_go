@@ -64,6 +64,8 @@ bin/admin cleanup          # старые сессии и счётчики не�
 
 Ключ `APP_TOTP_KEY` создаётся один раз (`printf 'APP_TOTP_KEY=%s\n' "$(openssl rand -base64 32)" >> .env`, не печатать) и хранится в резервной копии вне сервера отдельно от дампов БД: без него секреты TOTP не расшифровать — останется только `totp-reset`.
 
+Админка каталога (ADR 0007): `/admin` — тайтлы (поиск, «Добавить тайтл»), карточка тайтла — правка, публикация, эпизоды, удаление; `/admin/audit` — журнал действий (время UTC). Новый тайтл и эпизод создаются черновиком и на сайте не видны до «Опубликовать». **Снятие с публикации и удаление** спрашивают текущий код из приложения-аутентификатора (каждый код — один раз; 5 неверных — выход). Журнал из приложения изменить нельзя; посмотреть из консоли: `set -a && . ./.env && set +a && docker compose exec -T db psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT at, actor, action, object_type, object_id FROM admin_audit_log ORDER BY id DESC LIMIT 20'`.
+
 Лимиты: 5 неудач на имя за 15 мин — имя временно заперто (сообщение то же, что при неверном пароле); 20 неудач с адреса за 15 мин — 429. Сессия: 12 ч максимум, 30 мин простоя. Логи: `journalctl -u goanime | grep "admin login"`.
 
 ## Постеры (только тестовый сервер)
@@ -73,7 +75,7 @@ bin/admin cleanup          # старые сессии и счётчики не�
 Проверка: `curl -so /dev/null -w '%{http_code}' https://hentaiplus.com.ru/media/posters/frieren.webp` → 403; с `-b age_ok=v1` → 200 `image/webp`.
 
 ## Роли БД (ADR 0003): текущее состояние
-- Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: SELECT на 7 таблиц каталога и `admin_users`; на `admin_sessions`/`login_throttle`/`admin_recovery_codes` — SELECT, INSERT и UPDATE отдельных колонок, на `admin_users` — UPDATE только TOTP-колонок (миграции 00007/00008, ADR 0005/0006); `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
+- Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: SELECT на 7 таблиц каталога и `admin_users`; на `anime`/`episodes` дополнительно INSERT, DELETE и UPDATE отдельных колонок (админка, 00010); `admin_audit_log` — только SELECT, INSERT; на `admin_sessions`/`login_throttle`/`admin_recovery_codes` — SELECT, INSERT и UPDATE отдельных колонок, на `admin_users` — UPDATE только TOTP-колонок (миграции 00007/00008, ADR 0005/0006); `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
 - Миграции — `bin/migrate` под `goanime_migrator` (владелец схемы) через `MIGRATE_DATABASE_URL` из `.env.migrate`; `deploy.sh` без `.env.migrate` останавливается до перезапуска сервиса.
 - Суперпользователь (`POSTGRES_USER`/`POSTGRES_PASSWORD` в `.env`) нужен только docker compose, бэкапу/восстановлению и `scripts/db/roles.sql`. В процесс приложения не попадает: в unit `UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL`.
 - `APP_ENV=production`: правила `bin/migrate` — [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod) (кратко: reset/seed запрещены всегда, down — одна версия с полным подтверждением, предпочтительно восстановление из бэкапа).

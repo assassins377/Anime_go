@@ -1,0 +1,326 @@
+package templates
+
+import (
+	"fmt"
+	"goanime/web/view"
+)
+
+// Админка каталога (ADR 0007): без JS, все изменения — POST-формы с CSRF;
+// снятие с публикации и удаление требуют кода из приложения-аутентификатора.
+templ adminShell(title string, b view.AdminBar) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead(title)
+		</head>
+		<body class="admin">
+			<header class="admin-bar">
+				<div class="container admin-bar-in">
+					<a class="admin-brand" href="/admin">Админка</a>
+					<nav class="admin-nav" aria-label="Разделы админки">
+						<a
+							href="/admin"
+							if b.Section == "anime" {
+								aria-current="page"
+							}
+						>Тайтлы</a>
+						<a
+							href="/admin/audit"
+							if b.Section == "audit" {
+								aria-current="page"
+							}
+						>Журнал</a>
+					</nav>
+					<form method="post" action="/logout" class="admin-logout">
+						<input type="hidden" name="_csrf" value={ b.CSRF }/>
+						<span class="admin-user">{ b.Username }</span>
+						<button type="submit" class="btn btn-ghost">Выйти</button>
+					</form>
+				</div>
+			</header>
+			<main id="main" class="container admin-main">
+				{ children... }
+			</main>
+		</body>
+	</html>
+}
+
+templ adminNotice(notice, errMsg string) {
+	if notice != "" {
+		<p class="admin-notice" role="status">{ notice }</p>
+	}
+	if errMsg != "" {
+		<p class="auth-error" role="alert">{ errMsg }</p>
+	}
+}
+
+templ fieldErr(errs map[string]string, name string) {
+	if msg, ok := errs[name]; ok {
+		<span class="field-error" id={ "err-" + name }>{ msg }</span>
+	}
+}
+
+templ statusBadge(published bool) {
+	if published {
+		<span class="badge badge-pub">опубликован</span>
+	} else {
+		<span class="badge badge-draft">черновик</span>
+	}
+}
+
+// reauthForm — действие, требующее повторного ввода кода (ADR 0007).
+templ reauthForm(action, csrf, label string, danger bool) {
+	<form method="post" action={ templ.SafeURL(action) } class="admin-form reauth">
+		<input type="hidden" name="_csrf" value={ csrf }/>
+		<label>
+			Код из приложения
+			<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+		</label>
+		if danger {
+			<button type="submit" class="btn btn-danger">{ label }</button>
+		} else {
+			<button type="submit" class="btn">{ label }</button>
+		}
+	</form>
+}
+
+// AdminAnimeList — /admin: список тайтлов с поиском.
+templ AdminAnimeList(p view.Page, l view.AdminAnimeList) {
+	@adminShell("Тайтлы", l.Bar) {
+		<div class="admin-head">
+			<h1>Тайтлы <span class="meta">({ fmt.Sprint(l.Total) })</span></h1>
+			<a class="btn" href="/admin/anime/new">Добавить тайтл</a>
+		</div>
+		@adminNotice(l.Notice, "")
+		<form method="get" action="/admin" class="admin-search" role="search">
+			<label for="q" class="visually-hidden">Поиск</label>
+			<input id="q" name="q" type="search" maxlength="100" value={ l.Query } placeholder="Название или слаг"/>
+			<button type="submit" class="btn btn-ghost">Найти</button>
+		</form>
+		if len(l.Items) == 0 {
+			<p class="meta">Ничего не найдено.</p>
+		} else {
+			<ul class="admin-list">
+				for _, it := range l.Items {
+					<li>
+						<a href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", it.ID)) }><strong>{ it.Title }</strong></a>
+						<span class="meta">{ it.Slug } · { it.Kind } · { fmt.Sprint(it.Year) } · эпизодов: { fmt.Sprint(it.Episodes) } · { it.Updated }</span>
+						@statusBadge(it.Published)
+					</li>
+				}
+			</ul>
+		}
+		<nav class="admin-pager" aria-label="Страницы">
+			if l.Prev != "" {
+				<a href={ templ.SafeURL(l.Prev) } rel="prev">← Назад</a>
+			}
+			if l.Next != "" {
+				<a href={ templ.SafeURL(l.Next) } rel="next">Дальше →</a>
+			}
+		</nav>
+	}
+}
+
+templ selectField(id, label string, opts []view.Option, cur string, errs map[string]string) {
+	<label for={ id }>{ label }</label>
+	<select id={ id } name={ id } required>
+		for _, o := range opts {
+			<option value={ o.Value } selected?={ o.Value == cur }>{ o.Label }</option>
+		}
+	</select>
+	@fieldErr(errs, id)
+}
+
+// AdminAnimeForm — создание и правка тайтла, публикация, эпизоды.
+templ AdminAnimeForm(p view.Page, f view.AdminAnimeForm) {
+	@adminShell(p.Title, f.Bar) {
+		<p class="admin-crumbs"><a href="/admin">← Тайтлы</a></p>
+		<div class="admin-head">
+			if f.ID == 0 {
+				<h1>Новый тайтл</h1>
+			} else {
+				<h1>{ f.Title }</h1>
+				@statusBadge(f.Published)
+			}
+		</div>
+		@adminNotice(f.Notice, f.Error)
+		<form method="post" action={ templ.SafeURL(animeAction(f.ID)) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+			if f.ID == 0 {
+				<label for="slug">Слаг (адрес /anime/…; потом не меняется)</label>
+				<input id="slug" name="slug" type="text" maxlength="128" required autocapitalize="none" spellcheck="false" pattern="[a-z0-9]+(-[a-z0-9]+)*" value={ f.Slug }/>
+				@fieldErr(f.Errors, "slug")
+			} else {
+				<p class="meta">Слаг: <code>{ f.Slug }</code></p>
+			}
+			<label for="title">Название</label>
+			<input id="title" name="title" type="text" maxlength="256" required value={ f.Title }/>
+			@fieldErr(f.Errors, "title")
+			<label for="synopsis">Описание</label>
+			<textarea id="synopsis" name="synopsis" rows="6" maxlength="5000">{ f.Synopsis }</textarea>
+			@fieldErr(f.Errors, "synopsis")
+			<div class="admin-grid">
+				<div>
+					@selectField("kind", "Тип", f.Kinds, f.Kind, f.Errors)
+				</div>
+				<div>
+					<label for="year">Год</label>
+					<input id="year" name="year" type="number" inputmode="numeric" min="1950" max="2100" required value={ f.Year }/>
+					@fieldErr(f.Errors, "year")
+				</div>
+				<div>
+					@selectField("age_rating", "Возраст", f.Ratings, f.AgeRating, f.Errors)
+				</div>
+				<div>
+					@selectField("release_status", "Статус выхода", f.Releases, f.Release, f.Errors)
+				</div>
+			</div>
+			<button type="submit" class="btn">
+				if f.ID == 0 {
+					Создать черновик
+				} else {
+					Сохранить
+				}
+			</button>
+		</form>
+		if f.ID != 0 {
+			<section class="admin-section" aria-labelledby="pub-h">
+				<h2 id="pub-h">Публикация</h2>
+				if f.Published {
+					<p><a href={ templ.SafeURL(f.PublicURL) }>Открыть на сайте</a></p>
+					@reauthForm(fmt.Sprintf("/admin/anime/%d/unpublish", f.ID), f.Bar.CSRF, "Снять с публикации", false)
+				} else {
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/publish", f.ID)) } class="admin-form">
+						<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+						<button type="submit" class="btn">Опубликовать</button>
+					</form>
+				}
+			</section>
+			<section class="admin-section" aria-labelledby="ep-h">
+				<h2 id="ep-h">Эпизоды</h2>
+				if len(f.Episodes) == 0 {
+					<p class="meta">Эпизодов пока нет.</p>
+				} else {
+					<ul class="admin-list">
+						for _, e := range f.Episodes {
+							<li>
+								<a href={ templ.SafeURL(fmt.Sprintf("/admin/episodes/%d", e.ID)) }>Эпизод { fmt.Sprint(e.Number) }</a>
+								if e.Title != "" {
+									<span class="meta">{ e.Title }</span>
+								}
+								@statusBadge(e.Published)
+							</li>
+						}
+					</ul>
+				}
+				<h3>Добавить эпизод</h3>
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/episodes", f.ID)) } class="admin-form">
+					<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+					<div class="admin-grid">
+						<div>
+							<label for="ep-number">Номер</label>
+							<input id="ep-number" name="number" type="number" inputmode="numeric" min="1" max="10000" required value={ f.NewNumber }/>
+							@fieldErr(f.EpErrors, "number")
+						</div>
+						<div>
+							<label for="ep-title">Название (необязательно)</label>
+							<input id="ep-title" name="title" type="text" maxlength="256" value={ f.EpTitle }/>
+							@fieldErr(f.EpErrors, "title")
+						</div>
+					</div>
+					<button type="submit" class="btn">Добавить черновик эпизода</button>
+				</form>
+			</section>
+			<section class="admin-section admin-danger" aria-labelledby="del-h">
+				<h2 id="del-h">Удаление</h2>
+				<p class="meta">Тайтл удаляется вместе со всеми эпизодами и связями. Действие необратимо и попадает в журнал.</p>
+				@reauthForm(fmt.Sprintf("/admin/anime/%d/delete", f.ID), f.Bar.CSRF, "Удалить тайтл", true)
+			</section>
+		}
+	}
+}
+
+func animeAction(id int64) string {
+	if id == 0 {
+		return "/admin/anime"
+	}
+	return fmt.Sprintf("/admin/anime/%d", id)
+}
+
+// AdminEpisodeForm — правка эпизода.
+templ AdminEpisodeForm(p view.Page, f view.AdminEpisodeForm) {
+	@adminShell(p.Title, f.Bar) {
+		<p class="admin-crumbs"><a href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", f.AnimeID)) }>← { f.AnimeTitle }</a></p>
+		<div class="admin-head">
+			<h1>Эпизод { f.Number }</h1>
+			@statusBadge(f.Published)
+		</div>
+		@adminNotice(f.Notice, f.Error)
+		<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/episodes/%d", f.ID)) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+			<div class="admin-grid">
+				<div>
+					<label for="number">Номер</label>
+					<input id="number" name="number" type="number" inputmode="numeric" min="1" max="10000" required value={ f.Number }/>
+					@fieldErr(f.Errors, "number")
+				</div>
+				<div>
+					<label for="title">Название</label>
+					<input id="title" name="title" type="text" maxlength="256" value={ f.Title }/>
+					@fieldErr(f.Errors, "title")
+				</div>
+			</div>
+			<button type="submit" class="btn">Сохранить</button>
+		</form>
+		<section class="admin-section" aria-labelledby="pub-h">
+			<h2 id="pub-h">Публикация</h2>
+			if f.Published {
+				@reauthForm(fmt.Sprintf("/admin/episodes/%d/unpublish", f.ID), f.Bar.CSRF, "Снять с публикации", false)
+			} else {
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/episodes/%d/publish", f.ID)) } class="admin-form">
+					<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+					<button type="submit" class="btn">Опубликовать</button>
+				</form>
+			}
+		</section>
+		<section class="admin-section admin-danger" aria-labelledby="del-h">
+			<h2 id="del-h">Удаление</h2>
+			@reauthForm(fmt.Sprintf("/admin/episodes/%d/delete", f.ID), f.Bar.CSRF, "Удалить эпизод", true)
+		</section>
+	}
+}
+
+// AdminAudit — журнал действий (только чтение).
+templ AdminAudit(p view.Page, a view.AdminAudit) {
+	@adminShell("Журнал действий", a.Bar) {
+		<h1>Журнал действий</h1>
+		<p class="meta">Записи только добавляются; изменить или удалить их из приложения нельзя. Время — UTC.</p>
+		if len(a.Items) == 0 {
+			<p class="meta">Записей нет.</p>
+		} else {
+			<ol class="audit-list">
+				for _, it := range a.Items {
+					<li>
+						<div><time>{ it.At }</time> · <strong>{ it.Actor }</strong> · <code>{ it.Action }</code></div>
+						<div class="meta">
+							if it.Link != "" {
+								<a href={ templ.SafeURL(it.Link) }>{ it.Object }</a>
+							} else {
+								{ it.Object }
+							}
+							if it.IP != "" {
+								· IP { it.IP }
+							}
+						</div>
+						if it.Details != "" && it.Details != "{}" {
+							<pre class="audit-details">{ it.Details }</pre>
+						}
+					</li>
+				}
+			</ol>
+		}
+		if a.Next != "" {
+			<nav class="admin-pager" aria-label="Страницы"><a href={ templ.SafeURL(a.Next) } rel="next">Старше →</a></nav>
+		}
+	}
+}

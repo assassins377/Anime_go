@@ -37,27 +37,6 @@ templ Login(p view.Page, l view.LoginPage) {
 	</html>
 }
 
-// AdminHome — защищённая страница-заглушка админки.
-templ AdminHome(p view.Page, a view.AdminHome) {
-	<!DOCTYPE html>
-	<html lang="ru">
-		<head>
-			@adminHead("Админка")
-		</head>
-		<body class="admin-auth">
-			<main id="main" class="container auth-box">
-				<h1>Админка</h1>
-				<p>Вы вошли как <strong>{ a.Username }</strong>.</p>
-				<p class="meta">Управление каталогом появится на следующих этапах.</p>
-				<form method="post" action="/logout" class="auth-form">
-					<input type="hidden" name="_csrf" value={ a.CSRF }/>
-					<button type="submit">Выйти</button>
-				</form>
-			</main>
-		</body>
-	</html>
-}
-
 // TOTPVerify — второй шаг входа: код из приложения-аутентификатора или код восстановления.
 templ TOTPVerify(p view.Page, v view.TOTPVerify) {
 	<!DOCTYPE html>

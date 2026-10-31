@@ -322,12 +322,6 @@ type LoginPage struct {
 	Username string
 }
 
-// AdminHome — заглушка защищённой админки (этап 1 L2: только вход/выход).
-type AdminHome struct {
-	Username string
-	CSRF     string
-}
-
 // TOTPVerify — ввод кода из приложения или кода восстановления.
 type TOTPVerify struct {
 	CSRF  string

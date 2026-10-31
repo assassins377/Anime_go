@@ -76,7 +76,23 @@ func (f *fakeAdmin) VerifyMFA(_ context.Context, tok, code string) (string, erro
 	return f.newTok(true), nil
 }
 
+// Reauth: «654321» — верно, «000000» — лимит (сессия отзывается), иначе — неверно.
+func (f *fakeAdmin) Reauth(_ context.Context, tok, code string) error {
+	if !f.sessions[tok] {
+		return auth.ErrNoSession
+	}
+	switch code {
+	case "654321":
+		return nil
+	case "000000":
+		delete(f.sessions, tok)
+		return auth.ErrThrottled
+	}
+	return auth.ErrInvalid
+}
+
 type adminClient struct {
+	cat     *fakeAdminCatalog
 	t       *testing.T
 	h       http.Handler
 	cookies map[string]*http.Cookie
@@ -86,9 +102,11 @@ func newAdminClient(t *testing.T, secure bool) (*adminClient, *fakeAdmin) {
 	fa := &fakeAdmin{sessions: map[string]bool{}}
 	d := deps()
 	d.Admin = fa
+	cat := newFakeAdminCatalog()
+	d.AdminCatalog = cat
 	d.SecureCookies = secure
 	d.BaseURL = "https://hentaiplus.example"
-	return &adminClient{t: t, h: New(d), cookies: map[string]*http.Cookie{}}, fa
+	return &adminClient{cat: cat, t: t, h: New(d), cookies: map[string]*http.Cookie{}}, fa
 }
 
 func (c *adminClient) do(r *http.Request) *httptest.ResponseRecorder {

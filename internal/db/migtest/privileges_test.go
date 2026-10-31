@@ -19,11 +19,13 @@ import (
 // Любая новая таблица, представление или последовательность без записи здесь роняет тест:
 // права решаются явно, в миграции и в этом списке. Пустая строка — «никаких прав».
 var expectedAppPrivs = map[string]string{
-	"table:anime":                      "SELECT",
+	"table:anime":                      "SELECT,INSERT,DELETE", // + UPDATE по колонкам (00010, админка; без slug/featured_rank)
 	"table:anime_genres":               "SELECT",
 	"table:anime_relations":            "SELECT",
 	"table:anime_studios":              "SELECT",
-	"table:episodes":                   "SELECT",
+	"table:episodes":                   "SELECT,INSERT,DELETE", // + UPDATE (number, title, status, published_at, updated_at)
+	"table:admin_audit_log":            "SELECT,INSERT",        // только дополняется (00010): UPDATE/DELETE/TRUNCATE запрещены правами и триггером
+	"sequence:admin_audit_log_id_seq":  "",
 	"table:genres":                     "SELECT",
 	"table:studios":                    "SELECT",
 	"table:goose_db_version":           "",
@@ -230,7 +232,13 @@ func TestAppRoleRuntime(t *testing.T) {
 		`SELECT nextval('anime_id_seq')`,
 		`CREATE ROLE evil`,
 	}
-	for _, tbl := range []string{"anime", "genres", "studios", "episodes", "anime_genres", "anime_studios", "anime_relations"} {
+	// anime/episodes: запись — только через админку (00010), но не слаг, не подборка, не перенос эпизода.
+	forbidden = append(forbidden,
+		`UPDATE anime SET slug = slug`, `UPDATE anime SET featured_rank = NULL`, `UPDATE anime SET created_at = now()`,
+		`UPDATE episodes SET anime_id = anime_id`, `TRUNCATE anime`, `TRUNCATE episodes`,
+		`UPDATE admin_audit_log SET actor = 'x'`, `DELETE FROM admin_audit_log`, `TRUNCATE admin_audit_log`,
+		`SELECT * FROM admin_audit_log FOR UPDATE`)
+	for _, tbl := range []string{"genres", "studios", "anime_genres", "anime_studios", "anime_relations"} {
 		forbidden = append(forbidden,
 			fmt.Sprintf(`DELETE FROM %s`, tbl),
 			fmt.Sprintf(`UPDATE %s SET %s`, tbl, map[string]string{

@@ -383,26 +383,9 @@ func (s Service) VerifyMFA(ctx context.Context, tok, code string) (string, error
 	if err := s.mfaGuard(ctx, se); err != nil {
 		return "", err
 	}
-	c := NormalizeCode(code)
-	ok := false
-	if looksLikeRecovery(c) {
-		n, err := s.Q.UseRecoveryCode(ctx, db.UseRecoveryCodeParams{UserID: se.UserID, CodeHash: RecoveryHash(c)})
-		if err != nil {
-			return "", fmt.Errorf("auth: recovery: %w", err)
-		}
-		ok = n == 1
-	} else {
-		secret, err := s.Box.Open(se.UserID, se.secret)
-		if err != nil {
-			return "", err
-		}
-		if step := matchTOTP(secret, c, s.now()); step >= 0 {
-			n, err := s.Q.UseTOTPStep(ctx, db.UseTOTPStepParams{Step: step, UserID: se.UserID})
-			if err != nil {
-				return "", fmt.Errorf("auth: totp step: %w", err)
-			}
-			ok = n == 1 // 0 — код этого или более раннего шага уже использован (повтор)
-		}
+	ok, err := s.checkCode(ctx, se, code)
+	if err != nil {
+		return "", err
 	}
 	if !ok {
 		return "", s.mfaFail(ctx, se)
@@ -413,4 +396,57 @@ func (s Service) VerifyMFA(ctx context.Context, tok, code string) (string, error
 	}
 	_ = s.Q.ClearLoginFailures(ctx, mfaKey(se.UserID))
 	return ntok, nil
+}
+
+// checkCode — код TOTP (шаг однократно) или одноразовый код восстановления; попытка уже учтена mfaGuard.
+func (s Service) checkCode(ctx context.Context, se Session, code string) (bool, error) {
+	c := NormalizeCode(code)
+	if looksLikeRecovery(c) {
+		n, err := s.Q.UseRecoveryCode(ctx, db.UseRecoveryCodeParams{UserID: se.UserID, CodeHash: RecoveryHash(c)})
+		if err != nil {
+			return false, fmt.Errorf("auth: recovery: %w", err)
+		}
+		return n == 1, nil
+	}
+	secret, err := s.Box.Open(se.UserID, se.secret)
+	if err != nil {
+		return false, err
+	}
+	step := matchTOTP(secret, c, s.now())
+	if step < 0 {
+		return false, nil
+	}
+	n, err := s.Q.UseTOTPStep(ctx, db.UseTOTPStepParams{Step: step, UserID: se.UserID})
+	if err != nil {
+		return false, fmt.Errorf("auth: totp step: %w", err)
+	}
+	return n == 1, nil // 0 — код этого или более раннего шага уже использован (повтор)
+}
+
+// Reauth — повторная проверка второго фактора перед критическим действием (удаление, снятие с публикации;
+// ADR 0007). Только для повышенной сессии; тот же лимит и защита от повтора, что у /admin/totp.
+// Неверный код — ErrInvalid; превышение лимита — ErrThrottled и отзыв сессии.
+func (s Service) Reauth(ctx context.Context, tok, code string) error {
+	if s.Box == nil {
+		return errNoBox
+	}
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return err
+	}
+	if !se.MFA {
+		return ErrMFAState
+	}
+	if err := s.mfaGuard(ctx, se); err != nil {
+		return err
+	}
+	ok, err := s.checkCode(ctx, se, code)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return s.mfaFail(ctx, se)
+	}
+	_ = s.Q.ClearLoginFailures(ctx, mfaKey(se.UserID))
+	return nil
 }

@@ -1,0 +1,484 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/a-h/templ"
+	"github.com/labstack/echo/v4"
+
+	"goanime/internal/auth"
+	"goanime/internal/db"
+	"goanime/internal/manage"
+	"goanime/internal/ratelimit"
+	"goanime/web/templates"
+	"goanime/web/view"
+)
+
+// AdminCatalog — админка каталога и журнал (реализует manage.Service; ADR 0007).
+type AdminCatalog interface {
+	ListAnime(ctx context.Context, q string, page int) ([]db.AdminListAnimeRow, int, error)
+	Anime(ctx context.Context, id int64) (db.AdminGetAnimeRow, []db.AdminListEpisodesRow, error)
+	CreateAnime(ctx context.Context, a manage.Actor, in manage.AnimeInput) (int64, error)
+	UpdateAnime(ctx context.Context, a manage.Actor, id int64, in manage.AnimeInput) error
+	SetAnimePublished(ctx context.Context, a manage.Actor, id int64, publish bool) error
+	DeleteAnime(ctx context.Context, a manage.Actor, id int64) error
+	Episode(ctx context.Context, id int64) (db.AdminGetEpisodeRow, error)
+	CreateEpisode(ctx context.Context, a manage.Actor, animeID int64, in manage.EpisodeInput) (int64, error)
+	UpdateEpisode(ctx context.Context, a manage.Actor, id int64, in manage.EpisodeInput) error
+	SetEpisodePublished(ctx context.Context, a manage.Actor, id int64, publish bool) error
+	DeleteEpisode(ctx context.Context, a manage.Actor, id int64) (int64, error)
+	Audit(ctx context.Context, before int64) ([]manage.AuditEntry, error)
+	LogAuth(ctx context.Context, a manage.Actor, action string, details map[string]any) error
+}
+
+// adminKit — общие части входа, нужные страницам админки.
+type adminKit struct {
+	d         Deps
+	vf        view.Flags
+	a         AdminAuth
+	mw        []echo.MiddlewareFunc
+	withMFA   func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc
+	csrf      func(echo.Context) string
+	token     func(echo.Context) string
+	setCookie func(c echo.Context, v string, maxAge int)
+	showLogin func(c echo.Context, code int, msg, user string) error
+	timeout   func(echo.Context) (context.Context, context.CancelFunc)
+}
+
+func (k *adminKit) actor(c echo.Context, s auth.Session) manage.Actor {
+	return manage.Actor{ID: s.UserID, Name: s.Username, IP: ratelimit.ClientIP(c.Request(), k.d.TrustLoopbackProxy)}
+}
+
+// logAuth — событие входа в журнал (ошибка журнала не ломает вход, но пишется в лог).
+func (k *adminKit) logAuth(c echo.Context, tok, action string) {
+	if k.d.AdminCatalog == nil || tok == "" {
+		return
+	}
+	ctx, cancel := k.timeout(c)
+	defer cancel()
+	s, err := k.a.Session(ctx, tok)
+	if err != nil {
+		return
+	}
+	if err := k.d.AdminCatalog.LogAuth(ctx, k.actor(c, s), action, nil); err != nil {
+		slog.Error("admin audit", "action", action, "err", err)
+	}
+}
+
+// Сообщения после редиректа (?ok=, ?e=) — фиксированный словарь, текст из запроса не выводится.
+var adminNotices = map[string]string{
+	"created": "Создано.", "saved": "Сохранено.", "published": "Опубликовано.", "unpublished": "Снято с публикации.",
+	"deleted": "Удалено.", "ep_created": "Эпизод добавлен.", "nochange": "Изменений нет.",
+}
+var adminErrors = map[string]string{
+	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
+}
+
+const reauthThrottledMsg = "Слишком много неверных кодов. Войдите заново."
+
+func optionList(vals []string, labels map[string]string) []view.Option {
+	out := make([]view.Option, len(vals))
+	for i, v := range vals {
+		l := labels[v]
+		if l == "" {
+			l = v
+		}
+		out[i] = view.Option{Value: v, Label: l}
+	}
+	return out
+}
+
+var (
+	kindLabels    = map[string]string{"tv": "TV-сериал", "movie": "Фильм", "ova": "OVA", "ona": "ONA"}
+	releaseLabels = map[string]string{"announced": "Анонс", "ongoing": "Выходит", "completed": "Завершён", "paused": "Приостановлен", "cancelled": "Отменён"}
+)
+
+func fmtTime(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") }
+
+func registerAdminCatalog(e *echo.Echo, k *adminKit) {
+	mc := k.d.AdminCatalog
+	page := func(title string) view.Page { return view.Page{Title: title, Flags: k.vf} }
+	bar := func(c echo.Context, s auth.Session, section string) view.AdminBar {
+		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section}
+	}
+	h := func(f func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
+		return k.withMFA(func(c echo.Context, s auth.Session) error {
+			if mc == nil {
+				return echo.NewHTTPError(http.StatusServiceUnavailable)
+			}
+			return f(c, s)
+		})
+	}
+	id := func(c echo.Context, name string) (int64, error) {
+		v, err := strconv.ParseInt(c.Param(name), 10, 64)
+		if err != nil || v < 1 || strconv.FormatInt(v, 10) != c.Param(name) {
+			return 0, echo.NewHTTPError(http.StatusNotFound)
+		}
+		return v, nil
+	}
+	notFound := func(err error) error {
+		if errors.Is(err, manage.ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound)
+		}
+		return err
+	}
+	redirect := func(c echo.Context, path, key, val string) error {
+		return c.Redirect(http.StatusSeeOther, path+"?"+url.Values{key: {val}}.Encode())
+	}
+	// reauth — повторная проверка кода; false — ответ уже отправлен.
+	reauth := func(c echo.Context, back string) (bool, error) {
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		err := k.a.Reauth(ctx, k.token(c), c.FormValue("code"))
+		switch {
+		case err == nil:
+			return true, nil
+		case errors.Is(err, auth.ErrInvalid):
+			slog.Warn("admin reauth failed", "ip", ipKey(c.Request(), k.d.TrustLoopbackProxy))
+			return false, redirect(c, back, "e", "code")
+		case errors.Is(err, auth.ErrThrottled):
+			k.setCookie(c, "", -1)
+			slog.Warn("admin reauth throttled", "ip", ipKey(c.Request(), k.d.TrustLoopbackProxy))
+			c.Response().Header().Set("Retry-After", "900")
+			return false, k.showLogin(c, http.StatusTooManyRequests, reauthThrottledMsg, "")
+		case errors.Is(err, auth.ErrNoSession), errors.Is(err, auth.ErrMFAState):
+			k.setCookie(c, "", -1)
+			return false, c.Redirect(http.StatusSeeOther, "/login")
+		}
+		return false, err
+	}
+	animeForm := func(c echo.Context, s auth.Session, f view.AdminAnimeForm) view.AdminAnimeForm {
+		f.Bar = bar(c, s, "anime")
+		f.Kinds = optionList(manage.Kinds, kindLabels)
+		f.Ratings = optionList(manage.AgeRatings, nil)
+		f.Releases = optionList(manage.ReleaseStatuses, releaseLabels)
+		f.Notice = adminNotices[c.QueryParam("ok")]
+		if f.Error == "" {
+			f.Error = adminErrors[c.QueryParam("e")]
+		}
+		return f
+	}
+	// loadAnime — карточка тайтла из БД (поля формы — текущие значения).
+	loadAnime := func(c echo.Context, aid int64) (view.AdminAnimeForm, error) {
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		a, eps, err := mc.Anime(ctx, aid)
+		if err != nil {
+			return view.AdminAnimeForm{}, notFound(err)
+		}
+		f := view.AdminAnimeForm{ID: a.ID, Slug: a.Slug, Title: a.Title, Synopsis: a.Synopsis, Kind: string(a.Kind), Year: strconv.Itoa(int(a.Year)),
+			AgeRating: a.AgeRating, Release: string(a.ReleaseStatus), Published: a.Status == db.ContentStatusPublished, PublicURL: "/anime/" + a.Slug, NewNumber: "1"}
+		maxN := 0
+		for _, e := range eps {
+			f.Episodes = append(f.Episodes, view.AdminEpisodeRow{ID: e.ID, Number: int(e.Number), Title: e.Title, Published: e.Status == db.ContentStatusPublished})
+			maxN = max(maxN, int(e.Number))
+		}
+		f.NewNumber = strconv.Itoa(maxN + 1)
+		return f, nil
+	}
+	input := func(c echo.Context) manage.AnimeInput {
+		return manage.AnimeInput{Slug: c.FormValue("slug"), Title: c.FormValue("title"), Synopsis: c.FormValue("synopsis"), Kind: c.FormValue("kind"),
+			Year: c.FormValue("year"), AgeRating: c.FormValue("age_rating"), ReleaseStatus: c.FormValue("release_status")}
+	}
+	withInput := func(f view.AdminAnimeForm, in manage.AnimeInput) view.AdminAnimeForm {
+		f.Title, f.Synopsis, f.Kind, f.Year, f.AgeRating, f.Release = in.Title, in.Synopsis, in.Kind, in.Year, in.AgeRating, in.ReleaseStatus
+		if f.ID == 0 {
+			f.Slug = in.Slug
+		}
+		return f
+	}
+	render422 := func(c echo.Context, title string, comp templ.Component) error {
+		return render(c, http.StatusUnprocessableEntity, comp)
+	}
+
+	e.GET("/admin", h(func(c echo.Context, s auth.Session) error {
+		q := c.QueryParam("q")
+		pg, _ := strconv.Atoi(c.QueryParam("page"))
+		if pg < 1 {
+			pg = 1
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		rows, total, err := mc.ListAnime(ctx, q, pg)
+		if err != nil {
+			return err
+		}
+		l := view.AdminAnimeList{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Query: q, Total: total, Page: pg}
+		for _, r := range rows {
+			l.Items = append(l.Items, view.AdminAnimeRow{ID: r.ID, Title: r.Title, Slug: r.Slug, Kind: kindLabels[string(r.Kind)], Year: int(r.Year),
+				Published: r.Status == db.ContentStatusPublished, Episodes: int(r.Episodes), Updated: fmtTime(r.UpdatedAt.Time)})
+		}
+		link := func(p int) string {
+			v := url.Values{"page": {strconv.Itoa(p)}}
+			if q != "" {
+				v.Set("q", q)
+			}
+			return "/admin?" + v.Encode()
+		}
+		if pg > 1 {
+			l.Prev = link(pg - 1)
+		}
+		if pg*manage.PageSize < total {
+			l.Next = link(pg + 1)
+		}
+		return render(c, http.StatusOK, templates.AdminAnimeList(page("Тайтлы"), l))
+	}), k.mw...)
+
+	e.GET("/admin/anime/new", h(func(c echo.Context, s auth.Session) error {
+		f := animeForm(c, s, view.AdminAnimeForm{Kind: "tv", AgeRating: "18+", Release: "completed", Year: strconv.Itoa(time.Now().Year())})
+		return render(c, http.StatusOK, templates.AdminAnimeForm(page("Новый тайтл"), f))
+	}), k.mw...)
+
+	e.POST("/admin/anime", h(func(c echo.Context, s auth.Session) error {
+		in := input(c)
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		nid, err := mc.CreateAnime(ctx, k.actor(c, s), in)
+		var bad manage.Invalid
+		switch {
+		case errors.As(err, &bad):
+			return render422(c, "", templates.AdminAnimeForm(page("Новый тайтл"), withInput(animeForm(c, s, view.AdminAnimeForm{Errors: bad}), in)))
+		case errors.Is(err, manage.ErrConflict):
+			f := withInput(animeForm(c, s, view.AdminAnimeForm{Errors: map[string]string{"slug": "Такой слаг уже есть."}}), in)
+			return render(c, http.StatusConflict, templates.AdminAnimeForm(page("Новый тайтл"), f))
+		case err != nil:
+			return err
+		}
+		return redirect(c, fmt.Sprintf("/admin/anime/%d", nid), "ok", "created")
+	}), k.mw...)
+
+	e.GET("/admin/anime/:id", h(func(c echo.Context, s auth.Session) error {
+		aid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		f, err := loadAnime(c, aid)
+		if err != nil {
+			return err
+		}
+		return render(c, http.StatusOK, templates.AdminAnimeForm(page(f.Title), animeForm(c, s, f)))
+	}), k.mw...)
+
+	e.POST("/admin/anime/:id", h(func(c echo.Context, s auth.Session) error {
+		aid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		in := input(c)
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		err = mc.UpdateAnime(ctx, k.actor(c, s), aid, in)
+		var bad manage.Invalid
+		if errors.As(err, &bad) {
+			f, lerr := loadAnime(c, aid)
+			if lerr != nil {
+				return lerr
+			}
+			f = withInput(f, in)
+			f.Errors = bad
+			return render422(c, "", templates.AdminAnimeForm(page(f.Slug), animeForm(c, s, f)))
+		}
+		if err != nil {
+			return notFound(err)
+		}
+		return redirect(c, fmt.Sprintf("/admin/anime/%d", aid), "ok", "saved")
+	}), k.mw...)
+
+	// Публикация: без повторного кода; снятие и удаление — с кодом (L2: минимум удаление и снятие).
+	setAnime := func(publish bool) echo.HandlerFunc {
+		return h(func(c echo.Context, s auth.Session) error {
+			aid, err := id(c, "id")
+			if err != nil {
+				return err
+			}
+			back := fmt.Sprintf("/admin/anime/%d", aid)
+			if !publish {
+				if ok, err := reauth(c, back); !ok {
+					return err
+				}
+			}
+			ctx, cancel := k.timeout(c)
+			defer cancel()
+			err = mc.SetAnimePublished(ctx, k.actor(c, s), aid, publish)
+			if errors.Is(err, manage.ErrNoChange) {
+				return redirect(c, back, "e", "nochange")
+			}
+			if err != nil {
+				return notFound(err)
+			}
+			return redirect(c, back, "ok", map[bool]string{true: "published", false: "unpublished"}[publish])
+		})
+	}
+	e.POST("/admin/anime/:id/publish", setAnime(true), k.mw...)
+	e.POST("/admin/anime/:id/unpublish", setAnime(false), k.mw...)
+
+	e.POST("/admin/anime/:id/delete", h(func(c echo.Context, s auth.Session) error {
+		aid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		if ok, err := reauth(c, fmt.Sprintf("/admin/anime/%d", aid)); !ok {
+			return err
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		if err := mc.DeleteAnime(ctx, k.actor(c, s), aid); err != nil {
+			return notFound(err)
+		}
+		return redirect(c, "/admin", "ok", "deleted")
+	}), k.mw...)
+
+	e.POST("/admin/anime/:id/episodes", h(func(c echo.Context, s auth.Session) error {
+		aid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		in := manage.EpisodeInput{Number: c.FormValue("number"), Title: c.FormValue("title")}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		_, err = mc.CreateEpisode(ctx, k.actor(c, s), aid, in)
+		var bad manage.Invalid
+		switch {
+		case errors.As(err, &bad), errors.Is(err, manage.ErrConflict):
+			f, lerr := loadAnime(c, aid)
+			if lerr != nil {
+				return lerr
+			}
+			f.NewNumber, f.EpTitle, f.EpErrors = in.Number, in.Title, bad
+			code := http.StatusUnprocessableEntity
+			if bad == nil {
+				f.EpErrors, code = map[string]string{"number": adminErrors["conflict"]}, http.StatusConflict
+			}
+			return render(c, code, templates.AdminAnimeForm(page(f.Title), animeForm(c, s, f)))
+		case err != nil:
+			return notFound(err)
+		}
+		return redirect(c, fmt.Sprintf("/admin/anime/%d", aid), "ok", "ep_created")
+	}), k.mw...)
+
+	episodeForm := func(c echo.Context, s auth.Session, e db.AdminGetEpisodeRow) view.AdminEpisodeForm {
+		return view.AdminEpisodeForm{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
+			ID: e.ID, AnimeID: e.AnimeID, AnimeTitle: e.AnimeTitle, Number: strconv.Itoa(int(e.Number)), Title: e.Title, Published: e.Status == db.ContentStatusPublished}
+	}
+	loadEpisode := func(c echo.Context) (db.AdminGetEpisodeRow, error) {
+		eid, err := id(c, "id")
+		if err != nil {
+			return db.AdminGetEpisodeRow{}, err
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		ep, err := mc.Episode(ctx, eid)
+		return ep, notFound(err)
+	}
+	e.GET("/admin/episodes/:id", h(func(c echo.Context, s auth.Session) error {
+		ep, err := loadEpisode(c)
+		if err != nil {
+			return err
+		}
+		return render(c, http.StatusOK, templates.AdminEpisodeForm(page("Эпизод"), episodeForm(c, s, ep)))
+	}), k.mw...)
+	e.POST("/admin/episodes/:id", h(func(c echo.Context, s auth.Session) error {
+		ep, err := loadEpisode(c)
+		if err != nil {
+			return err
+		}
+		in := manage.EpisodeInput{Number: c.FormValue("number"), Title: c.FormValue("title")}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		err = mc.UpdateEpisode(ctx, k.actor(c, s), ep.ID, in)
+		var bad manage.Invalid
+		switch {
+		case errors.As(err, &bad), errors.Is(err, manage.ErrConflict):
+			f := episodeForm(c, s, ep)
+			f.Number, f.Title, f.Errors = in.Number, in.Title, bad
+			code := http.StatusUnprocessableEntity
+			if bad == nil {
+				f.Errors, code = map[string]string{"number": adminErrors["conflict"]}, http.StatusConflict
+			}
+			return render(c, code, templates.AdminEpisodeForm(page("Эпизод"), f))
+		case err != nil:
+			return notFound(err)
+		}
+		return redirect(c, fmt.Sprintf("/admin/episodes/%d", ep.ID), "ok", "saved")
+	}), k.mw...)
+	setEpisode := func(publish bool) echo.HandlerFunc {
+		return h(func(c echo.Context, s auth.Session) error {
+			eid, err := id(c, "id")
+			if err != nil {
+				return err
+			}
+			back := fmt.Sprintf("/admin/episodes/%d", eid)
+			if !publish {
+				if ok, err := reauth(c, back); !ok {
+					return err
+				}
+			}
+			ctx, cancel := k.timeout(c)
+			defer cancel()
+			err = mc.SetEpisodePublished(ctx, k.actor(c, s), eid, publish)
+			if errors.Is(err, manage.ErrNoChange) {
+				return redirect(c, back, "e", "nochange")
+			}
+			if err != nil {
+				return notFound(err)
+			}
+			return redirect(c, back, "ok", map[bool]string{true: "published", false: "unpublished"}[publish])
+		})
+	}
+	e.POST("/admin/episodes/:id/publish", setEpisode(true), k.mw...)
+	e.POST("/admin/episodes/:id/unpublish", setEpisode(false), k.mw...)
+	e.POST("/admin/episodes/:id/delete", h(func(c echo.Context, s auth.Session) error {
+		eid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		if ok, err := reauth(c, fmt.Sprintf("/admin/episodes/%d", eid)); !ok {
+			return err
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		aid, err := mc.DeleteEpisode(ctx, k.actor(c, s), eid)
+		if err != nil {
+			return notFound(err)
+		}
+		return redirect(c, fmt.Sprintf("/admin/anime/%d", aid), "ok", "deleted")
+	}), k.mw...)
+
+	e.GET("/admin/audit", h(func(c echo.Context, s auth.Session) error {
+		before, _ := strconv.ParseInt(c.QueryParam("before"), 10, 64)
+		if before < 0 {
+			before = 0
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		rows, err := mc.Audit(ctx, before)
+		if err != nil {
+			return err
+		}
+		a := view.AdminAudit{Bar: bar(c, s, "audit")}
+		for _, r := range rows {
+			it := view.AdminAuditRow{At: fmtTime(r.At.Time), Actor: r.Actor, Action: r.Action, IP: r.Ip, Details: r.Details, Object: r.ObjectType}
+			if r.ObjectID.Valid {
+				it.Object = fmt.Sprintf("%s #%d", r.ObjectType, r.ObjectID.Int64)
+				switch r.ObjectType {
+				case "anime":
+					it.Link = fmt.Sprintf("/admin/anime/%d", r.ObjectID.Int64)
+				case "episode":
+					it.Link = fmt.Sprintf("/admin/episodes/%d", r.ObjectID.Int64)
+				}
+			}
+			a.Items = append(a.Items, it)
+		}
+		if len(rows) == manage.PageSize {
+			a.Next = fmt.Sprintf("/admin/audit?before=%d", rows[len(rows)-1].ID)
+		}
+		return render(c, http.StatusOK, templates.AdminAudit(page("Журнал действий"), a))
+	}), k.mw...)
+}

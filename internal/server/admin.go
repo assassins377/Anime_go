@@ -27,6 +27,8 @@ type AdminAuth interface {
 	BeginEnroll(ctx context.Context, tok string) (auth.Enrollment, error)
 	CompleteEnroll(ctx context.Context, tok, code string) (string, []string, error)
 	VerifyMFA(ctx context.Context, tok, code string) (string, error)
+	// Reauth — повторный ввод кода перед критическим действием (ADR 0007).
+	Reauth(ctx context.Context, tok, code string) error
 }
 
 const (
@@ -144,6 +146,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 	showLogin := func(c echo.Context, code int, msg, user string) error {
 		return render(c, code, templates.Login(page, view.LoginPage{CSRF: csrfTok(c), Error: msg, Username: user}))
 	}
+	k := &adminKit{d: d, vf: vf, a: a, csrf: csrfTok, token: token, setCookie: setCookie, showLogin: showLogin, timeout: timeout}
 	// Middleware на каждом маршруте (не Group: группа с middleware перехватила бы 404 всего сайта).
 	mw := []echo.MiddlewareFunc{noStore, sameOrigin(d.BaseURL), csrf}
 	e.GET("/login", func(c echo.Context) error {
@@ -180,9 +183,11 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		setCookie(c, tok, 0)
 		slog.Info("admin login ok", "ip", ip)
+		k.logAuth(c, tok, "auth.login")
 		return c.Redirect(http.StatusSeeOther, "/admin")
 	}, mw...)
 	e.POST("/logout", func(c echo.Context) error {
+		k.logAuth(c, token(c), "auth.logout")
 		ctx, cancel := timeout(c)
 		defer cancel()
 		if err := a.Logout(ctx, token(c)); err != nil {
@@ -235,9 +240,6 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return err
 	}
-	e.GET("/admin", withSession(true, func(c echo.Context, s auth.Session) error {
-		return render(c, http.StatusOK, templates.AdminHome(view.Page{Title: "Админка", Flags: vf}, view.AdminHome{Username: s.Username, CSRF: csrfTok(c)}))
-	}), mw...)
 	verifyPage := func(c echo.Context, code int, msg string) error {
 		return render(c, code, templates.TOTPVerify(view.Page{Title: "Код подтверждения", Flags: vf}, view.TOTPVerify{CSRF: csrfTok(c), Error: msg}))
 	}
@@ -256,6 +258,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		setCookie(c, ntok, 0)
 		slog.Info("admin mfa ok", "ip", ipKey(c.Request(), d.TrustLoopbackProxy))
+		k.logAuth(c, ntok, "auth.mfa")
 		return c.Redirect(http.StatusSeeOther, "/admin")
 	}), mw...)
 	setupPage := func(c echo.Context, code int, msg string) error {
@@ -286,6 +289,10 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		setCookie(c, ntok, 0)
 		slog.Info("admin totp enrolled", "ip", ipKey(c.Request(), d.TrustLoopbackProxy))
+		k.logAuth(c, ntok, "auth.totp_enroll")
 		return render(c, http.StatusOK, templates.RecoveryCodes(view.Page{Title: "Коды восстановления", Flags: vf}, view.RecoveryCodes{Codes: codes}))
 	}), mw...)
+	k.mw = mw
+	k.withMFA = func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc { return withSession(true, h) }
+	registerAdminCatalog(e, k)
 }
