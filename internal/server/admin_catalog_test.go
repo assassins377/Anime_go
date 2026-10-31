@@ -18,14 +18,19 @@ import (
 
 // fakeAdminCatalog — каталог в памяти; журнал — список действий.
 type fakeAdminCatalog struct {
-	anime map[int64]*db.AdminGetAnimeRow
-	eps   map[int64]*db.AdminGetEpisodeRow
-	n     int64
-	log   []string
+	terms   map[manage.TermKind][]manage.Term
+	links   map[int64]*manage.Links
+	posters bool
+	lastImg []byte
+	anime   map[int64]*db.AdminGetAnimeRow
+	eps     map[int64]*db.AdminGetEpisodeRow
+	n       int64
+	log     []string
 }
 
 func newFakeAdminCatalog() *fakeAdminCatalog {
-	return &fakeAdminCatalog{anime: map[int64]*db.AdminGetAnimeRow{}, eps: map[int64]*db.AdminGetEpisodeRow{}}
+	return &fakeAdminCatalog{anime: map[int64]*db.AdminGetAnimeRow{}, eps: map[int64]*db.AdminGetEpisodeRow{},
+		terms: map[manage.TermKind][]manage.Term{}, links: map[int64]*manage.Links{}, posters: true}
 }
 
 func (f *fakeAdminCatalog) audit(a manage.Actor, action string, id int64) {

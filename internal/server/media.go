@@ -22,7 +22,10 @@ var posterTypes = map[string]string{".webp": "image/webp", ".avif": "image/avif"
 
 // registerPosters: GET /media/posters/<slug>.<ext> из dir через os.Root (симлинки за пределы dir не открываются).
 // Пустой dir — маршрут отдаёт 404.
-func registerPosters(e *echo.Echo, dir string) {
+// uploads — каталог постеров из админки: имена <32 hex>.jpg (ADR 0008), ищутся только там.
+var uploadedName = regexp.MustCompile(`^[0-9a-f]{32}\.jpg$`)
+
+func registerPosters(e *echo.Echo, dir string, uploads *os.Root) {
 	var root *os.Root
 	if dir != "" {
 		if r, err := os.OpenRoot(dir); err == nil {
@@ -33,10 +36,14 @@ func registerPosters(e *echo.Echo, dir string) {
 		req := c.Request()
 		name := strings.TrimPrefix(req.URL.Path, PosterPrefix)
 		// RawPath задаётся, только если в пути были экранированные символы — для имени постера они не нужны.
-		if root == nil || req.URL.RawPath != "" || !posterName.MatchString(name) {
+		src := root
+		if uploadedName.MatchString(name) {
+			src = uploads
+		}
+		if src == nil || req.URL.RawPath != "" || !posterName.MatchString(name) {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
-		f, err := root.Open(name)
+		f, err := src.Open(name)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
 				return echo.NewHTTPError(http.StatusNotFound)

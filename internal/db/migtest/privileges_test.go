@@ -2,7 +2,6 @@ package migtest
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -20,14 +19,14 @@ import (
 // права решаются явно, в миграции и в этом списке. Пустая строка — «никаких прав».
 var expectedAppPrivs = map[string]string{
 	"table:anime":                      "SELECT,INSERT,DELETE", // + UPDATE по колонкам (00010, админка; без slug/featured_rank)
-	"table:anime_genres":               "SELECT",
-	"table:anime_relations":            "SELECT",
-	"table:anime_studios":              "SELECT",
+	"table:anime_genres":               "SELECT,INSERT,DELETE",
+	"table:anime_relations":            "SELECT,INSERT,DELETE",
+	"table:anime_studios":              "SELECT,INSERT,DELETE",
 	"table:episodes":                   "SELECT,INSERT,DELETE", // + UPDATE (number, title, status, published_at, updated_at)
 	"table:admin_audit_log":            "SELECT,INSERT",        // только дополняется (00010): UPDATE/DELETE/TRUNCATE запрещены правами и триггером
 	"sequence:admin_audit_log_id_seq":  "",
-	"table:genres":                     "SELECT",
-	"table:studios":                    "SELECT",
+	"table:genres":                     "SELECT,INSERT,DELETE",
+	"table:studios":                    "SELECT,INSERT,DELETE",
 	"table:goose_db_version":           "",
 	"table:admin_users":                "SELECT",
 	"table:admin_sessions":             "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at) — по колонкам, см. TestAdminAuthAsAppRole
@@ -232,23 +231,14 @@ func TestAppRoleRuntime(t *testing.T) {
 		`SELECT nextval('anime_id_seq')`,
 		`CREATE ROLE evil`,
 	}
-	// anime/episodes: запись — только через админку (00010), но не слаг, не подборка, не перенос эпизода.
+	// Каталог: запись — только через админку (00010/00011), но не слаги, не перенос эпизода/связи, без TRUNCATE.
 	forbidden = append(forbidden,
-		`UPDATE anime SET slug = slug`, `UPDATE anime SET featured_rank = NULL`, `UPDATE anime SET created_at = now()`,
+		`UPDATE anime SET slug = slug`, `UPDATE anime SET created_at = now()`,
 		`UPDATE episodes SET anime_id = anime_id`, `TRUNCATE anime`, `TRUNCATE episodes`,
+		`UPDATE genres SET slug = slug`, `UPDATE studios SET slug = slug`, `UPDATE anime_relations SET kind = kind`,
+		`UPDATE anime_genres SET genre_id = genre_id`, `TRUNCATE genres`, `TRUNCATE anime_relations`,
 		`UPDATE admin_audit_log SET actor = 'x'`, `DELETE FROM admin_audit_log`, `TRUNCATE admin_audit_log`,
 		`SELECT * FROM admin_audit_log FOR UPDATE`)
-	for _, tbl := range []string{"genres", "studios", "anime_genres", "anime_studios", "anime_relations"} {
-		forbidden = append(forbidden,
-			fmt.Sprintf(`DELETE FROM %s`, tbl),
-			fmt.Sprintf(`UPDATE %s SET %s`, tbl, map[string]string{
-				"anime": "title = title", "genres": "name = name", "studios": "name = name", "episodes": "title = title",
-				"anime_genres": "anime_id = anime_id", "anime_studios": "anime_id = anime_id", "anime_relations": "anime_id = anime_id",
-			}[tbl]),
-			fmt.Sprintf(`INSERT INTO %s DEFAULT VALUES`, tbl),
-			fmt.Sprintf(`SELECT * FROM %s FOR UPDATE`, tbl),
-		)
-	}
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {

@@ -1,0 +1,10 @@
+[Unit]
+Description=GO_anime_1: ежедневное обслуживание (сессии, журнал)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -11,6 +11,115 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adminAddAnimeGenres = `-- name: AdminAddAnimeGenres :exec
+INSERT INTO anime_genres (anime_id, genre_id) SELECT $1, unnest($2::bigint[])
+`
+
+type AdminAddAnimeGenresParams struct {
+	AnimeID int64
+	Ids     []int64
+}
+
+func (q *Queries) AdminAddAnimeGenres(ctx context.Context, arg AdminAddAnimeGenresParams) error {
+	_, err := q.db.Exec(ctx, adminAddAnimeGenres, arg.AnimeID, arg.Ids)
+	return err
+}
+
+const adminAddAnimeStudios = `-- name: AdminAddAnimeStudios :exec
+INSERT INTO anime_studios (anime_id, studio_id) SELECT $1, unnest($2::bigint[])
+`
+
+type AdminAddAnimeStudiosParams struct {
+	AnimeID int64
+	Ids     []int64
+}
+
+func (q *Queries) AdminAddAnimeStudios(ctx context.Context, arg AdminAddAnimeStudiosParams) error {
+	_, err := q.db.Exec(ctx, adminAddAnimeStudios, arg.AnimeID, arg.Ids)
+	return err
+}
+
+const adminAddRelation = `-- name: AdminAddRelation :exec
+INSERT INTO anime_relations (anime_id, related_id, kind) VALUES ($1, $2, $3)
+`
+
+type AdminAddRelationParams struct {
+	AnimeID   int64
+	RelatedID int64
+	Kind      RelationKind
+}
+
+func (q *Queries) AdminAddRelation(ctx context.Context, arg AdminAddRelationParams) error {
+	_, err := q.db.Exec(ctx, adminAddRelation, arg.AnimeID, arg.RelatedID, arg.Kind)
+	return err
+}
+
+const adminAnimeGenreIDs = `-- name: AdminAnimeGenreIDs :many
+SELECT genre_id FROM anime_genres WHERE anime_id = $1 ORDER BY genre_id
+`
+
+func (q *Queries) AdminAnimeGenreIDs(ctx context.Context, animeID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, adminAnimeGenreIDs, animeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var genre_id int64
+		if err := rows.Scan(&genre_id); err != nil {
+			return nil, err
+		}
+		items = append(items, genre_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminAnimeStudioIDs = `-- name: AdminAnimeStudioIDs :many
+SELECT studio_id FROM anime_studios WHERE anime_id = $1 ORDER BY studio_id
+`
+
+func (q *Queries) AdminAnimeStudioIDs(ctx context.Context, animeID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, adminAnimeStudioIDs, animeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var studio_id int64
+		if err := rows.Scan(&studio_id); err != nil {
+			return nil, err
+		}
+		items = append(items, studio_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminClearAnimeGenres = `-- name: AdminClearAnimeGenres :exec
+DELETE FROM anime_genres WHERE anime_id = $1
+`
+
+func (q *Queries) AdminClearAnimeGenres(ctx context.Context, animeID int64) error {
+	_, err := q.db.Exec(ctx, adminClearAnimeGenres, animeID)
+	return err
+}
+
+const adminClearAnimeStudios = `-- name: AdminClearAnimeStudios :exec
+DELETE FROM anime_studios WHERE anime_id = $1
+`
+
+func (q *Queries) AdminClearAnimeStudios(ctx context.Context, animeID int64) error {
+	_, err := q.db.Exec(ctx, adminClearAnimeStudios, animeID)
+	return err
+}
+
 const adminCountAnime = `-- name: AdminCountAnime :one
 SELECT count(*)::int FROM anime a
 WHERE $1::text = '' OR a.title ILIKE '%' || $1::text || '%' OR a.slug ILIKE '%' || $1::text || '%'
@@ -71,19 +180,52 @@ func (q *Queries) AdminCreateEpisode(ctx context.Context, arg AdminCreateEpisode
 	return id, err
 }
 
+const adminCreateGenre = `-- name: AdminCreateGenre :one
+INSERT INTO genres (slug, name) VALUES ($1, $2) RETURNING id
+`
+
+type AdminCreateGenreParams struct {
+	Slug string
+	Name string
+}
+
+func (q *Queries) AdminCreateGenre(ctx context.Context, arg AdminCreateGenreParams) (int64, error) {
+	row := q.db.QueryRow(ctx, adminCreateGenre, arg.Slug, arg.Name)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const adminCreateStudio = `-- name: AdminCreateStudio :one
+INSERT INTO studios (slug, name) VALUES ($1, $2) RETURNING id
+`
+
+type AdminCreateStudioParams struct {
+	Slug string
+	Name string
+}
+
+func (q *Queries) AdminCreateStudio(ctx context.Context, arg AdminCreateStudioParams) (int64, error) {
+	row := q.db.QueryRow(ctx, adminCreateStudio, arg.Slug, arg.Name)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const adminDeleteAnime = `-- name: AdminDeleteAnime :one
-DELETE FROM anime WHERE id = $1 RETURNING slug, title
+DELETE FROM anime WHERE id = $1 RETURNING slug, title, poster_key
 `
 
 type AdminDeleteAnimeRow struct {
-	Slug  string
-	Title string
+	Slug      string
+	Title     string
+	PosterKey pgtype.Text
 }
 
 func (q *Queries) AdminDeleteAnime(ctx context.Context, id int64) (AdminDeleteAnimeRow, error) {
 	row := q.db.QueryRow(ctx, adminDeleteAnime, id)
 	var i AdminDeleteAnimeRow
-	err := row.Scan(&i.Slug, &i.Title)
+	err := row.Scan(&i.Slug, &i.Title, &i.PosterKey)
 	return i, err
 }
 
@@ -103,9 +245,74 @@ func (q *Queries) AdminDeleteEpisode(ctx context.Context, id int64) (AdminDelete
 	return i, err
 }
 
+const adminDeleteGenre = `-- name: AdminDeleteGenre :one
+DELETE FROM genres WHERE id = $1 RETURNING slug, name
+`
+
+type AdminDeleteGenreRow struct {
+	Slug string
+	Name string
+}
+
+func (q *Queries) AdminDeleteGenre(ctx context.Context, id int64) (AdminDeleteGenreRow, error) {
+	row := q.db.QueryRow(ctx, adminDeleteGenre, id)
+	var i AdminDeleteGenreRow
+	err := row.Scan(&i.Slug, &i.Name)
+	return i, err
+}
+
+const adminDeleteRelation = `-- name: AdminDeleteRelation :one
+DELETE FROM anime_relations WHERE anime_id = $1 AND related_id = $2 RETURNING kind
+`
+
+type AdminDeleteRelationParams struct {
+	AnimeID   int64
+	RelatedID int64
+}
+
+func (q *Queries) AdminDeleteRelation(ctx context.Context, arg AdminDeleteRelationParams) (RelationKind, error) {
+	row := q.db.QueryRow(ctx, adminDeleteRelation, arg.AnimeID, arg.RelatedID)
+	var kind RelationKind
+	err := row.Scan(&kind)
+	return kind, err
+}
+
+const adminDeleteStudio = `-- name: AdminDeleteStudio :one
+DELETE FROM studios WHERE id = $1 RETURNING slug, name
+`
+
+type AdminDeleteStudioRow struct {
+	Slug string
+	Name string
+}
+
+func (q *Queries) AdminDeleteStudio(ctx context.Context, id int64) (AdminDeleteStudioRow, error) {
+	row := q.db.QueryRow(ctx, adminDeleteStudio, id)
+	var i AdminDeleteStudioRow
+	err := row.Scan(&i.Slug, &i.Name)
+	return i, err
+}
+
+const adminFeaturedHolder = `-- name: AdminFeaturedHolder :one
+SELECT id, title FROM anime WHERE featured_rank = $1
+`
+
+type AdminFeaturedHolderRow struct {
+	ID    int64
+	Title string
+}
+
+func (q *Queries) AdminFeaturedHolder(ctx context.Context, featuredRank pgtype.Int2) (AdminFeaturedHolderRow, error) {
+	row := q.db.QueryRow(ctx, adminFeaturedHolder, featuredRank)
+	var i AdminFeaturedHolderRow
+	err := row.Scan(&i.ID, &i.Title)
+	return i, err
+}
+
 const adminGetAnime = `-- name: AdminGetAnime :one
-SELECT id, slug, title, synopsis, kind, year, age_rating, release_status, status, published_at, created_at, updated_at
-FROM anime WHERE id = $1
+SELECT id, slug, title, synopsis, kind, year, age_rating, release_status, status, published_at, created_at, updated_at,
+       featured_rank, poster_key
+FROM anime WHERE id = $1 FOR UPDATE
 `
 
 type AdminGetAnimeRow struct {
@@ -121,8 +328,11 @@ type AdminGetAnimeRow struct {
 	PublishedAt   pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	FeaturedRank  pgtype.Int2
+	PosterKey     pgtype.Text
 }
 
+// Прежний ключ постера берётся из этой строки (FOR UPDATE: параллельная замена ждёт).
 func (q *Queries) AdminGetAnime(ctx context.Context, id int64) (AdminGetAnimeRow, error) {
 	row := q.db.QueryRow(ctx, adminGetAnime, id)
 	var i AdminGetAnimeRow
@@ -139,8 +349,21 @@ func (q *Queries) AdminGetAnime(ctx context.Context, id int64) (AdminGetAnimeRow
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FeaturedRank,
+		&i.PosterKey,
 	)
 	return i, err
+}
+
+const adminGetAnimeIDBySlug = `-- name: AdminGetAnimeIDBySlug :one
+SELECT id FROM anime WHERE slug = $1
+`
+
+func (q *Queries) AdminGetAnimeIDBySlug(ctx context.Context, slug string) (int64, error) {
+	row := q.db.QueryRow(ctx, adminGetAnimeIDBySlug, slug)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const adminGetEpisode = `-- name: AdminGetEpisode :one
@@ -277,6 +500,152 @@ func (q *Queries) AdminListEpisodes(ctx context.Context, animeID int64) ([]Admin
 	return items, nil
 }
 
+const adminListGenres = `-- name: AdminListGenres :many
+SELECT g.id, g.slug, g.name, (SELECT count(*) FROM anime_genres x WHERE x.genre_id = g.id)::int AS uses
+FROM genres g ORDER BY g.name, g.id
+`
+
+type AdminListGenresRow struct {
+	ID   int64
+	Slug string
+	Name string
+	Uses int32
+}
+
+func (q *Queries) AdminListGenres(ctx context.Context) ([]AdminListGenresRow, error) {
+	rows, err := q.db.Query(ctx, adminListGenres)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminListGenresRow{}
+	for rows.Next() {
+		var i AdminListGenresRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Uses,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminListRelations = `-- name: AdminListRelations :many
+SELECT r.related_id, r.kind, a.slug, a.title, a.status
+FROM anime_relations r JOIN anime a ON a.id = r.related_id
+WHERE r.anime_id = $1 ORDER BY a.title, a.id
+`
+
+type AdminListRelationsRow struct {
+	RelatedID int64
+	Kind      RelationKind
+	Slug      string
+	Title     string
+	Status    ContentStatus
+}
+
+func (q *Queries) AdminListRelations(ctx context.Context, animeID int64) ([]AdminListRelationsRow, error) {
+	rows, err := q.db.Query(ctx, adminListRelations, animeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminListRelationsRow{}
+	for rows.Next() {
+		var i AdminListRelationsRow
+		if err := rows.Scan(
+			&i.RelatedID,
+			&i.Kind,
+			&i.Slug,
+			&i.Title,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminListStudios = `-- name: AdminListStudios :many
+SELECT s.id, s.slug, s.name, (SELECT count(*) FROM anime_studios x WHERE x.studio_id = s.id)::int AS uses
+FROM studios s ORDER BY s.name, s.id
+`
+
+type AdminListStudiosRow struct {
+	ID   int64
+	Slug string
+	Name string
+	Uses int32
+}
+
+func (q *Queries) AdminListStudios(ctx context.Context) ([]AdminListStudiosRow, error) {
+	rows, err := q.db.Query(ctx, adminListStudios)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminListStudiosRow{}
+	for rows.Next() {
+		var i AdminListStudiosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Uses,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminRenameGenre = `-- name: AdminRenameGenre :one
+UPDATE genres SET name = $2 WHERE id = $1 RETURNING slug
+`
+
+type AdminRenameGenreParams struct {
+	ID   int64
+	Name string
+}
+
+func (q *Queries) AdminRenameGenre(ctx context.Context, arg AdminRenameGenreParams) (string, error) {
+	row := q.db.QueryRow(ctx, adminRenameGenre, arg.ID, arg.Name)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
+const adminRenameStudio = `-- name: AdminRenameStudio :one
+UPDATE studios SET name = $2 WHERE id = $1 RETURNING slug
+`
+
+type AdminRenameStudioParams struct {
+	ID   int64
+	Name string
+}
+
+func (q *Queries) AdminRenameStudio(ctx context.Context, arg AdminRenameStudioParams) (string, error) {
+	row := q.db.QueryRow(ctx, adminRenameStudio, arg.ID, arg.Name)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
 const adminSetAnimeStatus = `-- name: AdminSetAnimeStatus :execrows
 UPDATE anime SET status = $1,
   published_at = CASE WHEN $1 = 'published'::content_status THEN coalesce(published_at, now()) ELSE NULL END,
@@ -311,6 +680,42 @@ type AdminSetEpisodeStatusParams struct {
 
 func (q *Queries) AdminSetEpisodeStatus(ctx context.Context, arg AdminSetEpisodeStatusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, adminSetEpisodeStatus, arg.Status, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const adminSetFeatured = `-- name: AdminSetFeatured :execrows
+
+UPDATE anime SET featured_rank = $1, updated_at = now() WHERE id = $2
+`
+
+type AdminSetFeaturedParams struct {
+	Rank pgtype.Int2
+	ID   int64
+}
+
+// Этап 4 (ADR 0008).
+func (q *Queries) AdminSetFeatured(ctx context.Context, arg AdminSetFeaturedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adminSetFeatured, arg.Rank, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const adminSetPoster = `-- name: AdminSetPoster :execrows
+UPDATE anime SET poster_key = $1, updated_at = now() WHERE id = $2
+`
+
+type AdminSetPosterParams struct {
+	Key pgtype.Text
+	ID  int64
+}
+
+func (q *Queries) AdminSetPoster(ctx context.Context, arg AdminSetPosterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adminSetPoster, arg.Key, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -364,6 +769,17 @@ func (q *Queries) AdminUpdateEpisode(ctx context.Context, arg AdminUpdateEpisode
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const enableAuditPurge = `-- name: EnableAuditPurge :exec
+SELECT set_config('goanime.audit_purge', 'on', true)
+`
+
+// CLI (goanime_migrator): записи журнала старше cutoff; удаление разрешает триггер только владельцу
+// при SET LOCAL goanime.audit_purge = 'on' (ADR 0008).
+func (q *Queries) EnableAuditPurge(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, enableAuditPurge)
+	return err
 }
 
 const insertAdminAudit = `-- name: InsertAdminAudit :exec
@@ -445,4 +861,45 @@ func (q *Queries) ListAdminAudit(ctx context.Context, arg ListAdminAuditParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPosterKeys = `-- name: ListPosterKeys :many
+SELECT slug, poster_key::text AS poster_key FROM anime WHERE poster_key IS NOT NULL
+`
+
+type ListPosterKeysRow struct {
+	Slug      string
+	PosterKey string
+}
+
+func (q *Queries) ListPosterKeys(ctx context.Context) ([]ListPosterKeysRow, error) {
+	rows, err := q.db.Query(ctx, listPosterKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPosterKeysRow{}
+	for rows.Next() {
+		var i ListPosterKeysRow
+		if err := rows.Scan(&i.Slug, &i.PosterKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeAdminAudit = `-- name: PurgeAdminAudit :execrows
+DELETE FROM admin_audit_log WHERE at < now() - make_interval(days => $1::int)
+`
+
+func (q *Queries) PurgeAdminAudit(ctx context.Context, days int32) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeAdminAudit, days)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

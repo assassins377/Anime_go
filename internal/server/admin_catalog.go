@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -36,6 +37,19 @@ type AdminCatalog interface {
 	DeleteEpisode(ctx context.Context, a manage.Actor, id int64) (int64, error)
 	Audit(ctx context.Context, before int64) ([]manage.AuditEntry, error)
 	LogAuth(ctx context.Context, a manage.Actor, action string, details map[string]any) error
+	// Этап 4 (ADR 0008).
+	Terms(ctx context.Context, k manage.TermKind) ([]manage.Term, error)
+	CreateTerm(ctx context.Context, a manage.Actor, k manage.TermKind, slug, name string) (int64, error)
+	RenameTerm(ctx context.Context, a manage.Actor, k manage.TermKind, id int64, name string) error
+	DeleteTerm(ctx context.Context, a manage.Actor, k manage.TermKind, id int64) error
+	AnimeLinks(ctx context.Context, id int64) (manage.Links, error)
+	SetTerms(ctx context.Context, a manage.Actor, id int64, genres, studios []int64) error
+	AddRelation(ctx context.Context, a manage.Actor, id int64, relatedSlug, kind string) error
+	DeleteRelation(ctx context.Context, a manage.Actor, id, relatedID int64) error
+	SetFeatured(ctx context.Context, a manage.Actor, id int64, rank int) error
+	SetPoster(ctx context.Context, a manage.Actor, id int64, img []byte, size int) (manage.PosterResult, error)
+	DeletePoster(ctx context.Context, a manage.Actor, id int64) (string, error)
+	PostersEnabled() bool
 }
 
 // adminKit — общие части входа, нужные страницам админки.
@@ -76,9 +90,15 @@ func (k *adminKit) logAuth(c echo.Context, tok, action string) {
 var adminNotices = map[string]string{
 	"created": "Создано.", "saved": "Сохранено.", "published": "Опубликовано.", "unpublished": "Снято с публикации.",
 	"deleted": "Удалено.", "ep_created": "Эпизод добавлен.", "nochange": "Изменений нет.",
+	"poster": "Постер загружен.", "poster_deleted": "Постер удалён.", "featured": "Позиция в подборке сохранена.",
+	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
 }
 var adminErrors = map[string]string{
 	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
+	"poster_format": "Файл не распознан как изображение JPEG, PNG или WebP.", "poster_big": "Файл или изображение слишком большие (до 5 МБ и 24 Мпикс).",
+	"poster_small": "Изображение слишком маленькое (сторона от 200 px).", "poster_busy": "Сейчас обрабатывается другой постер, повторите через минуту.",
+	"poster_none": "Выберите файл.", "poster_off": "Загрузка постеров выключена.", "in_use": "Нельзя удалить: используется в тайтлах.",
+	"featured_taken": "Эта позиция в подборке уже занята другим тайтлом.", "related_dup": "Такая связь уже есть.", "related_self": "Нельзя связать тайтл с самим собой.",
 }
 
 const reauthThrottledMsg = "Слишком много неверных кодов. Войдите заново."
@@ -94,6 +114,9 @@ func optionList(vals []string, labels map[string]string) []view.Option {
 	}
 	return out
 }
+
+var relationLabels = map[string]string{"sequel": "Сиквел", "prequel": "Приквел", "side_story": "Побочная история", "spin_off": "Спин-офф",
+	"movie": "Фильм", "alternative": "Альтернативная версия", "other": "Другое"}
 
 var (
 	kindLabels    = map[string]string{"tv": "TV-сериал", "movie": "Фильм", "ova": "OVA", "ona": "ONA"}
@@ -181,6 +204,35 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 			maxN = max(maxN, int(e.Number))
 		}
 		f.NewNumber = strconv.Itoa(maxN + 1)
+		// Этап 4: постер, подборка, жанры/студии, связи.
+		f.PostersEnabled, f.PosterMax = mc.PostersEnabled(), "5 МБ"
+		if a.PosterKey.Valid {
+			f.PosterURL = "/media/posters/" + a.PosterKey.String + ".jpg"
+		}
+		if a.FeaturedRank.Valid {
+			f.Featured = strconv.Itoa(int(a.FeaturedRank.Int16))
+		}
+		links, err := mc.AnimeLinks(ctx, aid)
+		if err != nil {
+			return f, err
+		}
+		for kind, dst := range map[manage.TermKind]*[]view.Check{manage.Genre: &f.Genres, manage.Studio: &f.Studios} {
+			terms, err := mc.Terms(ctx, kind)
+			if err != nil {
+				return f, err
+			}
+			sel := links.Genres
+			if kind == manage.Studio {
+				sel = links.Studios
+			}
+			for _, t := range terms {
+				*dst = append(*dst, view.Check{ID: t.ID, Name: t.Name, Checked: slices.Contains(sel, t.ID)})
+			}
+		}
+		for _, r := range links.Relations {
+			f.Relations = append(f.Relations, view.AdminRelation{RelatedID: r.RelatedID, Title: r.Title, Kind: relationLabels[string(r.Kind)], Published: r.Status == db.ContentStatusPublished})
+		}
+		f.RelKinds = optionList(manage.RelationKinds, relationLabels)
 		return f, nil
 	}
 	input := func(c echo.Context) manage.AnimeInput {
@@ -481,4 +533,5 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		}
 		return render(c, http.StatusOK, templates.AdminAudit(page("Журнал действий"), a))
 	}), k.mw...)
+	registerAdminStage4(e, k, h, id, notFound, redirect, reauth, loadAnime, animeForm, bar, page)
 }

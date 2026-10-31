@@ -196,6 +196,7 @@ templ AdminAnimeForm(p view.Page, f view.AdminAnimeForm) {
 					</form>
 				}
 			</section>
+			@animeExtras(f)
 			<section class="admin-section" aria-labelledby="ep-h">
 				<h2 id="ep-h">Эпизоды</h2>
 				if len(f.Episodes) == 0 {
@@ -323,4 +324,165 @@ templ AdminAudit(p view.Page, a view.AdminAudit) {
 			<nav class="admin-pager" aria-label="Страницы"><a href={ templ.SafeURL(a.Next) } rel="next">Старше →</a></nav>
 		}
 	}
+}
+
+// animeExtras — постер, «Подборка», жанры/студии, связи (ADR 0008).
+templ animeExtras(f view.AdminAnimeForm) {
+	<section class="admin-section" aria-labelledby="poster-h">
+		<h2 id="poster-h">Постер</h2>
+		if f.PosterURL != "" {
+			<img class="admin-poster" src={ f.PosterURL } alt="Текущий постер" width="200" loading="lazy"/>
+		} else {
+			<p class="meta">Постера нет — на сайте показывается заглушка.</p>
+		}
+		if f.PostersEnabled {
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/poster", f.ID)) } enctype="multipart/form-data" class="admin-form">
+				<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+				<label>
+					Файл JPEG, PNG или WebP, до { f.PosterMax }, сторона от 200 px
+					<input name="poster" type="file" accept="image/jpeg,image/png,image/webp" required/>
+				</label>
+				<p class="meta">Изображение перекодируется в JPEG до 600×900, метаданные (EXIF, геометки) удаляются.</p>
+				<button type="submit" class="btn">Загрузить</button>
+			</form>
+			if f.PosterURL != "" {
+				@reauthForm(fmt.Sprintf("/admin/anime/%d/poster/delete", f.ID), f.Bar.CSRF, "Удалить постер", true)
+			}
+		} else {
+			<p class="meta">Загрузка постеров выключена (APP_POSTER_UPLOAD_DIR не задан).</p>
+		}
+	</section>
+	<section class="admin-section" aria-labelledby="feat-h">
+		<h2 id="feat-h">Подборка на главной</h2>
+		<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/featured", f.ID)) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+			<label>
+				Позиция 1–100 (пусто — не в подборке)
+				<input name="rank" type="number" inputmode="numeric" min="1" max="100" value={ f.Featured }/>
+			</label>
+			@fieldErr(f.LinkErrors, "featured")
+			<button type="submit" class="btn">Сохранить позицию</button>
+		</form>
+	</section>
+	<section class="admin-section" aria-labelledby="terms-h">
+		<h2 id="terms-h">Жанры и студии</h2>
+		<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/terms", f.ID)) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+			<fieldset class="admin-checks">
+				<legend>Жанры</legend>
+				if len(f.Genres) == 0 {
+					<p class="meta">Жанров нет — добавьте на странице <a href="/admin/genres">Жанры</a>.</p>
+				}
+				for _, g := range f.Genres {
+					<label class="check"><input type="checkbox" name="genre" value={ fmt.Sprint(g.ID) } checked?={ g.Checked }/> { g.Name }</label>
+				}
+			</fieldset>
+			<fieldset class="admin-checks">
+				<legend>Студии</legend>
+				if len(f.Studios) == 0 {
+					<p class="meta">Студий нет — добавьте на странице <a href="/admin/studios">Студии</a>.</p>
+				}
+				for _, st := range f.Studios {
+					<label class="check"><input type="checkbox" name="studio" value={ fmt.Sprint(st.ID) } checked?={ st.Checked }/> { st.Name }</label>
+				}
+			</fieldset>
+			@fieldErr(f.LinkErrors, "terms")
+			<button type="submit" class="btn">Сохранить жанры и студии</button>
+		</form>
+	</section>
+	<section class="admin-section" aria-labelledby="rel-h">
+		<h2 id="rel-h">Связанные тайтлы</h2>
+		if len(f.Relations) == 0 {
+			<p class="meta">Связей нет.</p>
+		} else {
+			<ul class="admin-list">
+				for _, r := range f.Relations {
+					<li>
+						<a href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", r.RelatedID)) }>{ r.Title }</a>
+						<span class="meta">{ r.Kind }</span>
+						@statusBadge(r.Published)
+						<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/relations/%d/delete", f.ID, r.RelatedID)) } class="inline-form">
+							<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+							<button type="submit" class="btn btn-ghost">Убрать</button>
+						</form>
+					</li>
+				}
+			</ul>
+		}
+		<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/relations", f.ID)) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+			<div class="admin-grid">
+				<div>
+					<label for="rel-slug">Слаг связанного тайтла</label>
+					<input id="rel-slug" name="related" type="text" maxlength="128" required autocapitalize="none" spellcheck="false" value={ f.RelSlug }/>
+					@fieldErr(f.LinkErrors, "related")
+				</div>
+				<div>
+					<label for="rel-kind">Вид связи</label>
+					<select id="rel-kind" name="kind" required>
+						for _, o := range f.RelKinds {
+							<option value={ o.Value }>{ o.Label }</option>
+						}
+					</select>
+					@fieldErr(f.LinkErrors, "kind")
+				</div>
+			</div>
+			<button type="submit" class="btn">Добавить связь</button>
+		</form>
+	</section>
+}
+
+// AdminTerms — справочник жанров или студий.
+templ AdminTerms(p view.Page, t view.AdminTerms) {
+	@adminShell(t.Title, t.Bar) {
+		<h1>{ t.Title }</h1>
+		@adminNotice(t.Notice, t.Error)
+		if len(t.Items) == 0 {
+			<p class="meta">Пока пусто.</p>
+		} else {
+			<ul class="admin-list">
+				for _, it := range t.Items {
+					<li class="term-row">
+						<form method="post" action={ templ.SafeURL(fmt.Sprintf("%s/%d", t.Base, it.ID)) } class="inline-form term-rename">
+							<input type="hidden" name="_csrf" value={ t.Bar.CSRF }/>
+							<label class="visually-hidden" for={ fmt.Sprintf("name-%d", it.ID) }>Название</label>
+							<input id={ fmt.Sprintf("name-%d", it.ID) } name="name" type="text" maxlength="128" required value={ it.Name }/>
+							<button type="submit" class="btn btn-ghost">Переименовать</button>
+						</form>
+						<span class="meta"><code>{ it.Slug }</code> · тайтлов: { fmt.Sprint(it.Uses) }</span>
+						if errsIf(t, it.ID)["name"] != "" {
+							<span class="field-error">{ errsIf(t, it.ID)["name"] }</span>
+						}
+						if it.Uses == 0 {
+							@reauthForm(fmt.Sprintf("%s/%d/delete", t.Base, it.ID), t.Bar.CSRF, "Удалить", true)
+						}
+					</li>
+				}
+			</ul>
+		}
+		<h2>Добавить</h2>
+		<form method="post" action={ templ.SafeURL(t.Base) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ t.Bar.CSRF }/>
+			<div class="admin-grid">
+				<div>
+					<label for="slug">Слаг (потом не меняется)</label>
+					<input id="slug" name="slug" type="text" maxlength="64" required autocapitalize="none" spellcheck="false" value={ t.Slug }/>
+					@fieldErr(errsIf(t, 0), "slug")
+				</div>
+				<div>
+					<label for="name">Название</label>
+					<input id="name" name="name" type="text" maxlength="128" required value={ t.Name }/>
+					@fieldErr(errsIf(t, 0), "name")
+				</div>
+			</div>
+			<button type="submit" class="btn">Добавить</button>
+		</form>
+	}
+}
+
+func errsIf(t view.AdminTerms, id int64) map[string]string {
+	if t.EditID == id {
+		return t.Errors
+	}
+	return nil
 }

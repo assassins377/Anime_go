@@ -72,6 +72,8 @@ type Deps struct {
 	Admin AdminAuth
 	// AdminCatalog — админка каталога и журнал (ADR 0007); маршруты есть при Admin != nil, без каталога — 503.
 	AdminCatalog AdminCatalog
+	// PosterUploads — каталог загруженных постеров <key>.jpg (APP_POSTER_UPLOAD_DIR; nil — нет).
+	PosterUploads *os.Root
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
 	QueryTimeout time.Duration
 }
@@ -110,7 +112,8 @@ func New(d Deps) *echo.Echo {
 	e.Pre(headAsGet)
 	e.Use(staticCacheControl)
 	e.Use(middleware.Recover())
-	e.Use(middleware.BodyLimit(d.BodyLimit))
+	// Загрузка постера (админка) — свой предел (posterLimit), остальное — общий BodyLimit.
+	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{Limit: d.BodyLimit, Skipper: isPosterUpload}))
 	e.Use(securityHeaders(d.HSTS))
 	e.Use(ageGate)
 	e.HTTPErrorHandler = errorHandler(vf)
@@ -263,7 +266,7 @@ func New(d Deps) *echo.Echo {
 	registerAdmin(e, vf, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
-	registerPosters(e, d.PostersDir)
+	registerPosters(e, d.PostersDir, d.PosterUploads)
 	return e
 }
 

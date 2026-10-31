@@ -1,0 +1,122 @@
+package poster
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func pngOf(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	img.Set(0, 0, color.NRGBA{255, 0, 0, 0}) // прозрачный пиксель
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// bombPNG — заголовок PNG с огромными размерами (тело не нужно: отказ до декодирования).
+func bombPNG(t *testing.T, w, h uint32) []byte {
+	b := pngOf(t, 1, 1)
+	binary.BigEndian.PutUint32(b[16:], w)
+	binary.BigEndian.PutUint32(b[20:], h)
+	binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
+	return b
+}
+
+func TestProcess(t *testing.T) {
+	out, err := Process(bytes.NewReader(pngOf(t, 1000, 1000)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, f, err := image.DecodeConfig(bytes.NewReader(out))
+	if err != nil || f != "jpeg" || cfg.Width != 600 || cfg.Height != 600 {
+		t.Fatalf("%v %s %+v", err, f, cfg)
+	}
+	// Маленькие не увеличиваются.
+	out, _ = Process(bytes.NewReader(pngOf(t, 300, 200)))
+	if cfg, _, _ := image.DecodeConfig(bytes.NewReader(out)); cfg.Width != 300 || cfg.Height != 200 {
+		t.Fatalf("%+v", cfg)
+	}
+	// JPEG с EXIF (APP1): метаданные не переносятся.
+	var j bytes.Buffer
+	_ = jpeg.Encode(&j, image.NewRGBA(image.Rect(0, 0, 400, 600)), nil)
+	exif := append([]byte{0xFF, 0xE1, 0, 0}, []byte("Exif\x00\x00GPS-SECRET-LOCATION")...)
+	binary.BigEndian.PutUint16(exif[2:], uint16(len(exif)-2))
+	withExif := append(append([]byte{0xFF, 0xD8}, exif...), j.Bytes()[2:]...)
+	out, err = Process(bytes.NewReader(withExif))
+	if err != nil || bytes.Contains(out, []byte("Exif")) || bytes.Contains(out, []byte("GPS-SECRET")) {
+		t.Fatalf("EXIF: %v", err)
+	}
+	for name, c := range map[string]struct {
+		data []byte
+		want error
+	}{
+		"svg":       {[]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), ErrFormat},
+		"html":      {[]byte(`<html><script>alert(1)</script>`), ErrFormat},
+		"gif":       {[]byte("GIF89a\x01\x00\x01\x00"), ErrFormat},
+		"bad png":   {append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 100)...), ErrFormat},
+		"truncated": {pngOf(t, 400, 400)[:200], ErrFormat},
+		"bomb":      {bombPNG(t, 30000, 30000), ErrTooLarge},
+		"wide":      {bombPNG(t, 20000, 300), ErrTooLarge},
+		"small":     {pngOf(t, 100, 300), ErrTooSmall},
+		"big file":  {append(pngOf(t, 300, 300), make([]byte, MaxBytes)...), ErrTooLarge},
+	} {
+		if _, err := Process(bytes.NewReader(c.data)); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, ждали %v", name, err, c.want)
+		}
+	}
+}
+
+func TestProcessBusy(t *testing.T) {
+	sem <- struct{}{}
+	defer func() { <-sem }()
+	if _, err := Process(bytes.NewReader(pngOf(t, 300, 300))); !errors.Is(err, ErrBusy) {
+		t.Fatal(err)
+	}
+}
+
+func TestStore(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k1, err := s.Save([]byte("a"))
+	if err != nil || !KeyRe.MatchString(k1) {
+		t.Fatal(k1, err)
+	}
+	k2, _ := s.Save([]byte("b"))
+	if k1 == k2 {
+		t.Fatal("ключи совпали")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, k1+".jpg")); string(b) != "a" {
+		t.Fatal("содержимое")
+	}
+	if err := s.Remove(k1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(k1); err != nil {
+		t.Fatal("повторное удаление", err)
+	}
+	if err := s.Remove("../../etc/passwd"); err != nil {
+		t.Fatal(err)
+	}
+	ents, _ := os.ReadDir(dir)
+	if len(ents) != 1 || ents[0].Name() != k2+".jpg" {
+		t.Fatalf("остались файлы: %v", ents)
+	}
+	if _, err := Open(filepath.Join(dir, "nope")); err == nil {
+		t.Fatal("несуществующий каталог")
+	}
+}

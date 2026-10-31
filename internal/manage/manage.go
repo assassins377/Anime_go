@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/poster"
 )
 
 var (
@@ -48,7 +50,10 @@ type DB interface {
 }
 
 // Service — use case админки.
-type Service struct{ DB DB }
+type Service struct {
+	DB      DB
+	Posters *poster.Store // nil — загрузка постеров выключена (APP_POSTER_UPLOAD_DIR не задан)
+}
 
 const PageSize = 50
 
@@ -302,13 +307,19 @@ func (s Service) SetAnimePublished(ctx context.Context, a Actor, id int64, publi
 
 // DeleteAnime удаляет тайтл с эпизодами и связями (каскад).
 func (s Service) DeleteAnime(ctx context.Context, a Actor, id int64) error {
-	return s.tx(ctx, func(q *db.Queries) error {
+	var oldPoster string
+	err := s.tx(ctx, func(q *db.Queries) error {
 		r, err := q.AdminDeleteAnime(ctx, id)
 		if err != nil {
 			return err
 		}
+		oldPoster = r.PosterKey.String
 		return audit(ctx, q, a, "anime.delete", "anime", id, map[string]any{"slug": r.Slug, "title": r.Title})
 	})
+	if err == nil {
+		s.removePoster(oldPoster)
+	}
+	return err
 }
 
 // Episode — эпизод с названием тайтла.
@@ -422,4 +433,8 @@ func (s Service) LogAuth(ctx context.Context, a Actor, action string, details ma
 		return q.InsertAdminAudit(ctx, db.InsertAdminAuditParams{ActorID: pgtype.Int8{Int64: a.ID, Valid: a.ID != 0}, Actor: a.Name, Action: action,
 			ObjectType: "admin_user", ObjectID: pgtype.Int8{Int64: a.ID, Valid: a.ID != 0}, Ip: a.IP, Details: b})
 	})
+}
+
+func logRemoveErr(key string, err error) {
+	slog.Error("poster: не удалось удалить старый файл", "key", key, "err", err)
 }

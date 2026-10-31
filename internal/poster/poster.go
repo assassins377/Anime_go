@@ -1,0 +1,169 @@
+// Package poster — приём постеров из админки (L2, этап 4, ADR 0008): проверка по сигнатуре и фактическому
+// декодированию, ограничения размера и числа пикселей, перекодирование в JPEG (метаданные EXIF/ICC/XMP
+// не переносятся), случайное имя файла, хранение вне web root (отдаёт приложение за ageGate).
+package poster
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+
+	"golang.org/x/image/draw"
+	"golang.org/x/image/webp"
+)
+
+const (
+	MaxBytes  = 5 << 20    // размер файла
+	MaxPixels = 24_000_000 // ширина×высота исходника (~96 МБ RGBA при декодировании)
+	MaxSide   = 10000
+	MinSide   = 200
+	OutW      = 600 // постер вписывается в 600×900, меньшие не увеличиваются
+	OutH      = 900
+	Quality   = 85
+)
+
+var (
+	ErrFormat   = errors.New("poster: нужен JPEG, PNG или WebP")
+	ErrTooLarge = errors.New("poster: слишком большой файл или изображение")
+	ErrTooSmall = errors.New("poster: изображение меньше 200 px по стороне")
+	ErrBusy     = errors.New("poster: обрабатывается другой постер")
+)
+
+// KeyRe — имя файла постера в хранилище: <32 hex>.jpg.
+var KeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// sem — одна обработка за раз (сервер: 1 CPU, 2 ГБ RAM).
+var sem = make(chan struct{}, 1)
+
+// Process читает не больше MaxBytes, определяет формат по сигнатуре (не по имени и Content-Type клиента),
+// проверяет размеры до полного декодирования, декодирует, уменьшает и кодирует в JPEG.
+func Process(r io.Reader) ([]byte, error) {
+	select {
+	case sem <- struct{}{}:
+		defer func() { <-sem }()
+	default:
+		return nil, ErrBusy
+	}
+	data, err := io.ReadAll(io.LimitReader(r, MaxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxBytes {
+		return nil, ErrTooLarge
+	}
+	var cfgFn func(io.Reader) (image.Config, error)
+	var decFn func(io.Reader) (image.Image, error)
+	switch http.DetectContentType(data) {
+	case "image/jpeg":
+		cfgFn, decFn = jpeg.DecodeConfig, jpeg.Decode
+	case "image/png":
+		cfgFn, decFn = png.DecodeConfig, png.Decode
+	case "image/webp":
+		cfgFn, decFn = webp.DecodeConfig, webp.Decode
+	default:
+		return nil, ErrFormat
+	}
+	cfg, err := cfgFn(bytes.NewReader(data))
+	if err != nil {
+		return nil, ErrFormat
+	}
+	if cfg.Width > MaxSide || cfg.Height > MaxSide || cfg.Width*cfg.Height > MaxPixels {
+		return nil, ErrTooLarge
+	}
+	if cfg.Width < MinSide || cfg.Height < MinSide {
+		return nil, ErrTooSmall
+	}
+	src, err := decFn(bytes.NewReader(data))
+	if err != nil {
+		return nil, ErrFormat
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w*OutH > h*OutW { // шире пропорции 2:3 — по ширине
+		if w > OutW {
+			h, w = h*OutW/w, OutW
+		}
+	} else if h > OutH {
+		w, h = w*OutH/h, OutH
+	}
+	w, h = max(w, 1), max(h, 1)
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src) // прозрачность → белый фон
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Over, nil)
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: Quality}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// Store — каталог загруженных постеров (APP_POSTER_UPLOAD_DIR), доступ через os.Root.
+type Store struct {
+	Root *os.Root
+}
+
+// Open открывает каталог (должен существовать и быть доступен на запись).
+func Open(dir string) (*Store, error) {
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("poster: каталог загрузок: %w", err)
+	}
+	return &Store{Root: r}, nil
+}
+
+func newKey() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// Save записывает файл атомарно (временный файл → fsync → rename) под новым случайным ключом.
+func (s *Store) Save(img []byte) (string, error) {
+	key, err := newKey()
+	if err != nil {
+		return "", err
+	}
+	tmp := ".tmp-" + key
+	f, err := s.Root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(img)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = s.Root.Rename(tmp, key+".jpg")
+	}
+	if err != nil {
+		_ = s.Root.Remove(tmp)
+		return "", err
+	}
+	return key, nil
+}
+
+// Remove удаляет файл постера (отсутствующий — не ошибка).
+func (s *Store) Remove(key string) error {
+	if !KeyRe.MatchString(key) {
+		return nil
+	}
+	if err := s.Root.Remove(key + ".jpg"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}

@@ -22,6 +22,7 @@ import (
 	"goanime/internal/flags"
 	"goanime/internal/home"
 	"goanime/internal/manage"
+	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
 	"goanime/web/view"
@@ -72,6 +73,19 @@ func run() error {
 		}
 		deps.DB = pool
 		q := db.New(pool)
+		var posters *poster.Store
+		if cfg.PosterUploadDir != "" {
+			if posters, err = poster.Open(cfg.PosterUploadDir); err != nil {
+				return err
+			}
+			deps.PosterUploads = posters.Root
+			keys, err := manage.Service{DB: pool}.PosterKeys(ctx)
+			if err != nil {
+				return errors.New("poster keys: " + err.Error())
+			}
+			view.SetUploadedPosters(keys)
+			slog.Info("загруженные постеры", "count", len(keys))
+		}
 		deps.Home = home.Service{Q: q}
 		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}}
 		deps.Pages = catalog.Service{Q: q}
@@ -81,7 +95,7 @@ func run() error {
 				return err
 			}
 			deps.Admin = auth.Service{Q: q, Box: box}
-			deps.AdminCatalog = manage.Service{DB: pool}
+			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
 			slog.Info("admin login enabled (APP_ADMIN=true)")
 		}
 	} else {

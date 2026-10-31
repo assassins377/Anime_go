@@ -26,6 +26,8 @@ type Config struct {
 	StaticDir       string
 	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт приложение по /media/posters/ за ageGate).
 	PostersDir string
+	// PosterUploadDir — каталог постеров, загружаемых в админке (APP_POSTER_UPLOAD_DIR; вне web root, запись — только приложение; ADR 0008).
+	PosterUploadDir string
 	// BaseURL — внешний адрес сайта для robots.txt и sitemap.xml (без завершающего /).
 	BaseURL string
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
@@ -62,15 +64,16 @@ var bodyLimitRe = regexp.MustCompile(`^[1-9][0-9]*[BKMGTP]?$`)
 // Load reads configuration from the environment and validates it.
 func Load() (Config, error) {
 	c := Config{
-		Env:         os.Getenv("APP_ENV"),
-		Addr:        getenv("APP_ADDR", "127.0.0.1:8081"),
-		DatabaseURL: os.Getenv("APP_DATABASE_URL"),
-		BodyLimit:   getenv("APP_BODY_LIMIT", "1M"),
-		FlagsPath:   getenv("APP_FLAGS", "config/flags.yaml"),
-		StaticDir:   getenv("APP_STATIC_DIR", "web/static"),
-		PostersDir:  os.Getenv("APP_POSTERS_DIR"),
-		BaseURL:     strings.TrimRight(getenv("APP_BASE_URL", "http://127.0.0.1:8081"), "/"),
-		HSTS:        os.Getenv("APP_HSTS") == "true",
+		Env:             os.Getenv("APP_ENV"),
+		Addr:            getenv("APP_ADDR", "127.0.0.1:8081"),
+		DatabaseURL:     os.Getenv("APP_DATABASE_URL"),
+		BodyLimit:       getenv("APP_BODY_LIMIT", "1M"),
+		FlagsPath:       getenv("APP_FLAGS", "config/flags.yaml"),
+		StaticDir:       getenv("APP_STATIC_DIR", "web/static"),
+		PostersDir:      os.Getenv("APP_POSTERS_DIR"),
+		PosterUploadDir: os.Getenv("APP_POSTER_UPLOAD_DIR"),
+		BaseURL:         strings.TrimRight(getenv("APP_BASE_URL", "http://127.0.0.1:8081"), "/"),
+		HSTS:            os.Getenv("APP_HSTS") == "true",
 	}
 	if !Envs[c.Env] {
 		return c, fmt.Errorf("config: APP_ENV должен быть dev, staging или production, получено %q", c.Env)

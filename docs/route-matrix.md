@@ -52,6 +52,20 @@
 | `/admin/episodes/{id}/publish` | POST | сессия с подтверждённым TOTP; публикация + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/episodes/{id}/unpublish` | POST | сессия с подтверждённым TOTP + повторный код TOTP; снятие + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/episodes/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; удаление + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/terms` | POST | сессия с подтверждённым TOTP; жанры и студии тайтла + журнал (ADR 0008) | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/featured` | POST | сессия с подтверждённым TOTP; позиция в «Подборке» + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/relations` | POST | сессия с подтверждённым TOTP; новая связь + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/relations/{rid}/delete` | POST | сессия с подтверждённым TOTP; связь убрана + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/poster` | POST | сессия с подтверждённым TOTP; multipart до 5 МБ, проверка декодированием, перекодирование в JPEG + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/poster/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/genres` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
+| `/admin/genres` | POST | сессия с подтверждённым TOTP; новый жанр + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/genres/{id}` | POST | сессия с подтверждённым TOTP; переименование + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/genres/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; только неиспользуемый + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/studios` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
+| `/admin/studios` | POST | сессия с подтверждённым TOTP; новая студия + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/studios/{id}` | POST | сессия с подтверждённым TOTP; переименование + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/studios/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; только неиспользуемая + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/audit` | GET | сессия с подтверждённым TOTP; журнал только для чтения | — | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |

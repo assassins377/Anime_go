@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Flags — видимость элементов матрицы 1.3 (только то, что нужно шаблонам).
@@ -206,8 +207,48 @@ func LoadPosters(dir string) (int, error) {
 
 var posterSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// Cover — постер тайтла, если он загружен, иначе SVG-заглушка по id.
+// Загруженные из админки постеры (ADR 0008): slug → случайный ключ файла <key>.jpg.
+var (
+	uploadedMu sync.RWMutex
+	uploaded   = map[string]string{}
+)
+
+// SetUploadedPosters заменяет карту загруженных постеров (при старте, из БД).
+func SetUploadedPosters(m map[string]string) {
+	uploadedMu.Lock()
+	defer uploadedMu.Unlock()
+	uploaded = make(map[string]string, len(m))
+	for k, v := range m {
+		uploaded[k] = v
+	}
+}
+
+// SetUploadedPoster — постер тайтла загружен (key) или удалён (key == "").
+func SetUploadedPoster(slug, key string) {
+	uploadedMu.Lock()
+	defer uploadedMu.Unlock()
+	if key == "" {
+		delete(uploaded, slug)
+	} else {
+		uploaded[slug] = key
+	}
+}
+
+// UploadedPosterURL — адрес загруженного постера ("" — нет).
+func UploadedPosterURL(slug string) string {
+	uploadedMu.RLock()
+	defer uploadedMu.RUnlock()
+	if k, ok := uploaded[slug]; ok {
+		return PosterPrefix + k + ".jpg"
+	}
+	return ""
+}
+
+// Cover — постер тайтла (загруженный в админке, затем файл <slug>.webp), иначе SVG-заглушка по id.
 func Cover(id int64, slug string) string {
+	if u := UploadedPosterURL(slug); u != "" {
+		return u
+	}
 	if posters[slug] {
 		return PosterPrefix + slug + ".webp"
 	}

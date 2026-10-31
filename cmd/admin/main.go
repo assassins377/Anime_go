@@ -10,26 +10,33 @@
 //	admin delete <имя>    — удаление учётки и её сессий
 //	admin list            — список (имя, заблокирована, создана, активных сессий)
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
+//	admin audit-purge     — удаление записей журнала старше AUDIT_RETENTION_DAYS (по умолчанию 365, минимум 30)
+//
+// Каждое изменяющее действие пишется в admin_audit_log той же транзакцией (ADR 0008): автор — «cli:<пользователь ОС>»,
+// без паролей и кодов.
 package main
 
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
 	"goanime/internal/migrate"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -63,7 +70,7 @@ func run(args []string) error {
 		if name, ok = auth.NormalizeUsername(args[1]); !ok {
 			return errors.New("имя: 3–32 символа a-z 0-9 . _ -, начинается с буквы или цифры")
 		}
-	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup") {
+	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge") {
 		return errors.New(usage)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -74,6 +81,36 @@ func run(args []string) error {
 	}
 	defer conn.Close(context.Background())
 	q := db.New(conn)
+	// tx — действие и запись журнала атомарно; n == 0 (учётка не найдена) — откат без записи.
+	tx := func(action string, f func(q *db.Queries) (n int64, id int64, det map[string]any, err error)) (int64, error) {
+		t, err := conn.Begin(ctx)
+		if err != nil {
+			return 0, err
+		}
+		defer t.Rollback(ctx) //nolint:errcheck
+		qt := q.WithTx(t)
+		n, id, det, err := f(qt)
+		if err != nil || n == 0 {
+			return n, err
+		}
+		if det == nil {
+			det = map[string]any{}
+		}
+		if name != "" {
+			det["username"] = name
+		}
+		if err := audit(ctx, qt, action, id, det); err != nil {
+			return 0, fmt.Errorf("журнал: %w", err)
+		}
+		return n, t.Commit(ctx)
+	}
+	uid := func(qt *db.Queries) (int64, error) {
+		u, err := qt.GetAdminUserByUsername(ctx, name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil
+		}
+		return u.ID, err
+	}
 	one := func(n int64, err error, what string) error {
 		if err != nil {
 			return err
@@ -83,6 +120,17 @@ func run(args []string) error {
 		}
 		fmt.Printf("%s: %s\n", name, what)
 		return nil
+	}
+	// byName — действие над существующей учёткой: id для журнала, затем f.
+	byName := func(action string, f func(qt *db.Queries) (map[string]any, error)) (int64, error) {
+		return tx(action, func(qt *db.Queries) (int64, int64, map[string]any, error) {
+			id, err := uid(qt)
+			if err != nil || id == 0 {
+				return 0, 0, nil, err
+			}
+			det, err := f(qt)
+			return 1, id, det, err
+		})
 	}
 	switch cmd {
 	case "create", "passwd":
@@ -95,62 +143,64 @@ func run(args []string) error {
 			return err
 		}
 		if cmd == "create" {
-			if _, err := q.CreateAdminUser(ctx, db.CreateAdminUserParams{Username: name, PasswordHash: h}); err != nil {
+			if _, err := tx("admin.create", func(qt *db.Queries) (int64, int64, map[string]any, error) {
+				id, err := qt.CreateAdminUser(ctx, db.CreateAdminUserParams{Username: name, PasswordHash: h})
+				return 1, id, nil, err
+			}); err != nil {
 				return fmt.Errorf("создание: %w", err)
 			}
 			fmt.Printf("%s: создана\n", name)
 			return nil
 		}
-		tx, err := conn.Begin(ctx)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback(ctx) //nolint:errcheck
-		qt := q.WithTx(tx)
-		n, err := qt.SetAdminPassword(ctx, db.SetAdminPasswordParams{Username: name, PasswordHash: h})
-		if err == nil && n > 0 {
-			_, err = qt.RevokeAdminUserSessions(ctx, name)
-		}
-		if err == nil && n > 0 {
-			err = tx.Commit(ctx)
-		}
+		n, err := byName("admin.passwd", func(qt *db.Queries) (map[string]any, error) {
+			if _, err := qt.SetAdminPassword(ctx, db.SetAdminPasswordParams{Username: name, PasswordHash: h}); err != nil {
+				return nil, err
+			}
+			r, err := qt.RevokeAdminUserSessions(ctx, name)
+			return map[string]any{"sessions_revoked": r}, err
+		})
 		return one(n, err, "пароль изменён, сессии отозваны")
 	case "disable", "enable":
-		n, err := q.SetAdminDisabled(ctx, db.SetAdminDisabledParams{Username: name, Disabled: cmd == "disable"})
-		if err == nil && n > 0 && cmd == "disable" {
-			_, err = q.RevokeAdminUserSessions(ctx, name)
-		}
+		n, err := byName("admin."+cmd, func(qt *db.Queries) (map[string]any, error) {
+			if _, err := qt.SetAdminDisabled(ctx, db.SetAdminDisabledParams{Username: name, Disabled: cmd == "disable"}); err != nil {
+				return nil, err
+			}
+			if cmd == "enable" {
+				return nil, nil
+			}
+			r, err := qt.RevokeAdminUserSessions(ctx, name)
+			return map[string]any{"sessions_revoked": r}, err
+		})
 		return one(n, err, map[string]string{"disable": "заблокирована, сессии отозваны", "enable": "разблокирована"}[cmd])
 	case "revoke":
-		if _, err := q.GetAdminUserByUsername(ctx, name); err != nil {
-			return one(0, nil, "")
+		var r int64
+		n, err := byName("admin.revoke", func(qt *db.Queries) (map[string]any, error) {
+			var err error
+			r, err = qt.RevokeAdminUserSessions(ctx, name)
+			return map[string]any{"sessions_revoked": r}, err
+		})
+		if err != nil || n == 0 {
+			return one(n, err, "")
 		}
-		n, err := q.RevokeAdminUserSessions(ctx, name)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("%s: отозвано сессий: %d\n", name, n)
+		fmt.Printf("%s: отозвано сессий: %d\n", name, r)
 		return nil
 	case "totp-reset":
-		tx, err := conn.Begin(ctx)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback(ctx) //nolint:errcheck
-		qt := q.WithTx(tx)
-		n, err := qt.ResetAdminTOTP(ctx, name)
-		if err == nil && n > 0 {
-			_, err = qt.DeleteAdminRecoveryCodes(ctx, name)
-		}
-		if err == nil && n > 0 {
-			_, err = qt.RevokeAdminUserSessions(ctx, name)
-		}
-		if err == nil && n > 0 {
-			err = tx.Commit(ctx)
-		}
+		n, err := byName("admin.totp_reset", func(qt *db.Queries) (map[string]any, error) {
+			if _, err := qt.ResetAdminTOTP(ctx, name); err != nil {
+				return nil, err
+			}
+			if _, err := qt.DeleteAdminRecoveryCodes(ctx, name); err != nil {
+				return nil, err
+			}
+			r, err := qt.RevokeAdminUserSessions(ctx, name)
+			return map[string]any{"sessions_revoked": r}, err
+		})
 		return one(n, err, "TOTP сброшен, коды восстановления удалены, сессии отозваны")
 	case "delete":
-		n, err := q.DeleteAdminUser(ctx, name)
+		n, err := byName("admin.delete", func(qt *db.Queries) (map[string]any, error) {
+			_, err := qt.DeleteAdminUser(ctx, name)
+			return nil, err
+		})
 		return one(n, err, "удалена")
 	case "list":
 		us, err := q.ListAdminUsers(ctx)
@@ -163,18 +213,100 @@ func run(args []string) error {
 		fmt.Printf("всего: %d\n", len(us))
 		return nil
 	case "cleanup":
-		s, err := q.DeleteStaleAdminSessions(ctx)
-		if err != nil {
-			return err
-		}
-		t, err := q.DeleteStaleLoginThrottle(ctx)
+		var s, t int64
+		_, err := tx("admin.cleanup", func(qt *db.Queries) (int64, int64, map[string]any, error) {
+			var err error
+			if s, err = qt.DeleteStaleAdminSessions(ctx); err != nil {
+				return 0, 0, nil, err
+			}
+			if t, err = qt.DeleteStaleLoginThrottle(ctx); err != nil {
+				return 0, 0, nil, err
+			}
+			if s+t == 0 {
+				return 0, 0, nil, nil // нечего убирать — без записи в журнал
+			}
+			return 1, 0, map[string]any{"sessions": s, "throttle": t}, nil
+		})
 		if err != nil {
 			return err
 		}
 		fmt.Printf("удалено сессий: %d, счётчиков: %d\n", s, t)
 		return nil
+	case "audit-purge":
+		days, err := retentionDays(os.Getenv("AUDIT_RETENTION_DAYS"))
+		if err != nil {
+			return err
+		}
+		var purged int64
+		if _, err := tx("audit.purge", func(qt *db.Queries) (int64, int64, map[string]any, error) {
+			if err := qt.EnableAuditPurge(ctx); err != nil {
+				return 0, 0, nil, err
+			}
+			var err error
+			if purged, err = qt.PurgeAdminAudit(ctx, int32(days)); err != nil {
+				return 0, 0, nil, err
+			}
+			// Запись об очистке — всегда (в том числе «удалено 0»), чтобы был виден сам факт проверки.
+			return 1, 0, map[string]any{"deleted": purged, "retention_days": days}, nil
+		}); err != nil {
+			return err
+		}
+		fmt.Printf("журнал: удалено записей старше %d дн.: %d\n", days, purged)
+		return nil
 	}
 	return errors.New(usage)
+}
+
+// retentionDays — срок хранения журнала: пусто — 365, допустимо 30–36500.
+func retentionDays(v string) (int, error) {
+	if v == "" {
+		return 365, nil
+	}
+	d, err := strconv.Atoi(v)
+	if err != nil || d < 30 || d > 36500 {
+		return 0, errors.New("AUDIT_RETENTION_DAYS: целое число дней от 30 до 36500")
+	}
+	return d, nil
+}
+
+// cliActor — «cli:<пользователь>»: SUDO_USER (кто вызвал sudo), иначе USER/LOGNAME, иначе uid.
+func cliActor() string {
+	u := os.Getenv("SUDO_USER")
+	if u == "" {
+		u = os.Getenv("USER")
+	}
+	if u == "" {
+		u = os.Getenv("LOGNAME")
+	}
+	if u == "" {
+		u = "uid" + strconv.Itoa(os.Getuid())
+	}
+	var b strings.Builder
+	for _, r := range u {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			b.WriteRune(r)
+		}
+		if b.Len() >= 56 {
+			break
+		}
+	}
+	if b.Len() == 0 {
+		return "cli"
+	}
+	return "cli:" + b.String()
+}
+
+func audit(ctx context.Context, q *db.Queries, action string, id int64, det map[string]any) error {
+	b, err := json.Marshal(det)
+	if err != nil {
+		return err
+	}
+	ot := ""
+	if id != 0 {
+		ot = "admin_user"
+	}
+	return q.InsertAdminAudit(ctx, db.InsertAdminAuditParams{Actor: cliActor(), Action: action, ObjectType: ot,
+		ObjectID: pgtype.Int8{Int64: id, Valid: id != 0}, Details: b})
 }
 
 // readPassword: на терминале — запрос дважды без эха (stty), иначе — первая строка stdin.

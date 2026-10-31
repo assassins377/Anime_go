@@ -66,6 +66,9 @@ jobs:
           grep -E -- '--- PASS: TestPrivilegeMatrix' /tmp/migtest.log
           grep -E -- '--- PASS: TestAppRoleRuntime' /tmp/migtest.log
           grep -E -- '--- PASS: TestAdminCatalogAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestAdminStage4AsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestAuditPurge' /tmp/migtest.log
+          grep -E -- '--- PASS: TestAdminCLIAudit' /tmp/migtest.log
           grep -E -- '--- PASS: TestSearchPlansUseTrigramIndex' /tmp/migtest.log
       - name: Privileges report
         run: psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/db/inspect-privileges.sql

@@ -20,6 +20,11 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ReadOnlyPaths=/opt/anime_go
+# Постеры из админки (ADR 0008): единственный каталог с записью; вне web root, Caddy доступа не имеет.
+# Значение из .env (EnvironmentFile) имеет приоритет.
+Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
+ReadWritePaths=/opt/anime_go/media/uploads
+UMask=0027
 
 [Install]
 WantedBy=multi-user.target

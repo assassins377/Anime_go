@@ -64,6 +64,55 @@ type AdminAnimeForm struct {
 	NewNumber string // предлагаемый номер следующего эпизода
 	EpErrors  map[string]string
 	EpTitle   string
+
+	// Этап 4 (ADR 0008).
+	PostersEnabled bool
+	PosterURL      string // "" — постера нет (на сайте заглушка)
+	PosterMax      string // «5 МБ»
+	Featured       string // позиция в «Подборке» ("" — нет)
+	Genres         []Check
+	Studios        []Check
+	Relations      []AdminRelation
+	RelKinds       []Option
+	LinkErrors     map[string]string
+	RelSlug        string
+}
+
+// Check — флажок (жанр/студия тайтла).
+type Check struct {
+	ID      int64
+	Name    string
+	Checked bool
+}
+
+// AdminRelation — связь тайтла.
+type AdminRelation struct {
+	RelatedID int64
+	Title     string
+	Kind      string
+	Published bool
+}
+
+// AdminTerm — жанр или студия в списке.
+type AdminTerm struct {
+	ID   int64
+	Slug string
+	Name string
+	Uses int
+}
+
+// AdminTerms — /admin/genres и /admin/studios.
+type AdminTerms struct {
+	Bar    AdminBar
+	Notice string
+	Error  string
+	Base   string // /admin/genres | /admin/studios
+	Title  string // «Жанры» | «Студии»
+	Items  []AdminTerm
+	Errors map[string]string
+	Slug   string
+	Name   string
+	EditID int64 // строка с ошибкой переименования
 }
 
 // AdminEpisodeForm — /admin/episodes/{id}.

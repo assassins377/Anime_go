@@ -66,6 +66,10 @@ bin/admin cleanup          # старые сессии и счётчики не�
 
 Админка каталога (ADR 0007): `/admin` — тайтлы (поиск, «Добавить тайтл»), карточка тайтла — правка, публикация, эпизоды, удаление; `/admin/audit` — журнал действий (время UTC). Новый тайтл и эпизод создаются черновиком и на сайте не видны до «Опубликовать». **Снятие с публикации и удаление** спрашивают текущий код из приложения-аутентификатора (каждый код — один раз; 5 неверных — выход). Журнал из приложения изменить нельзя; посмотреть из консоли: `set -a && . ./.env && set +a && docker compose exec -T db psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT at, actor, action, object_type, object_id FROM admin_audit_log ORDER BY id DESC LIMIT 20'`.
 
+Постеры, жанры, студии, связи, «Подборка» (ADR 0008): постер загружается на карточке тайтла (JPEG/PNG/WebP до 5 МБ; сохраняется перекодированный JPEG до 600×900 в `/opt/anime_go/media/uploads/posters/<случайный ключ>.jpg`, каталог создаёт `install.sh`, запись — только `goanime`). **Этот каталог не входит в `scripts/backup.sh`** — копировать отдельно (`tar -C /opt/anime_go/media -czf posters.tgz uploads`). Справочники — `/admin/genres`, `/admin/studios`.
+
+Обслуживание: `goanime-maintenance.timer` раз в сутки запускает `bin/admin cleanup` и `bin/admin audit-purge` (журнал старше 365 дней; срок — `systemctl edit goanime-maintenance` → `[Service]` `Environment=AUDIT_RETENTION_DAYS=730`, допустимо 30–36500). Проверка: `systemctl list-timers goanime-maintenance.timer`, `journalctl -u goanime-maintenance`. Вручную: `set -a; . ./.env.migrate; set +a; bin/admin audit-purge`. Каждое действие `bin/admin` (кроме `list`) записывается в журнал с автором `cli:<пользователь>`.
+
 Лимиты: 5 неудач на имя за 15 мин — имя временно заперто (сообщение то же, что при неверном пароле); 20 неудач с адреса за 15 мин — 429. Сессия: 12 ч максимум, 30 мин простоя. Логи: `journalctl -u goanime | grep "admin login"`.
 
 ## Постеры (только тестовый сервер)

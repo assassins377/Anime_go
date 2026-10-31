@@ -48,3 +48,14 @@
 .audit-details{margin:0;max-width:100%;overflow-x:auto;white-space:pre-wrap;word-break:break-all;font-size:13px}
 .admin-pager{display:flex;justify-content:space-between;gap:var(--space-4);margin-top:var(--space-4)}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Этап 4 (ADR 0008). */
+.admin-poster{display:block;width:min(200px,50vw);height:auto;border-radius:var(--radius-sm);border:1px solid var(--color-line)}
+.admin-checks{border:1px solid var(--color-line);border-radius:var(--radius-sm);padding:var(--space-3);display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4)}
+.admin-checks legend{font-weight:600;padding:0 var(--space-2)}
+.admin-form label.check{flex-direction:row;align-items:center;font-weight:400;gap:var(--space-2);min-height:44px}
+.admin-form label.check input{width:auto}
+.inline-form{display:inline-flex;gap:var(--space-2);margin:0;align-items:center}
+.term-rename{flex:1 1 260px}
+.term-rename input{flex:1 1 auto;min-width:0;padding:var(--space-2);border:1px solid var(--color-line);border-radius:var(--radius-sm);font-size:16px;background:var(--color-bg);color:var(--color-text)}
+.term-row .reauth{flex-direction:row;flex-wrap:wrap;align-items:flex-end;margin-top:0}
+.term-row .reauth label{flex:1 1 160px}
