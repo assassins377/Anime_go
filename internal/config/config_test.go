@@ -123,6 +123,12 @@ func TestAdminFlag(t *testing.T) {
 	if _, err := Load(); err == nil {
 		t.Fatal("короткий APP_TOTP_KEY принят")
 	}
+	for _, bad := range []string{"не base64!", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYx", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZQ=="} {
+		t.Setenv("APP_TOTP_KEY", bad) // не base64 / 33 байта / 31 байт
+		if _, err := Load(); err == nil || strings.Contains(err.Error(), bad) {
+			t.Fatalf("APP_TOTP_KEY %q: %v (принят или значение попало в ошибку)", bad, err)
+		}
+	}
 	t.Setenv("APP_TOTP_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 	if c, err := Load(); err != nil || !c.Admin || len(c.TOTPKey) != 32 {
 		t.Fatalf("APP_ADMIN=true: %v %v", c.Admin, err)

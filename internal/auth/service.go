@@ -33,8 +33,8 @@ type Store interface {
 	GetAdminSession(ctx context.Context, tokenHash []byte) (db.GetAdminSessionRow, error)
 	TouchAdminSession(ctx context.Context, tokenHash []byte) error
 	RevokeAdminSession(ctx context.Context, tokenHash []byte) error
-	LoginFailures(ctx context.Context, arg db.LoginFailuresParams) (int32, error)
-	RecordLoginFailure(ctx context.Context, arg db.RecordLoginFailureParams) error
+	ReserveLoginAttempt(ctx context.Context, arg db.ReserveLoginAttemptParams) (int32, error)
+	RefundLoginAttempt(ctx context.Context, key string) error
 	ClearLoginFailures(ctx context.Context, key string) error
 	CreateAdminSessionMFA(ctx context.Context, arg db.CreateAdminSessionMFAParams) error
 	SetSessionTOTPPending(ctx context.Context, arg db.SetSessionTOTPPendingParams) error
@@ -77,7 +77,9 @@ func (p Policy) withDefaults() Policy {
 
 // Service — вход, проверка и отзыв сессий.
 type Service struct {
-	Q      Store
+	Q Store
+	// Verify — проверка пароля (nil — VerifyPassword); подменяется в тестах, чтобы считать проверки Argon2id.
+	Verify func(password, encoded string) (bool, error)
 	Box    *Box // шифрование секретов TOTP (APP_TOTP_KEY); nil — второй фактор недоступен
 	Policy Policy
 	Now    func() time.Time // для тестов; nil — time.Now
@@ -139,32 +141,33 @@ func (s Service) Login(ctx context.Context, username, password, ipKey string) (s
 	if len(ik) > 100 {
 		ik = ik[:100]
 	}
-	n, err := s.Q.LoginFailures(ctx, db.LoginFailuresParams{Key: ik, WindowSecs: win})
-	if err != nil {
-		return "", fmt.Errorf("auth: throttle: %w", err)
-	}
-	if int(n) >= p.IPLimit {
-		return "", ErrThrottled
-	}
-	fail := func(keys ...string) (string, error) {
-		for _, k := range keys {
-			if err := s.Q.RecordLoginFailure(ctx, db.RecordLoginFailureParams{Key: k, WindowSecs: win}); err != nil {
-				return "", fmt.Errorf("auth: throttle: %w", err)
-			}
+	// Попытка резервируется атомарно до Argon2id (ADR 0005): параллельные запросы не обходят лимит.
+	reserve := func(k string) (int, error) {
+		n, err := s.Q.ReserveLoginAttempt(ctx, db.ReserveLoginAttemptParams{Key: k, WindowSecs: win})
+		if err != nil {
+			return 0, fmt.Errorf("auth: throttle: %w", err)
 		}
-		return "", ErrInvalid
+		return int(n), nil
+	}
+	n, err := reserve(ik)
+	if err != nil {
+		return "", err
+	}
+	if n > p.IPLimit {
+		return "", ErrThrottled
 	}
 	u, ok := NormalizeUsername(username)
 	if !ok || len(password) == 0 || len(password) > MaxPasswordLen {
-		_, _ = VerifyPassword(password, dummyHash)
-		return fail(ik)
+		_, _ = s.verify(password, dummyHash)
+		return "", ErrInvalid
 	}
 	uk := userKey(u)
-	locked := false
-	if n, err := s.Q.LoginFailures(ctx, db.LoginFailuresParams{Key: uk, WindowSecs: win}); err != nil {
-		return "", fmt.Errorf("auth: throttle: %w", err)
-	} else if int(n) >= p.UserLimit {
-		locked = true
+	if n, err := reserve(uk); err != nil {
+		return "", err
+	} else if n > p.UserLimit {
+		// Имя заперто: настоящий хеш не проверяем, время ответа — как у обычной проверки, ответ тот же.
+		_, _ = s.verify(password, dummyHash)
+		return "", ErrInvalid
 	}
 	row, err := s.Q.GetAdminUserByUsername(ctx, u)
 	hash := row.PasswordHash
@@ -174,9 +177,9 @@ func (s Service) Login(ctx context.Context, username, password, ipKey string) (s
 		}
 		hash = dummyHash
 	}
-	match, verr := VerifyPassword(password, hash)
-	if err != nil || verr != nil || !match || row.Disabled || locked {
-		return fail(ik, uk)
+	match, verr := s.verify(password, hash)
+	if err != nil || verr != nil || !match || row.Disabled {
+		return "", ErrInvalid
 	}
 	tok, err := newToken()
 	if err != nil {
@@ -187,6 +190,9 @@ func (s Service) Login(ctx context.Context, username, password, ipKey string) (s
 		return "", fmt.Errorf("auth: session: %w", err)
 	}
 	if err := s.Q.ClearLoginFailures(ctx, uk); err != nil {
+		return "", fmt.Errorf("auth: throttle: %w", err)
+	}
+	if err := s.Q.RefundLoginAttempt(ctx, ik); err != nil {
 		return "", fmt.Errorf("auth: throttle: %w", err)
 	}
 	return tok, nil
@@ -217,7 +223,7 @@ func (s Service) Session(ctx context.Context, tok string) (Session, error) {
 			return Session{}, fmt.Errorf("auth: touch: %w", err)
 		}
 	}
-	return Session{UserID: r.UserID, Username: r.Username, MFA: r.MfaAt.Valid, HasTOTP: r.TotpSecret != nil,
+	return Session{UserID: r.UserID, Username: r.Username, MFA: r.MfaAt.Valid && r.TotpSecret != nil, HasTOTP: r.TotpSecret != nil,
 		hash: h, expires: r.ExpiresAt.Time, pending: r.TotpPending, secret: r.TotpSecret}, nil
 }
 
@@ -251,29 +257,32 @@ func (s Service) elevate(ctx context.Context, se Session) (string, error) {
 	return tok, nil
 }
 
+func (s Service) verify(password, encoded string) (bool, error) {
+	if s.Verify != nil {
+		return s.Verify(password, encoded)
+	}
+	return VerifyPassword(password, encoded)
+}
+
 func mfaKey(uid int64) string { return fmt.Sprintf("mfa:%d", uid) }
 
-// mfaGuard проверяет лимит неверных кодов; при превышении отзывает сессию (снова нужен пароль).
+// mfaGuard атомарно резервирует попытку ввода кода до проверки; при превышении лимита отзывает сессию
+// (снова нужен пароль). Успех обнуляет счётчик (ClearLoginFailures).
 func (s Service) mfaGuard(ctx context.Context, se Session) error {
 	p := s.Policy.withDefaults()
-	n, err := s.Q.LoginFailures(ctx, db.LoginFailuresParams{Key: mfaKey(se.UserID), WindowSecs: p.Window.Seconds()})
+	n, err := s.Q.ReserveLoginAttempt(ctx, db.ReserveLoginAttemptParams{Key: mfaKey(se.UserID), WindowSecs: p.Window.Seconds()})
 	if err != nil {
 		return fmt.Errorf("auth: throttle: %w", err)
 	}
-	if int(n) >= p.MFALimit {
+	if int(n) > p.MFALimit {
 		_ = s.Q.RevokeAdminSession(ctx, se.hash)
 		return ErrThrottled
 	}
 	return nil
 }
 
-func (s Service) mfaFail(ctx context.Context, se Session) error {
-	p := s.Policy.withDefaults()
-	if err := s.Q.RecordLoginFailure(ctx, db.RecordLoginFailureParams{Key: mfaKey(se.UserID), WindowSecs: p.Window.Seconds()}); err != nil {
-		return fmt.Errorf("auth: throttle: %w", err)
-	}
-	return ErrInvalid
-}
+// mfaFail — неверный код; попытка уже учтена в mfaGuard.
+func (s Service) mfaFail(context.Context, Session) error { return ErrInvalid }
 
 // Enrollment — данные для настройки TOTP.
 type Enrollment struct {

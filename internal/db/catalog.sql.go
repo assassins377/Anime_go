@@ -48,15 +48,17 @@ func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int
 
 const getEpisodeNeighbours = `-- name: GetEpisodeNeighbours :one
 SELECT
-  COALESCE(max(number) FILTER (WHERE number < $1::int), 0)::int AS prev_number,
-  COALESCE(min(number) FILTER (WHERE number > $1::int), 0)::int AS next_number
-FROM episodes
-WHERE anime_id = $2 AND status = 'published'
+  COALESCE((SELECT p.number FROM episodes p
+            WHERE p.anime_id = $1 AND p.status = 'published' AND p.number < $2::int
+            ORDER BY p.number DESC LIMIT 1), 0)::int AS prev_number,
+  COALESCE((SELECT n.number FROM episodes n
+            WHERE n.anime_id = $1 AND n.status = 'published' AND n.number > $2::int
+            ORDER BY n.number ASC LIMIT 1), 0)::int AS next_number
 `
 
 type GetEpisodeNeighboursParams struct {
-	Number  int32
 	AnimeID int64
+	Number  int32
 }
 
 type GetEpisodeNeighboursRow struct {
@@ -65,8 +67,10 @@ type GetEpisodeNeighboursRow struct {
 }
 
 // Соседние опубликованные эпизоды по номеру; 0 — соседа нет.
+// Два независимых поиска по частичному индексу episodes_pub_number_idx (00009): каждый — один шаг по индексу
+// (ORDER BY … LIMIT 1), без агрегации по всем эпизодам тайтла.
 func (q *Queries) GetEpisodeNeighbours(ctx context.Context, arg GetEpisodeNeighboursParams) (GetEpisodeNeighboursRow, error) {
-	row := q.db.QueryRow(ctx, getEpisodeNeighbours, arg.Number, arg.AnimeID)
+	row := q.db.QueryRow(ctx, getEpisodeNeighbours, arg.AnimeID, arg.Number)
 	var i GetEpisodeNeighboursRow
 	err := row.Scan(&i.PrevNumber, &i.NextNumber)
 	return i, err

@@ -25,17 +25,20 @@ WHERE token_hash = $1 AND revoked_at IS NULL;
 UPDATE admin_sessions SET revoked_at = now()
 WHERE token_hash = $1 AND revoked_at IS NULL;
 
--- Неудачи по ключу в текущем окне (0 — окно истекло или записи нет).
--- name: LoginFailures :one
-SELECT COALESCE((SELECT failures FROM login_throttle
-                 WHERE key = sqlc.arg(key) AND window_start > now() - make_interval(secs => sqlc.arg(window_secs)::float8)), 0)::int AS failures;
-
--- name: RecordLoginFailure :exec
+-- Атомарное резервирование попытки ДО проверки пароля/кода: один оператор под блокировкой строки ключа
+-- (ON CONFLICT DO UPDATE), поэтому параллельные запросы не читают одно и то же старое значение.
+-- Возвращает номер попытки в текущем окне (истёкшее окно начинается заново с 1); > лимита — отказ.
+-- name: ReserveLoginAttempt :one
 INSERT INTO login_throttle AS t (key, window_start, failures)
 VALUES (sqlc.arg(key), now(), 1)
 ON CONFLICT (key) DO UPDATE SET
   failures     = CASE WHEN t.window_start <= now() - make_interval(secs => sqlc.arg(window_secs)::float8) THEN 1 ELSE t.failures + 1 END,
-  window_start = CASE WHEN t.window_start <= now() - make_interval(secs => sqlc.arg(window_secs)::float8) THEN now() ELSE t.window_start END;
+  window_start = CASE WHEN t.window_start <= now() - make_interval(secs => sqlc.arg(window_secs)::float8) THEN now() ELSE t.window_start END
+RETURNING failures;
+
+-- Возврат зарезервированной попытки после успеха (успешные входы не расходуют лимит по IP).
+-- name: RefundLoginAttempt :exec
+UPDATE login_throttle SET failures = greatest(failures - 1, 0) WHERE key = $1;
 
 -- name: ClearLoginFailures :exec
 UPDATE login_throttle SET failures = 0 WHERE key = $1;

@@ -90,11 +90,14 @@ func (f *fakeStore) RevokeAdminSession(_ context.Context, h []byte) error {
 	}
 	return nil
 }
-func (f *fakeStore) LoginFailures(_ context.Context, a db.LoginFailuresParams) (int32, error) {
+func (f *fakeStore) ReserveLoginAttempt(_ context.Context, a db.ReserveLoginAttemptParams) (int32, error) {
+	f.fails[a.Key]++
 	return f.fails[a.Key], nil
 }
-func (f *fakeStore) RecordLoginFailure(_ context.Context, a db.RecordLoginFailureParams) error {
-	f.fails[a.Key]++
+func (f *fakeStore) RefundLoginAttempt(_ context.Context, k string) error {
+	if f.fails[k] > 0 {
+		f.fails[k]--
+	}
 	return nil
 }
 func (f *fakeStore) ClearLoginFailures(_ context.Context, k string) error {

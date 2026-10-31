@@ -260,40 +260,38 @@ func (q *Queries) ListAdminUsers(ctx context.Context) ([]ListAdminUsersRow, erro
 	return items, nil
 }
 
-const loginFailures = `-- name: LoginFailures :one
-SELECT COALESCE((SELECT failures FROM login_throttle
-                 WHERE key = $1 AND window_start > now() - make_interval(secs => $2::float8)), 0)::int AS failures
+const refundLoginAttempt = `-- name: RefundLoginAttempt :exec
+UPDATE login_throttle SET failures = greatest(failures - 1, 0) WHERE key = $1
 `
 
-type LoginFailuresParams struct {
-	Key        string
-	WindowSecs float64
+// Возврат зарезервированной попытки после успеха (успешные входы не расходуют лимит по IP).
+func (q *Queries) RefundLoginAttempt(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, refundLoginAttempt, key)
+	return err
 }
 
-// Неудачи по ключу в текущем окне (0 — окно истекло или записи нет).
-func (q *Queries) LoginFailures(ctx context.Context, arg LoginFailuresParams) (int32, error) {
-	row := q.db.QueryRow(ctx, loginFailures, arg.Key, arg.WindowSecs)
-	var failures int32
-	err := row.Scan(&failures)
-	return failures, err
-}
-
-const recordLoginFailure = `-- name: RecordLoginFailure :exec
+const reserveLoginAttempt = `-- name: ReserveLoginAttempt :one
 INSERT INTO login_throttle AS t (key, window_start, failures)
 VALUES ($1, now(), 1)
 ON CONFLICT (key) DO UPDATE SET
   failures     = CASE WHEN t.window_start <= now() - make_interval(secs => $2::float8) THEN 1 ELSE t.failures + 1 END,
   window_start = CASE WHEN t.window_start <= now() - make_interval(secs => $2::float8) THEN now() ELSE t.window_start END
+RETURNING failures
 `
 
-type RecordLoginFailureParams struct {
+type ReserveLoginAttemptParams struct {
 	Key        string
 	WindowSecs float64
 }
 
-func (q *Queries) RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error {
-	_, err := q.db.Exec(ctx, recordLoginFailure, arg.Key, arg.WindowSecs)
-	return err
+// Атомарное резервирование попытки ДО проверки пароля/кода: один оператор под блокировкой строки ключа
+// (ON CONFLICT DO UPDATE), поэтому параллельные запросы не читают одно и то же старое значение.
+// Возвращает номер попытки в текущем окне (истёкшее окно начинается заново с 1); > лимита — отказ.
+func (q *Queries) ReserveLoginAttempt(ctx context.Context, arg ReserveLoginAttemptParams) (int32, error) {
+	row := q.db.QueryRow(ctx, reserveLoginAttempt, arg.Key, arg.WindowSecs)
+	var failures int32
+	err := row.Scan(&failures)
+	return failures, err
 }
 
 const resetAdminTOTP = `-- name: ResetAdminTOTP :execrows

@@ -108,12 +108,16 @@ FROM episodes
 WHERE anime_id = $1 AND number = $2 AND status = 'published';
 
 -- Соседние опубликованные эпизоды по номеру; 0 — соседа нет.
+-- Два независимых поиска по частичному индексу episodes_pub_number_idx (00009): каждый — один шаг по индексу
+-- (ORDER BY … LIMIT 1), без агрегации по всем эпизодам тайтла.
 -- name: GetEpisodeNeighbours :one
 SELECT
-  COALESCE(max(number) FILTER (WHERE number < sqlc.arg(number)::int), 0)::int AS prev_number,
-  COALESCE(min(number) FILTER (WHERE number > sqlc.arg(number)::int), 0)::int AS next_number
-FROM episodes
-WHERE anime_id = sqlc.arg(anime_id) AND status = 'published';
+  COALESCE((SELECT p.number FROM episodes p
+            WHERE p.anime_id = sqlc.arg(anime_id) AND p.status = 'published' AND p.number < sqlc.arg(number)::int
+            ORDER BY p.number DESC LIMIT 1), 0)::int AS prev_number,
+  COALESCE((SELECT n.number FROM episodes n
+            WHERE n.anime_id = sqlc.arg(anime_id) AND n.status = 'published' AND n.number > sqlc.arg(number)::int
+            ORDER BY n.number ASC LIMIT 1), 0)::int AS next_number;
 
 -- name: ListLatestEpisodes :many
 SELECT e.number, e.title, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title

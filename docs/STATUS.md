@@ -25,6 +25,7 @@
   - `0003-db-roles.md`: роли PostgreSQL по минимальным привилегиям (2026-10-30).
 
 ## L2, этап 2 — TOTP (2026-10-31, ADR 0006)
+- Миграция 00009: частичный индекс `episodes_pub_number_idx (anime_id, number) WHERE status='published'` — соседние эпизоды двумя поисками `ORDER BY … LIMIT 1`. Лимиты входа и кодов TOTP резервируются атомарно до проверки.
 - Миграция 00008: TOTP-колонки `admin_users` (секрет AES-256-GCM, последний шаг), `admin_sessions.mfa_at`/`totp_pending`, `admin_recovery_codes` (sha256, одноразовые).
 - `/admin` только после второго фактора; `/admin/totp/setup` — обязательная настройка (QR SVG на сервере), `/admin/totp` — код или код восстановления; защита от повтора, лимит 5 кодов/15 мин, ротация сессии при повышении.
 - `APP_TOTP_KEY` обязателен при `APP_ADMIN=true`; `bin/admin totp-reset`.
