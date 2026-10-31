@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	latestEpisodes = 10
+	latestEpisodes = 12 // две полные строки по 6 карточек на широком экране
 	featured       = 6
 	newInCatalog   = 12
 )
