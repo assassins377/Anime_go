@@ -66,6 +66,9 @@ done
 if [ $r11 -eq 0 ]; then echo "✓ R11 статус launch gates"; else echo "✗ R11 статус launch gates"; fail=1; fi
 # R12. Caddy не раздаёт файлы с диска (file_server/root): закрытый контент (постеры) — только через приложение и ageGate (ADR 0001).
 if grep -nE '^[[:space:]]*(file_server|root[[:space:]])' deploy/server/Caddyfile; then echo "✗ R12 file_server/root в Caddyfile"; fail=1; else echo "✓ R12 Caddy не раздаёт файлы в обход ageGate"; fi
+# R13. Runbook'и не описывают приложение под суперпользователем / через DATABASE_URL как текущее состояние (ADR 0003).
+r13=$(grep -nE '(^|[^_A-Z])DATABASE_URL|(приложение|сервис)[^.]*(ходит|работает|использует|подключается)[^.]*суперпользовател' docs/runbooks/*.md || true)
+if [ -n "$r13" ]; then echo "$r13"; echo "✗ R13 runbook: приложение под суперпользователем/DATABASE_URL"; fail=1; else echo "✓ R13 runbook: приложение только под goanime_app"; fi
 # R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
 if [ -f sqlc.yaml ]; then
   if scripts/sqlc.sh generate && git diff --quiet -- internal/db \

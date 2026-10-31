@@ -32,7 +32,7 @@ make restore-test      # = scripts/restore-test.sh [файл.dump]
 1. Остановить приложение (`systemctl stop goanime` или аналог); Caddy может отдавать страницу обслуживания.
 2. Проверить контрольную сумму копии: `sha256sum -c <файл>.sha256`.
 3. Восстановить в новую БД `goanime_restored` (`pg_restore -d goanime_restored --no-owner --exit-on-error`), проверить количество строк и `goose status`.
-4. Переключить `DATABASE_URL` на восстановленную БД (или переименовать БД), запустить приложение, проверить `/readyz`, главную и каталог.
+4. Переключить `APP_DATABASE_URL` (роль `goanime_app`, не суперпользователь) на восстановленную БД (или переименовать БД), запустить приложение, проверить `/readyz`, главную и каталог.
 5. Миграции после восстановления: `go run ./cmd/migrate status`; применять только вперёд (forward-fix). `migrate down` в production запрещён (APP_ENV).
 
 ## Журнал проверок
