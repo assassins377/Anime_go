@@ -96,6 +96,25 @@ SELECT e.id, e.number, e.title, e.published_at
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE a.slug = $1 AND a.status = 'published' AND e.number = $2 AND e.status = 'published';
 
+-- Страница эпизода: только шапка тайтла, сам эпизод и номера соседей (без жанров/студий/связей/списка серий).
+-- name: GetPublishedAnimeHeader :one
+SELECT id, slug, title
+FROM anime
+WHERE slug = $1 AND status = 'published';
+
+-- name: GetPublishedEpisodeByAnime :one
+SELECT number, title, published_at
+FROM episodes
+WHERE anime_id = $1 AND number = $2 AND status = 'published';
+
+-- Соседние опубликованные эпизоды по номеру; 0 — соседа нет.
+-- name: GetEpisodeNeighbours :one
+SELECT
+  COALESCE(max(number) FILTER (WHERE number < sqlc.arg(number)::int), 0)::int AS prev_number,
+  COALESCE(min(number) FILTER (WHERE number > sqlc.arg(number)::int), 0)::int AS next_number
+FROM episodes
+WHERE anime_id = sqlc.arg(anime_id) AND status = 'published';
+
 -- name: ListLatestEpisodes :many
 SELECT e.number, e.title, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
 FROM episodes e JOIN anime a ON a.id = e.anime_id

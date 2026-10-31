@@ -46,6 +46,32 @@ func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int
 	return count, err
 }
 
+const getEpisodeNeighbours = `-- name: GetEpisodeNeighbours :one
+SELECT
+  COALESCE(max(number) FILTER (WHERE number < $1::int), 0)::int AS prev_number,
+  COALESCE(min(number) FILTER (WHERE number > $1::int), 0)::int AS next_number
+FROM episodes
+WHERE anime_id = $2 AND status = 'published'
+`
+
+type GetEpisodeNeighboursParams struct {
+	Number  int32
+	AnimeID int64
+}
+
+type GetEpisodeNeighboursRow struct {
+	PrevNumber int32
+	NextNumber int32
+}
+
+// Соседние опубликованные эпизоды по номеру; 0 — соседа нет.
+func (q *Queries) GetEpisodeNeighbours(ctx context.Context, arg GetEpisodeNeighboursParams) (GetEpisodeNeighboursRow, error) {
+	row := q.db.QueryRow(ctx, getEpisodeNeighbours, arg.Number, arg.AnimeID)
+	var i GetEpisodeNeighboursRow
+	err := row.Scan(&i.PrevNumber, &i.NextNumber)
+	return i, err
+}
+
 const getGenreBySlug = `-- name: GetGenreBySlug :one
 SELECT id, slug, name FROM genres WHERE slug = $1
 `
@@ -100,6 +126,26 @@ func (q *Queries) GetPublishedAnimeBySlug(ctx context.Context, slug string) (Get
 	return i, err
 }
 
+const getPublishedAnimeHeader = `-- name: GetPublishedAnimeHeader :one
+SELECT id, slug, title
+FROM anime
+WHERE slug = $1 AND status = 'published'
+`
+
+type GetPublishedAnimeHeaderRow struct {
+	ID    int64
+	Slug  string
+	Title string
+}
+
+// Страница эпизода: только шапка тайтла, сам эпизод и номера соседей (без жанров/студий/связей/списка серий).
+func (q *Queries) GetPublishedAnimeHeader(ctx context.Context, slug string) (GetPublishedAnimeHeaderRow, error) {
+	row := q.db.QueryRow(ctx, getPublishedAnimeHeader, slug)
+	var i GetPublishedAnimeHeaderRow
+	err := row.Scan(&i.ID, &i.Slug, &i.Title)
+	return i, err
+}
+
 const getPublishedEpisode = `-- name: GetPublishedEpisode :one
 SELECT e.id, e.number, e.title, e.published_at
 FROM episodes e JOIN anime a ON a.id = e.anime_id
@@ -127,6 +173,30 @@ func (q *Queries) GetPublishedEpisode(ctx context.Context, arg GetPublishedEpiso
 		&i.Title,
 		&i.PublishedAt,
 	)
+	return i, err
+}
+
+const getPublishedEpisodeByAnime = `-- name: GetPublishedEpisodeByAnime :one
+SELECT number, title, published_at
+FROM episodes
+WHERE anime_id = $1 AND number = $2 AND status = 'published'
+`
+
+type GetPublishedEpisodeByAnimeParams struct {
+	AnimeID int64
+	Number  int32
+}
+
+type GetPublishedEpisodeByAnimeRow struct {
+	Number      int32
+	Title       string
+	PublishedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetPublishedEpisodeByAnime(ctx context.Context, arg GetPublishedEpisodeByAnimeParams) (GetPublishedEpisodeByAnimeRow, error) {
+	row := q.db.QueryRow(ctx, getPublishedEpisodeByAnime, arg.AnimeID, arg.Number)
+	var i GetPublishedEpisodeByAnimeRow
+	err := row.Scan(&i.Number, &i.Title, &i.PublishedAt)
 	return i, err
 }
 

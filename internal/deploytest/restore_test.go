@@ -1,10 +1,13 @@
 package deploytest
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -21,13 +24,16 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+name=$(printf '%s' "$sql" | grep -oE 'DATABASE (IF EXISTS )?[a-z0-9_]+' | awk '{print $NF}' | head -1)
 case "$sql" in
-  *"CREATE DATABASE"*) touch "$STATE/db_goanime_restore_test";;
-  *"DROP DATABASE"*) rm -f "$STATE/db_goanime_restore_test";;
+  *"CREATE DATABASE"*)
+    if [ -e "$STATE/db_$name" ] || [ -n "${FAKE_CREATE_FAIL:-}" ]; then echo "ERROR: database \"$name\" already exists" >&2; exit 1; fi
+    touch "$STATE/db_$name";;
+  *"DROP DATABASE"*) rm -f "$STATE/db_$name";;
 esac
 case "$sql" in
-  *pg_tables*) if [ "$db" = goanime_restore_test ]; then printf '%s\n' ${FAKE_RESTORED_TABLES:-$FAKE_TABLES}; else printf '%s\n' $FAKE_TABLES; fi;;
-  *md5*) if [ "$db" = goanime_restore_test ] && [ -n "${FAKE_SIG_DIFF:-}" ]; then echo "5 bbb"; else echo "5 aaa"; fi;;
+  *pg_tables*) if [ "${db#goanime_restore_test}" != "$db" ]; then printf '%s\n' ${FAKE_RESTORED_TABLES:-$FAKE_TABLES}; else printf '%s\n' $FAKE_TABLES; fi;;
+  *md5*) if [ "${db#goanime_restore_test}" != "$db" ] && [ -n "${FAKE_SIG_DIFF:-}" ]; then echo "5 bbb"; else echo "5 aaa"; fi;;
   *goose_db_version*) echo 6;;
 esac
 exit 0
@@ -61,9 +67,23 @@ func (e restoreEnv) run(t *testing.T, env ...string) (int, string) {
 	return cmd.ProcessState.ExitCode(), string(out)
 }
 
+// tempDBExists — осталась ли временная БД скрипта (уникальное имя goanime_restore_test_*).
 func (e restoreEnv) tempDBExists() bool {
-	_, err := os.Stat(filepath.Join(e.state, "db_goanime_restore_test"))
-	return err == nil
+	m, _ := filepath.Glob(filepath.Join(e.state, "db_goanime_restore_test_*"))
+	return len(m) > 0
+}
+
+var tempNameRe = regexp.MustCompile(`CREATE DATABASE (goanime_restore_test_[0-9]{8}t[0-9]{6}z_[0-9]+_[0-9a-f]{8})\b`)
+
+// createdNames — имена БД из вызовов CREATE DATABASE.
+func (e restoreEnv) createdNames(t *testing.T) []string {
+	t.Helper()
+	calls, _ := os.ReadFile(filepath.Join(e.state, "calls.log"))
+	var out []string
+	for _, m := range tempNameRe.FindAllStringSubmatch(string(calls), -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
 func TestRestoreTestScript(t *testing.T) {
@@ -91,8 +111,15 @@ func TestRestoreTestScript(t *testing.T) {
 				t.Fatalf("временная БД осталась:\n%s", out)
 			}
 			calls, _ := os.ReadFile(filepath.Join(e.state, "calls.log"))
-			if c.created && strings.Count(string(calls), "DROP DATABASE IF EXISTS goanime_restore_test") < 2 {
-				t.Errorf("нет финального DROP:\n%s", calls)
+			names := e.createdNames(t)
+			if len(names) != 1 || len(names[0]) > 63 {
+				t.Fatalf("ожидалось одно уникальное имя ≤63 символов: %v\n%s", names, calls)
+			}
+			if c.created && strings.Count(string(calls), "DROP DATABASE IF EXISTS "+names[0]+" ") != 1 {
+				t.Errorf("нет финального DROP своей БД:\n%s", calls)
+			}
+			if i, j := strings.Index(string(calls), "DROP DATABASE"), strings.Index(string(calls), "CREATE DATABASE"); i >= 0 && i < j {
+				t.Errorf("DROP до CREATE:\n%s", calls)
 			}
 			if c.code == 0 {
 				for _, tbl := range []string{"anime_relations", "goose_db_version", "episodes"} {
@@ -142,5 +169,77 @@ func TestRestoreTestNoHardcodedTables(t *testing.T) {
 	}
 	if !strings.Contains(s, "pg_tables") || !strings.Contains(s, "trap cleanup EXIT") {
 		t.Error("нет списка таблиц из pg_tables или trap cleanup EXIT")
+	}
+}
+
+// Имя занято (CREATE падает) — скрипт завершается с ошибкой и ничего не удаляет,
+// в том числе существующую БД со «старым» фиксированным именем.
+func TestRestoreTestCreateFailsNoDrop(t *testing.T) {
+	e := newRestoreEnv(t)
+	write(t, filepath.Join(e.state, "db_goanime_restore_test"), "")
+	code, out := e.run(t, "FAKE_CREATE_FAIL=1")
+	calls, _ := os.ReadFile(filepath.Join(e.state, "calls.log"))
+	if code == 0 || strings.Contains(string(calls), "DROP DATABASE") {
+		t.Fatalf("код %d, DROP после неудачного CREATE:\n%s\n%s", code, out, calls)
+	}
+	if _, err := os.Stat(filepath.Join(e.state, "db_goanime_restore_test")); err != nil {
+		t.Fatal("удалена чужая БД goanime_restore_test")
+	}
+}
+
+// Два параллельных запуска: разные имена, оба успешны, после — ни одной временной БД.
+func TestRestoreTestParallel(t *testing.T) {
+	e := newRestoreEnv(t)
+	var wg sync.WaitGroup
+	res := make([]string, 2)
+	for i := range res {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			code, out := e.run(t)
+			res[i] = fmt.Sprintf("%d\n%s", code, out)
+		}(i)
+	}
+	wg.Wait()
+	for _, r := range res {
+		if !strings.HasPrefix(r, "0\n") {
+			t.Fatalf("параллельный запуск упал:\n%s", r)
+		}
+	}
+	if n := e.createdNames(t); len(n) != 2 || n[0] == n[1] {
+		t.Fatalf("имена не уникальны: %v", n)
+	}
+	if e.tempDBExists() {
+		t.Fatal("временная БД осталась")
+	}
+}
+
+// Статически: нет фиксированного имени, DROP только под флагом CREATED, нет DROP перед CREATE.
+func TestRestoreTestNameAndDropGuard(t *testing.T) {
+	b, err := os.ReadFile("../../scripts/restore-test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if regexp.MustCompile(`(?m)^T=goanime_restore_test\s*$`).MatchString(s) {
+		t.Error("фиксированное имя временной БД")
+	}
+	for _, want := range []string{`date -u +%Y%m%dt%H%M%Sz`, `$$`, `/dev/urandom`, `CREATED=0`, `if [ "$CREATED" = 1 ]; then`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("нет %q", want)
+		}
+	}
+	create := strings.Index(s, `-c "CREATE DATABASE $T"`)
+	flag := strings.Index(s, "\nCREATED=1\n")
+	if create < 0 || flag < create {
+		t.Error("CREATED=1 должен идти сразу после CREATE")
+	}
+	if regexp.MustCompile(`DROP DATABASE[^\n]*-c "CREATE DATABASE`).MatchString(s) {
+		t.Error("DROP перед CREATE")
+	}
+	guard := strings.Index(s, `if [ "$CREATED" = 1 ]; then`)
+	drop := strings.Index(s, "DROP DATABASE")
+	if drop < guard || strings.Count(s, "DROP DATABASE") != 1 {
+		t.Error("DROP должен быть один и только под проверкой CREATED")
 	}
 }

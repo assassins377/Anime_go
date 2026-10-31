@@ -96,29 +96,32 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 	return p, nil
 }
 
-// Episode загружает метаданные опубликованного эпизода опубликованного тайтла.
+// Episode загружает метаданные опубликованного эпизода опубликованного тайтла: шапку тайтла,
+// сам эпизод и номера соседей — без жанров, студий, связанных тайтлов и полного списка серий.
 func (s Service) Episode(ctx context.Context, slug string, n int) (view.EpisodePage, error) {
 	var p view.EpisodePage
-	a, err := s.Anime(ctx, slug)
-	if err != nil {
-		return p, err
-	}
-	e, err := s.Q.GetPublishedEpisode(ctx, db.GetPublishedEpisodeParams{Slug: slug, Number: int32(n)})
+	a, err := s.Q.GetPublishedAnimeHeader(ctx, slug)
 	if err != nil {
 		return p, notFound(err)
 	}
-	p = view.EpisodePage{AnimeSlug: a.Slug, AnimeTitle: a.Title, Number: int(e.Number), Title: e.Title, Date: date(e.PublishedAt)}
-	for i, r := range a.Episodes {
-		if r.Number == n {
-			if i > 0 {
-				p.Prev = a.Episodes[i-1].URL
-			}
-			if i+1 < len(a.Episodes) {
-				p.Next = a.Episodes[i+1].URL
-			}
-		}
+	e, err := s.Q.GetPublishedEpisodeByAnime(ctx, db.GetPublishedEpisodeByAnimeParams{AnimeID: a.ID, Number: int32(n)})
+	if err != nil {
+		return p, notFound(err)
 	}
+	nb, err := s.Q.GetEpisodeNeighbours(ctx, db.GetEpisodeNeighboursParams{AnimeID: a.ID, Number: e.Number})
+	if err != nil {
+		return p, fmt.Errorf("neighbours: %w", err)
+	}
+	p = view.EpisodePage{AnimeSlug: a.Slug, AnimeTitle: a.Title, Number: int(e.Number), Title: e.Title, Date: date(e.PublishedAt),
+		Prev: episodeURL(a.Slug, nb.PrevNumber), Next: episodeURL(a.Slug, nb.NextNumber)}
 	return p, nil
+}
+
+func episodeURL(slug string, n int32) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("/anime/%s/episodes/%d", slug, n)
 }
 
 // Genres — все жанры со счётчиками опубликованных тайтлов.

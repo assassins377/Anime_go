@@ -292,8 +292,24 @@ func TestPagesServiceOnSeed(t *testing.T) {
 	if _, err := svc.Anime(ctx, "no-such"); err != catalog.ErrNotFound {
 		t.Fatalf("нет тайтла: %v", err)
 	}
-	if _, err := svc.Episode(ctx, "fullmetal-alchemist-brotherhood", a.Episodes[0].Number); err != nil {
-		t.Fatal(err)
+	// Соседи: у первого нет «назад», у последнего опубликованного нет «вперёд», в середине — оба.
+	eps := a.Episodes
+	first, err := svc.Episode(ctx, "fullmetal-alchemist-brotherhood", eps[0].Number)
+	if err != nil || first.AnimeTitle != a.Title || first.Number != eps[0].Number || first.Prev != "" {
+		t.Fatalf("первый эпизод: %+v %v", first, err)
+	}
+	if len(eps) > 1 && first.Next != eps[1].URL {
+		t.Fatalf("первый эпизод: next %q, want %q", first.Next, eps[1].URL)
+	}
+	lastEp, err := svc.Episode(ctx, "fullmetal-alchemist-brotherhood", eps[len(eps)-1].Number)
+	if err != nil || lastEp.Next != "" || (len(eps) > 1 && lastEp.Prev != eps[len(eps)-2].URL) {
+		t.Fatalf("последний эпизод: %+v %v", lastEp, err)
+	}
+	if len(eps) > 2 {
+		mid, err := svc.Episode(ctx, "fullmetal-alchemist-brotherhood", eps[1].Number)
+		if err != nil || mid.Prev != eps[0].URL || mid.Next != eps[2].URL {
+			t.Fatalf("средний эпизод: %+v %v", mid, err)
+		}
 	}
 	// Последний эпизод у части тайтлов — черновик (seed): номер за последним опубликованным → 404.
 	last := a.Episodes[len(a.Episodes)-1].Number
