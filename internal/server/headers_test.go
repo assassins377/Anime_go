@@ -4,6 +4,8 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -121,6 +123,22 @@ func TestPermissionsPolicyNoCohortDirectives(t *testing.T) {
 	for _, d := range []string{"interest-cohort", "browsing-topics"} {
 		if strings.Contains(PermissionsPolicy, d) {
 			t.Errorf("Permissions-Policy содержит %s", d)
+		}
+	}
+}
+
+// Статика с хешем версии (?v=…, ссылка из layout) кэшируется на год, без версии — с ревалидацией.
+func TestStaticCacheControl(t *testing.T) {
+	d := Deps{StaticDir: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(d.StaticDir, "app.css"), []byte("body{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"/static/app.css?v=abc123": "public, max-age=31536000, immutable",
+		"/static/app.css":          "public, max-age=300, must-revalidate",
+	} {
+		if got := req(t, d, http.MethodGet, path).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control %q, ждали %q", path, got, want)
 		}
 	}
 }
