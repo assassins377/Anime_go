@@ -6,6 +6,7 @@
 //	admin passwd <имя>    — смена пароля (все сессии отзываются)
 //	admin disable <имя>   — блокировка (все сессии отзываются); admin enable <имя>
 //	admin revoke <имя>    — отзыв всех сессий
+//	admin totp-reset <имя> — сброс TOTP и кодов восстановления (при следующем входе — новая настройка), сессии отзываются
 //	admin delete <имя>    — удаление учётки и её сессий
 //	admin list            — список (имя, заблокирована, создана, активных сессий)
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
@@ -28,7 +29,7 @@ import (
 	"goanime/internal/migrate"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|delete <имя> | list | cleanup"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -53,7 +54,7 @@ func run(args []string) error {
 		return errors.New("нужна роль-мигратор, а не рантайм-роль приложения")
 	}
 	cmd, name := args[0], ""
-	needName := map[string]bool{"create": true, "passwd": true, "disable": true, "enable": true, "revoke": true, "delete": true}
+	needName := map[string]bool{"create": true, "passwd": true, "disable": true, "enable": true, "revoke": true, "delete": true, "totp-reset": true}
 	if needName[cmd] {
 		if len(args) != 2 {
 			return errors.New(usage)
@@ -130,6 +131,24 @@ func run(args []string) error {
 		}
 		fmt.Printf("%s: отозвано сессий: %d\n", name, n)
 		return nil
+	case "totp-reset":
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck
+		qt := q.WithTx(tx)
+		n, err := qt.ResetAdminTOTP(ctx, name)
+		if err == nil && n > 0 {
+			_, err = qt.DeleteAdminRecoveryCodes(ctx, name)
+		}
+		if err == nil && n > 0 {
+			_, err = qt.RevokeAdminUserSessions(ctx, name)
+		}
+		if err == nil && n > 0 {
+			err = tx.Commit(ctx)
+		}
+		return one(n, err, "TOTP сброшен, коды восстановления удалены, сессии отозваны")
 	case "delete":
 		n, err := q.DeleteAdminUser(ctx, name)
 		return one(n, err, "удалена")
@@ -139,7 +158,7 @@ func run(args []string) error {
 			return err
 		}
 		for _, u := range us {
-			fmt.Printf("%-32s disabled=%-5v created=%s active_sessions=%d\n", u.Username, u.Disabled, u.CreatedAt.Time.UTC().Format(time.RFC3339), u.ActiveSessions)
+			fmt.Printf("%-32s disabled=%-5v totp=%-5v recovery_left=%d created=%s active_sessions=%d\n", u.Username, u.Disabled, u.Totp, u.RecoveryLeft, u.CreatedAt.Time.UTC().Format(time.RFC3339), u.ActiveSessions)
 		}
 		fmt.Printf("всего: %d\n", len(us))
 		return nil

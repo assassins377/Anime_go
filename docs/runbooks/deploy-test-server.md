@@ -45,7 +45,7 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 `useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh. Данные на сервер переносятся восстановлением дампа (backup-restore.md). Что `bin/migrate` разрешает в production (seed/reset, down с подтверждениями) — единое описание в [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod).
 
 ## Вход администратора (L2 этап 1, ADR 0005)
-Включён только при `APP_ADMIN=true` в `/opt/anime_go/.env` (на тестовом сервере включён; без переменной `/login` и `/admin` отдают 404). Вход по прямой ссылке `https://hentaiplus.com.ru/login` (после подтверждения возраста), кнопки «Войти» на сайте нет. Учёток по умолчанию нет.
+Включён только при `APP_ADMIN=true` и `APP_TOTP_KEY` (base64, 32 байта; ключ шифрования секретов TOTP, ADR 0006) в `/opt/anime_go/.env` (на тестовом сервере включён; без переменной `/login` и `/admin` отдают 404). Вход по прямой ссылке `https://hentaiplus.com.ru/login` (после подтверждения возраста), кнопки «Войти» на сайте нет. Учёток по умолчанию нет.
 
 Учётки — только `bin/admin` под ролью-мигратором (пароль спрашивается дважды без эха, нигде не печатается):
 ```bash
@@ -56,9 +56,14 @@ bin/admin list             # имя, заблокирована, создана,
 bin/admin passwd <имя>     # смена пароля + отзыв сессий
 bin/admin disable <имя>    # блокировка + отзыв сессий (enable — разблокировать)
 bin/admin revoke <имя>     # выйти со всех устройств
+bin/admin totp-reset <имя> # потерян телефон/коды: сброс TOTP, при следующем входе — новая настройка
 bin/admin delete <имя>
 bin/admin cleanup          # старые сессии и счётчики неудачных входов
 ```
+Второй фактор (ADR 0006): после пароля `/admin` недоступен. Первый вход (или после `totp-reset`) — `/admin/totp/setup`: QR-код для приложения-аутентификатора (или ключ вручную), ввести код, **сохранить 10 кодов восстановления** (показываются один раз). Дальше каждый вход: пароль → `/admin/totp` → код из приложения или код восстановления. 5 неверных кодов за 15 мин — выход и 429.
+
+Ключ `APP_TOTP_KEY` создаётся один раз (`printf 'APP_TOTP_KEY=%s\n' "$(openssl rand -base64 32)" >> .env`, не печатать) и хранится в резервной копии вне сервера отдельно от дампов БД: без него секреты TOTP не расшифровать — останется только `totp-reset`.
+
 Лимиты: 5 неудач на имя за 15 мин — имя временно заперто (сообщение то же, что при неверном пароле); 20 неудач с адреса за 15 мин — 429. Сессия: 12 ч максимум, 30 мин простоя. Логи: `journalctl -u goanime | grep "admin login"`.
 
 ## Постеры (только тестовый сервер)
@@ -68,7 +73,7 @@ bin/admin cleanup          # старые сессии и счётчики не�
 Проверка: `curl -so /dev/null -w '%{http_code}' https://hentaiplus.com.ru/media/posters/frieren.webp` → 403; с `-b age_ok=v1` → 200 `image/webp`.
 
 ## Роли БД (ADR 0003): текущее состояние
-- Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: SELECT на 7 таблиц каталога и `admin_users`; на `admin_sessions`/`login_throttle` — SELECT, INSERT и UPDATE отдельных колонок (миграция 00007, ADR 0005); `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
+- Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: SELECT на 7 таблиц каталога и `admin_users`; на `admin_sessions`/`login_throttle`/`admin_recovery_codes` — SELECT, INSERT и UPDATE отдельных колонок, на `admin_users` — UPDATE только TOTP-колонок (миграции 00007/00008, ADR 0005/0006); `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
 - Миграции — `bin/migrate` под `goanime_migrator` (владелец схемы) через `MIGRATE_DATABASE_URL` из `.env.migrate`; `deploy.sh` без `.env.migrate` останавливается до перезапуска сервиса.
 - Суперпользователь (`POSTGRES_USER`/`POSTGRES_PASSWORD` в `.env`) нужен только docker compose, бэкапу/восстановлению и `scripts/db/roles.sql`. В процесс приложения не попадает: в unit `UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL`.
 - `APP_ENV=production`: правила `bin/migrate` — [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod) (кратко: reset/seed запрещены всегда, down — одна версия с полным подтверждением, предпочтительно восстановление из бэкапа).

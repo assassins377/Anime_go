@@ -31,6 +31,7 @@ var expectedAppPrivs = map[string]string{
 	"table:admin_sessions":             "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at) — по колонкам, см. TestAdminAuthAsAppRole
 	"table:login_throttle":             "SELECT,INSERT", // + UPDATE (window_start, failures)
 	"sequence:admin_users_id_seq":      "",
+	"table:admin_recovery_codes":       "SELECT,INSERT", // + UPDATE (used_at); TOTP-колонки admin_users/admin_sessions — по колонкам (00008)
 	"sequence:anime_id_seq":            "",
 	"sequence:episodes_id_seq":         "",
 	"sequence:genres_id_seq":           "",

@@ -12,7 +12,8 @@ VALUES ($1, $2, $3);
 
 -- Действующая сессия: не отозвана, пользователь не заблокирован (сроки проверяет код).
 -- name: GetAdminSession :one
-SELECT s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at
+SELECT s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at, s.mfa_at, s.totp_pending,
+       u.totp_secret, u.totp_last_step
 FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled;
 
@@ -39,6 +40,41 @@ ON CONFLICT (key) DO UPDATE SET
 -- name: ClearLoginFailures :exec
 UPDATE login_throttle SET failures = 0 WHERE key = $1;
 
+-- Повышенная сессия (после TOTP): новый токен, тот же абсолютный срок (ротация при повышении привилегий).
+-- name: CreateAdminSessionMFA :exec
+INSERT INTO admin_sessions (token_hash, user_id, expires_at, mfa_at)
+VALUES ($1, $2, $3, now());
+
+-- name: SetSessionTOTPPending :exec
+UPDATE admin_sessions SET totp_pending = $2
+WHERE token_hash = $1 AND revoked_at IS NULL AND mfa_at IS NULL;
+
+-- Включение TOTP и запись кодов восстановления одним оператором; 0 строк — TOTP уже включён.
+-- name: EnableAdminTOTP :execrows
+WITH u AS (
+  UPDATE admin_users SET totp_secret = sqlc.arg(secret), totp_last_step = sqlc.arg(step)::bigint, totp_enabled_at = now()
+  WHERE id = sqlc.arg(user_id) AND totp_secret IS NULL
+  RETURNING id
+)
+INSERT INTO admin_recovery_codes (user_id, code_hash)
+SELECT u.id, h FROM u, unnest(sqlc.arg(code_hashes)::bytea[]) AS h;
+
+-- Защита от повтора: шаг принимается, только если он больше последнего использованного.
+-- name: UseTOTPStep :execrows
+UPDATE admin_users SET totp_last_step = sqlc.arg(step)::bigint
+WHERE id = sqlc.arg(user_id) AND totp_secret IS NOT NULL AND (totp_last_step IS NULL OR totp_last_step < sqlc.arg(step)::bigint);
+
+-- name: UseRecoveryCode :execrows
+UPDATE admin_recovery_codes SET used_at = now()
+WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL;
+
+-- CLI: сброс TOTP (коды удаляются, сессии отзываются отдельно).
+-- name: ResetAdminTOTP :execrows
+UPDATE admin_users SET totp_secret = NULL, totp_last_step = NULL, totp_enabled_at = NULL WHERE username = $1;
+
+-- name: DeleteAdminRecoveryCodes :execrows
+DELETE FROM admin_recovery_codes WHERE user_id = (SELECT id FROM admin_users WHERE username = $1);
+
 -- CLI: создание учётной записи.
 -- name: CreateAdminUser :one
 INSERT INTO admin_users (username, password_hash) VALUES ($1, $2) RETURNING id;
@@ -62,7 +98,8 @@ WHERE revoked_at IS NULL AND user_id = (SELECT id FROM admin_users WHERE usernam
 
 -- CLI: список учётных записей.
 -- name: ListAdminUsers :many
-SELECT u.username, u.disabled, u.created_at,
+SELECT u.username, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
+       (SELECT count(*) FROM admin_recovery_codes r WHERE r.user_id = u.id AND r.used_at IS NULL)::int AS recovery_left,
        (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
 FROM admin_users u ORDER BY u.username;
 

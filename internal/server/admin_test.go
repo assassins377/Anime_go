@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,11 +12,21 @@ import (
 	"goanime/internal/auth"
 )
 
-// fakeAdmin: owner / «correct horse battery»; токены — «tok-N» дополненные до 43 символов.
+// fakeAdmin: owner / «correct horse battery»; TOTP — код «123456» (каждый раз новый шаг допустим,
+// повтор того же кода подряд — отказ), код восстановления «AAAA-BBBB-CCCC-DDDD».
 type fakeAdmin struct {
-	sessions map[string]bool
+	sessions map[string]bool // токен → повышена (MFA)
 	n        int
 	ips      []string
+	hasTOTP  bool
+	lastCode string
+}
+
+func (f *fakeAdmin) newTok(mfa bool) string {
+	f.n++
+	tok := strings.Repeat("t", 40) + fmt.Sprintf("%03d", f.n)
+	f.sessions[tok] = mfa
+	return tok
 }
 
 func (f *fakeAdmin) Login(_ context.Context, u, p, ip string) (string, error) {
@@ -26,20 +37,43 @@ func (f *fakeAdmin) Login(_ context.Context, u, p, ip string) (string, error) {
 	if u != "owner" || p != "correct horse battery" {
 		return "", auth.ErrInvalid
 	}
-	f.n++
-	tok := strings.Repeat("t", 42) + string(rune('a'+f.n))
-	f.sessions[tok] = true
-	return tok, nil
+	return f.newTok(false), nil
 }
 func (f *fakeAdmin) Session(_ context.Context, tok string) (auth.Session, error) {
-	if f.sessions[tok] {
-		return auth.Session{UserID: 1, Username: "owner"}, nil
+	mfa, ok := f.sessions[tok]
+	if !ok {
+		return auth.Session{}, auth.ErrNoSession
 	}
-	return auth.Session{}, auth.ErrNoSession
+	return auth.Session{UserID: 1, Username: "owner", MFA: mfa, HasTOTP: f.hasTOTP}, nil
 }
 func (f *fakeAdmin) Logout(_ context.Context, tok string) error {
 	delete(f.sessions, tok)
 	return nil
+}
+func (f *fakeAdmin) BeginEnroll(_ context.Context, tok string) (auth.Enrollment, error) {
+	if f.hasTOTP || f.sessions[tok] {
+		return auth.Enrollment{}, auth.ErrMFAState
+	}
+	return auth.Enrollment{URI: "otpauth://totp/Hentaiplus:owner?secret=GEZDGNBVGY3TQOJQ", Secret: "GEZD GNBV GY3T QOJQ"}, nil
+}
+func (f *fakeAdmin) CompleteEnroll(_ context.Context, tok, code string) (string, []string, error) {
+	if code != "123456" {
+		return "", nil, auth.ErrInvalid
+	}
+	f.hasTOTP, f.lastCode = true, code
+	delete(f.sessions, tok)
+	return f.newTok(true), []string{"AAAA-BBBB-CCCC-DDDD"}, nil
+}
+func (f *fakeAdmin) VerifyMFA(_ context.Context, tok, code string) (string, error) {
+	if code == "000000" {
+		return "", auth.ErrThrottled
+	}
+	if (code != "123456" && code != "AAAA-BBBB-CCCC-DDDD") || code == f.lastCode {
+		return "", auth.ErrInvalid
+	}
+	f.lastCode = code
+	delete(f.sessions, tok)
+	return f.newTok(true), nil
 }
 
 type adminClient struct {
@@ -161,6 +195,26 @@ func TestAdminLoginFlow(t *testing.T) {
 		t.Fatalf("cookie сессии: %+v", ck)
 	}
 	first := ck.Value
+	// Пароль без второго фактора: /admin недоступен, обязательная настройка TOTP.
+	if r := c.do(httptest.NewRequest(http.MethodGet, "/admin", nil)); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/admin/totp/setup" {
+		t.Fatalf("/admin без TOTP: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	setup := c.do(httptest.NewRequest(http.MethodGet, "/admin/totp/setup", nil))
+	if setup.Code != 200 || !strings.Contains(setup.Body.String(), "<svg class=\"qr\"") || !strings.Contains(setup.Body.String(), "GEZD GNBV") {
+		t.Fatalf("настройка: %d", setup.Code)
+	}
+	st := csrfFrom(t, setup.Body.String())
+	if r := c.post("/admin/totp/setup", url.Values{"_csrf": {st}, "code": {"111111"}}, nil); r.Code != http.StatusUnauthorized || !strings.Contains(r.Body.String(), codeFailMsg) {
+		t.Fatalf("неверный код настройки: %d", r.Code)
+	}
+	rc := c.post("/admin/totp/setup", url.Values{"_csrf": {st}, "code": {"123456"}}, nil)
+	if rc.Code != 200 || !strings.Contains(rc.Body.String(), "AAAA-BBBB-CCCC-DDDD") || rc.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("коды восстановления: %d", rc.Code)
+	}
+	if c.cookies[adminCookieSecure].Value == first || fa.sessions[first] {
+		t.Fatal("сессия не ротирована при повышении")
+	}
+	first = c.cookies[adminCookieSecure].Value
 	home := c.do(httptest.NewRequest(http.MethodGet, "/admin", nil))
 	if home.Code != 200 || !strings.Contains(home.Body.String(), "owner") || home.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("/admin: %d", home.Code)
@@ -172,8 +226,29 @@ func TestAdminLoginFlow(t *testing.T) {
 	// Повторный вход при живой сессии (токен CSRF — со страницы /admin).
 	tok := csrfFrom(t, home.Body.String())
 	r = c.post("/login", url.Values{"_csrf": {tok}, "username": {"owner"}, "password": {"correct horse battery"}}, nil)
-	if r.Code != http.StatusSeeOther || c.cookies[adminCookieSecure].Value == first || fa.sessions[first] {
+	if _, alive := fa.sessions[first]; r.Code != http.StatusSeeOther || c.cookies[adminCookieSecure].Value == first || alive {
 		t.Fatalf("ротация сессии: %d", r.Code)
+	}
+	// TOTP уже включён: /admin → /admin/totp; повтор кода — отказ; новый код — вход.
+	if r := c.do(httptest.NewRequest(http.MethodGet, "/admin", nil)); r.Header().Get("Location") != "/admin/totp" {
+		t.Fatalf("/admin с TOTP без кода: %s", r.Header().Get("Location"))
+	}
+	if r := c.do(httptest.NewRequest(http.MethodGet, "/admin/totp/setup", nil)); r.Header().Get("Location") != "/admin/totp" {
+		t.Fatalf("повторная настройка: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	v := c.do(httptest.NewRequest(http.MethodGet, "/admin/totp", nil))
+	if v.Code != 200 || !strings.Contains(v.Body.String(), `autocomplete="one-time-code"`) {
+		t.Fatalf("/admin/totp: %d", v.Code)
+	}
+	tok = csrfFrom(t, v.Body.String())
+	if r := c.post("/admin/totp", url.Values{"_csrf": {tok}, "code": {"123456"}}, nil); r.Code != http.StatusUnauthorized {
+		t.Fatalf("повтор кода: %d", r.Code)
+	}
+	if r := c.post("/admin/totp", url.Values{"_csrf": {tok}, "code": {"AAAA-BBBB-CCCC-DDDD"}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/admin" {
+		t.Fatalf("код восстановления: %d", r.Code)
+	}
+	if r := c.do(httptest.NewRequest(http.MethodGet, "/admin/totp", nil)); r.Header().Get("Location") != "/admin" {
+		t.Fatal("повышенная сессия на /admin/totp должна уходить в /admin")
 	}
 	// Выход: без CSRF — 403; с CSRF — сессия отозвана, cookie удалена.
 	if r := c.post("/logout", url.Values{}, nil); r.Code != http.StatusForbidden {
@@ -183,7 +258,7 @@ func TestAdminLoginFlow(t *testing.T) {
 	if r := c.post("/logout", url.Values{"_csrf": {tok}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/login" {
 		t.Fatalf("logout: %d", r.Code)
 	}
-	if fa.sessions[cur] || c.cookies[adminCookieSecure] != nil {
+	if _, alive := fa.sessions[cur]; alive || c.cookies[adminCookieSecure] != nil {
 		t.Fatal("после выхода сессия/cookie остались")
 	}
 	if r := c.do(httptest.NewRequest(http.MethodGet, "/admin", nil)); r.Code != http.StatusSeeOther {
@@ -231,5 +306,19 @@ func TestIPKey(t *testing.T) {
 	r.RemoteAddr = "203.0.113.7:1"
 	if k := ipKey(r, false); k != "203.0.113.7" {
 		t.Fatal(k)
+	}
+}
+
+func TestAdminMFAThrottleLogsOut(t *testing.T) {
+	c, fa := newAdminClient(t, true)
+	fa.hasTOTP = true
+	c.login("owner", "correct horse battery", nil)
+	v := c.do(httptest.NewRequest(http.MethodGet, "/admin/totp", nil))
+	r := c.post("/admin/totp", url.Values{"_csrf": {csrfFrom(t, v.Body.String())}, "code": {"000000"}}, nil)
+	if r.Code != http.StatusTooManyRequests || c.cookies[adminCookieSecure] != nil {
+		t.Fatalf("лимит кодов: %d %v", r.Code, c.cookies[adminCookieSecure])
+	}
+	if r := c.do(httptest.NewRequest(http.MethodGet, "/admin/totp", nil)); r.Header().Get("Location") != "/login" {
+		t.Fatalf("без сессии /admin/totp → /login: %s", r.Header().Get("Location"))
 	}
 }

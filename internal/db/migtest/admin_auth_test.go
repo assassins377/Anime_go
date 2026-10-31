@@ -1,10 +1,14 @@
 package migtest
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base32"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -41,7 +45,10 @@ func TestAdminAuthAsAppRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	svc := auth.Service{Q: db.New(app), Policy: auth.Policy{UserLimit: 3, IPLimit: 5}}
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	box, _ := auth.NewBox(key)
+	svc := auth.Service{Q: db.New(app), Box: box, Policy: auth.Policy{UserLimit: 3, IPLimit: 5}}
 	if _, err := svc.Login(ctx, "owner", "wrong password!", "192.0.2.1"); !errors.Is(err, auth.ErrInvalid) {
 		t.Fatalf("неверный пароль: %v", err)
 	}
@@ -58,6 +65,57 @@ func TestAdminAuthAsAppRole(t *testing.T) {
 	var stored int
 	if err := mig.QueryRow(ctx, `SELECT count(*) FROM admin_sessions WHERE token_hash = $1`, auth.HashToken(tok)).Scan(&stored); err != nil || stored != 1 {
 		t.Fatalf("в БД должен лежать sha256 токена: %d %v", stored, err)
+	}
+	if s, _ := svc.Session(ctx, tok); s.MFA || s.HasTOTP {
+		t.Fatalf("после пароля без TOTP: %+v", s)
+	}
+	// Настройка TOTP под goanime_app: секрет зашифрован, коды восстановления — хеши, сессия повышается с ротацией.
+	en, err := svc.BeginEnroll(ctx, tok)
+	if err != nil {
+		t.Fatalf("настройка: %v", err)
+	}
+	sec, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ReplaceAll(en.Secret, " ", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := auth.TOTPCode(sec, auth.TOTPStep(time.Now()))
+	mtok, codes, err := svc.CompleteEnroll(ctx, tok, code)
+	if err != nil || len(codes) != 10 {
+		t.Fatalf("включение TOTP: %v", err)
+	}
+	if s, err := svc.Session(ctx, mtok); err != nil || !s.MFA {
+		t.Fatalf("повышенная сессия: %+v %v", s, err)
+	}
+	var sealed []byte
+	var nCodes int
+	if err := mig.QueryRow(ctx, `SELECT totp_secret, (SELECT count(*) FROM admin_recovery_codes) FROM admin_users WHERE username = 'owner'`).Scan(&sealed, &nCodes); err != nil || nCodes != 10 || bytes.Contains(sealed, sec) {
+		t.Fatalf("секрет/коды в БД: %d %v", nCodes, err)
+	}
+	// Повтор того же кода при новом входе отклоняется (totp_last_step), код восстановления — один раз.
+	tokB, _ := svc.Login(ctx, "owner", "correct horse battery", "192.0.2.1")
+	if _, err := svc.VerifyMFA(ctx, tokB, code); !errors.Is(err, auth.ErrInvalid) {
+		t.Fatalf("повтор кода: %v", err)
+	}
+	if _, err := svc.VerifyMFA(ctx, tokB, codes[0]); err != nil {
+		t.Fatalf("код восстановления: %v", err)
+	}
+	tokC, _ := svc.Login(ctx, "owner", "correct horse battery", "192.0.2.1")
+	if _, err := svc.VerifyMFA(ctx, tokC, codes[0]); !errors.Is(err, auth.ErrInvalid) {
+		t.Fatalf("повторный код восстановления: %v", err)
+	}
+	// Сброс TOTP (как bin/admin totp-reset) — снова обязательная настройка.
+	mq := db.New(mig)
+	if n, err := mq.ResetAdminTOTP(ctx, "owner"); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := mq.DeleteAdminRecoveryCodes(ctx, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := svc.Session(ctx, tokC); s.HasTOTP {
+		t.Fatal("после сброса TOTP всё ещё включён")
+	}
+	if _, err := mig.Exec(ctx, `UPDATE login_throttle SET failures = 0`); err != nil {
+		t.Fatal(err)
 	}
 	if err := svc.Logout(ctx, tok); err != nil {
 		t.Fatal(err)
@@ -109,6 +167,11 @@ func TestAdminAuthAsAppRole(t *testing.T) {
 		`TRUNCATE login_throttle`,
 		`SELECT nextval('admin_users_id_seq')`,
 		`ALTER TABLE admin_users ADD COLUMN evil int`,
+		`UPDATE admin_users SET username = username`,
+		`DELETE FROM admin_recovery_codes`,
+		`UPDATE admin_recovery_codes SET code_hash = code_hash`,
+		`UPDATE admin_recovery_codes SET user_id = user_id`,
+		`TRUNCATE admin_recovery_codes`,
 	} {
 		tx, err := app.Begin(ctx)
 		if err != nil {

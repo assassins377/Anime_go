@@ -327,3 +327,22 @@ type AdminHome struct {
 	Username string
 	CSRF     string
 }
+
+// TOTPVerify — ввод кода из приложения или кода восстановления.
+type TOTPVerify struct {
+	CSRF  string
+	Error string
+}
+
+// TOTPSetup — настройка TOTP: QR (SVG на сервере), секрет для ручного ввода, форма кода.
+type TOTPSetup struct {
+	CSRF   string
+	Error  string
+	Secret string
+	QR     QR
+}
+
+// RecoveryCodes — одноразовые коды, показываются один раз после настройки.
+type RecoveryCodes struct {
+	Codes []string
+}

@@ -75,7 +75,11 @@ func run() error {
 		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}}
 		deps.Pages = catalog.Service{Q: q}
 		if cfg.Admin {
-			deps.Admin = auth.Service{Q: q}
+			box, err := auth.NewBox(cfg.TOTPKey)
+			if err != nil {
+				return err
+			}
+			deps.Admin = auth.Service{Q: q, Box: box}
 			slog.Info("admin login enabled (APP_ADMIN=true)")
 		}
 	} else {

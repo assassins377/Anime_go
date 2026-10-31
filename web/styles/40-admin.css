@@ -5,3 +5,8 @@
 .auth-form input{width:100%;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);font-size:16px}
 .auth-form button{margin-top:var(--space-3);padding:var(--space-3) var(--space-6);border:0;border-radius:var(--radius-pill);background:var(--color-accent);color:#fff;font-size:var(--fs-lg)}
 .auth-error{padding:var(--space-3);border:1px solid var(--color-accent);border-radius:var(--radius-sm)}
+.qr{display:block;width:min(240px,70vw);height:auto;margin:var(--space-4) auto}
+.totp-secret{word-break:break-all;text-align:center;font-size:var(--fs-lg)}
+.recovery-codes{columns:2;column-gap:var(--space-6);padding-left:var(--space-6);font-size:var(--fs-lg)}
+@media (max-width:420px){.recovery-codes{columns:1}}
+.auth-form button.auth-secondary{background:transparent;color:var(--color-text);border:1px solid var(--color-line)}

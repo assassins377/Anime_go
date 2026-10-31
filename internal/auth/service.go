@@ -36,6 +36,11 @@ type Store interface {
 	LoginFailures(ctx context.Context, arg db.LoginFailuresParams) (int32, error)
 	RecordLoginFailure(ctx context.Context, arg db.RecordLoginFailureParams) error
 	ClearLoginFailures(ctx context.Context, key string) error
+	CreateAdminSessionMFA(ctx context.Context, arg db.CreateAdminSessionMFAParams) error
+	SetSessionTOTPPending(ctx context.Context, arg db.SetSessionTOTPPendingParams) error
+	EnableAdminTOTP(ctx context.Context, arg db.EnableAdminTOTPParams) (int64, error)
+	UseTOTPStep(ctx context.Context, arg db.UseTOTPStepParams) (int64, error)
+	UseRecoveryCode(ctx context.Context, arg db.UseRecoveryCodeParams) (int64, error)
 }
 
 // Policy — сроки и лимиты (нули → значения по умолчанию).
@@ -45,6 +50,7 @@ type Policy struct {
 	Window      time.Duration // окно счётчиков неудач
 	UserLimit   int           // неудач на имя за окно → вход временно невозможен
 	IPLimit     int           // неудач с адреса/подсети за окно → 429
+	MFALimit    int           // неверных кодов второго фактора на учётку за окно → сессия отзывается, 429
 }
 
 func (p Policy) withDefaults() Policy {
@@ -63,12 +69,16 @@ func (p Policy) withDefaults() Policy {
 	if p.IPLimit <= 0 {
 		p.IPLimit = 20
 	}
+	if p.MFALimit <= 0 {
+		p.MFALimit = 5
+	}
 	return p
 }
 
 // Service — вход, проверка и отзыв сессий.
 type Service struct {
 	Q      Store
+	Box    *Box // шифрование секретов TOTP (APP_TOTP_KEY); nil — второй фактор недоступен
 	Policy Policy
 	Now    func() time.Time // для тестов; nil — time.Now
 }
@@ -77,6 +87,13 @@ type Service struct {
 type Session struct {
 	UserID   int64
 	Username string
+	MFA      bool // второй фактор подтверждён в этой сессии
+	HasTOTP  bool // у учётки включён TOTP (иначе — обязательная настройка)
+
+	hash    []byte
+	expires time.Time
+	pending []byte
+	secret  []byte
 }
 
 var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,31}$`)
@@ -200,7 +217,8 @@ func (s Service) Session(ctx context.Context, tok string) (Session, error) {
 			return Session{}, fmt.Errorf("auth: touch: %w", err)
 		}
 	}
-	return Session{UserID: r.UserID, Username: r.Username}, nil
+	return Session{UserID: r.UserID, Username: r.Username, MFA: r.MfaAt.Valid, HasTOTP: r.TotpSecret != nil,
+		hash: h, expires: r.ExpiresAt.Time, pending: r.TotpPending, secret: r.TotpSecret}, nil
 }
 
 // Logout отзывает сессию (идемпотентно).
@@ -209,4 +227,181 @@ func (s Service) Logout(ctx context.Context, tok string) error {
 		return nil
 	}
 	return s.Q.RevokeAdminSession(ctx, HashToken(tok))
+}
+
+var (
+	// ErrMFAState — действие не подходит к состоянию сессии (уже повышена, TOTP уже включён или ещё нет).
+	ErrMFAState = errors.New("auth: неподходящее состояние второго фактора")
+	errNoBox    = errors.New("auth: APP_TOTP_KEY не задан")
+)
+
+// elevate — ротация при повышении привилегий: новая сессия с mfa_at, тот же абсолютный срок; старая отозвана.
+func (s Service) elevate(ctx context.Context, se Session) (string, error) {
+	tok, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	if err := s.Q.CreateAdminSessionMFA(ctx, db.CreateAdminSessionMFAParams{TokenHash: HashToken(tok), UserID: se.UserID,
+		ExpiresAt: pgtype.Timestamptz{Time: se.expires, Valid: true}}); err != nil {
+		return "", fmt.Errorf("auth: mfa session: %w", err)
+	}
+	if err := s.Q.RevokeAdminSession(ctx, se.hash); err != nil {
+		return "", fmt.Errorf("auth: revoke: %w", err)
+	}
+	return tok, nil
+}
+
+func mfaKey(uid int64) string { return fmt.Sprintf("mfa:%d", uid) }
+
+// mfaGuard проверяет лимит неверных кодов; при превышении отзывает сессию (снова нужен пароль).
+func (s Service) mfaGuard(ctx context.Context, se Session) error {
+	p := s.Policy.withDefaults()
+	n, err := s.Q.LoginFailures(ctx, db.LoginFailuresParams{Key: mfaKey(se.UserID), WindowSecs: p.Window.Seconds()})
+	if err != nil {
+		return fmt.Errorf("auth: throttle: %w", err)
+	}
+	if int(n) >= p.MFALimit {
+		_ = s.Q.RevokeAdminSession(ctx, se.hash)
+		return ErrThrottled
+	}
+	return nil
+}
+
+func (s Service) mfaFail(ctx context.Context, se Session) error {
+	p := s.Policy.withDefaults()
+	if err := s.Q.RecordLoginFailure(ctx, db.RecordLoginFailureParams{Key: mfaKey(se.UserID), WindowSecs: p.Window.Seconds()}); err != nil {
+		return fmt.Errorf("auth: throttle: %w", err)
+	}
+	return ErrInvalid
+}
+
+// Enrollment — данные для настройки TOTP.
+type Enrollment struct {
+	URI    string // otpauth:// для QR
+	Secret string // base32 группами — для ручного ввода
+}
+
+// BeginEnroll выдаёт (или повторно показывает) секрет настройки для сессии без второго фактора и учётки без TOTP.
+// Секрет хранится в сессии зашифрованным до подтверждения кодом.
+func (s Service) BeginEnroll(ctx context.Context, tok string) (Enrollment, error) {
+	if s.Box == nil {
+		return Enrollment{}, errNoBox
+	}
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return Enrollment{}, err
+	}
+	if se.MFA || se.HasTOTP {
+		return Enrollment{}, ErrMFAState
+	}
+	var secret []byte
+	if se.pending != nil {
+		if secret, err = s.Box.Open(se.UserID, se.pending); err != nil {
+			return Enrollment{}, err
+		}
+	} else {
+		secret = make([]byte, secretLen)
+		if _, err := rand.Read(secret); err != nil {
+			return Enrollment{}, err
+		}
+		sealed, err := s.Box.Seal(se.UserID, secret)
+		if err != nil {
+			return Enrollment{}, err
+		}
+		if err := s.Q.SetSessionTOTPPending(ctx, db.SetSessionTOTPPendingParams{TokenHash: se.hash, TotpPending: sealed}); err != nil {
+			return Enrollment{}, fmt.Errorf("auth: pending: %w", err)
+		}
+	}
+	return Enrollment{URI: OTPAuthURI(se.Username, secret), Secret: FormatSecret(secret)}, nil
+}
+
+// CompleteEnroll проверяет код от приложения, включает TOTP, сохраняет хеши кодов восстановления
+// и повышает сессию. Коды восстановления возвращаются один раз.
+func (s Service) CompleteEnroll(ctx context.Context, tok, code string) (string, []string, error) {
+	if s.Box == nil {
+		return "", nil, errNoBox
+	}
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return "", nil, err
+	}
+	if se.MFA || se.HasTOTP || se.pending == nil {
+		return "", nil, ErrMFAState
+	}
+	if err := s.mfaGuard(ctx, se); err != nil {
+		return "", nil, err
+	}
+	secret, err := s.Box.Open(se.UserID, se.pending)
+	if err != nil {
+		return "", nil, err
+	}
+	step := matchTOTP(secret, NormalizeCode(code), s.now())
+	if step < 0 {
+		return "", nil, s.mfaFail(ctx, se)
+	}
+	codes, hashes, err := newRecoveryCodes()
+	if err != nil {
+		return "", nil, err
+	}
+	n, err := s.Q.EnableAdminTOTP(ctx, db.EnableAdminTOTPParams{Secret: se.pending, Step: step, UserID: se.UserID, CodeHashes: hashes})
+	if err != nil {
+		return "", nil, fmt.Errorf("auth: enable totp: %w", err)
+	}
+	if n == 0 {
+		return "", nil, ErrMFAState
+	}
+	ntok, err := s.elevate(ctx, se)
+	if err != nil {
+		return "", nil, err
+	}
+	_ = s.Q.ClearLoginFailures(ctx, mfaKey(se.UserID))
+	return ntok, codes, nil
+}
+
+// VerifyMFA принимает код TOTP (6 цифр, каждый шаг — один раз) или одноразовый код восстановления
+// и повышает сессию.
+func (s Service) VerifyMFA(ctx context.Context, tok, code string) (string, error) {
+	if s.Box == nil {
+		return "", errNoBox
+	}
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return "", err
+	}
+	if se.MFA || !se.HasTOTP {
+		return "", ErrMFAState
+	}
+	if err := s.mfaGuard(ctx, se); err != nil {
+		return "", err
+	}
+	c := NormalizeCode(code)
+	ok := false
+	if looksLikeRecovery(c) {
+		n, err := s.Q.UseRecoveryCode(ctx, db.UseRecoveryCodeParams{UserID: se.UserID, CodeHash: RecoveryHash(c)})
+		if err != nil {
+			return "", fmt.Errorf("auth: recovery: %w", err)
+		}
+		ok = n == 1
+	} else {
+		secret, err := s.Box.Open(se.UserID, se.secret)
+		if err != nil {
+			return "", err
+		}
+		if step := matchTOTP(secret, c, s.now()); step >= 0 {
+			n, err := s.Q.UseTOTPStep(ctx, db.UseTOTPStepParams{Step: step, UserID: se.UserID})
+			if err != nil {
+				return "", fmt.Errorf("auth: totp step: %w", err)
+			}
+			ok = n == 1 // 0 — код этого или более раннего шага уже использован (повтор)
+		}
+	}
+	if !ok {
+		return "", s.mfaFail(ctx, se)
+	}
+	ntok, err := s.elevate(ctx, se)
+	if err != nil {
+		return "", err
+	}
+	_ = s.Q.ClearLoginFailures(ctx, mfaKey(se.UserID))
+	return ntok, nil
 }

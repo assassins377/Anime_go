@@ -189,13 +189,21 @@ func (ns NullReleaseStatus) Value() (driver.Value, error) {
 	return string(ns.ReleaseStatus), nil
 }
 
+type AdminRecoveryCode struct {
+	UserID   int64
+	CodeHash []byte
+	UsedAt   pgtype.Timestamptz
+}
+
 type AdminSession struct {
-	TokenHash  []byte
-	UserID     int64
-	CreatedAt  pgtype.Timestamptz
-	LastSeenAt pgtype.Timestamptz
-	ExpiresAt  pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
+	TokenHash   []byte
+	UserID      int64
+	CreatedAt   pgtype.Timestamptz
+	LastSeenAt  pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	MfaAt       pgtype.Timestamptz
+	TotpPending []byte
 }
 
 type AdminUser struct {
@@ -205,6 +213,9 @@ type AdminUser struct {
 	Disabled          bool
 	CreatedAt         pgtype.Timestamptz
 	PasswordChangedAt pgtype.Timestamptz
+	TotpSecret        []byte
+	TotpLastStep      pgtype.Int8
+	TotpEnabledAt     pgtype.Timestamptz
 }
 
 type Anime struct {

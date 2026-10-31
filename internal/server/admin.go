@@ -24,6 +24,9 @@ type AdminAuth interface {
 	Login(ctx context.Context, username, password, ipKey string) (string, error)
 	Session(ctx context.Context, tok string) (auth.Session, error)
 	Logout(ctx context.Context, tok string) error
+	BeginEnroll(ctx context.Context, tok string) (auth.Enrollment, error)
+	CompleteEnroll(ctx context.Context, tok, code string) (string, []string, error)
+	VerifyMFA(ctx context.Context, tok, code string) (string, error)
 }
 
 const (
@@ -32,6 +35,7 @@ const (
 	adminCSRFCookie   = "_csrf_admin"
 	loginFailMsg      = "Неверное имя пользователя или пароль."
 	loginThrottledMsg = "Слишком много попыток входа. Попробуйте позже."
+	codeFailMsg       = "Неверный код."
 )
 
 func adminCookieName(secure bool) string {
@@ -187,14 +191,101 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		setCookie(c, "", -1)
 		return c.Redirect(http.StatusSeeOther, "/login")
 	}, mw...)
-	e.GET("/admin", func(c echo.Context) error {
-		s, ok, err := session(c)
+	// mfaStep — куда отправить сессию без второго фактора.
+	mfaStep := func(s auth.Session) string {
+		if s.HasTOTP {
+			return "/admin/totp"
+		}
+		return "/admin/totp/setup"
+	}
+	// withSession: нет сессии → /login; mfa=true — нужна повышенная сессия, mfa=false — ещё не повышенная.
+	withSession := func(mfa bool, h func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			s, ok, err := session(c)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return c.Redirect(http.StatusSeeOther, "/login")
+			}
+			if mfa && !s.MFA {
+				return c.Redirect(http.StatusSeeOther, mfaStep(s))
+			}
+			if !mfa && s.MFA {
+				return c.Redirect(http.StatusSeeOther, "/admin")
+			}
+			return h(c, s)
+		}
+	}
+	codeErr := func(c echo.Context, err error, show func(code int, msg string) error) error {
+		switch {
+		case errors.Is(err, auth.ErrThrottled):
+			setCookie(c, "", -1)
+			slog.Warn("admin mfa throttled", "ip", ipKey(c.Request(), d.TrustLoopbackProxy))
+			c.Response().Header().Set("Retry-After", "900")
+			return showLogin(c, http.StatusTooManyRequests, loginThrottledMsg, "")
+		case errors.Is(err, auth.ErrInvalid):
+			slog.Warn("admin mfa failed", "ip", ipKey(c.Request(), d.TrustLoopbackProxy))
+			return show(http.StatusUnauthorized, codeFailMsg)
+		case errors.Is(err, auth.ErrNoSession):
+			setCookie(c, "", -1)
+			return c.Redirect(http.StatusSeeOther, "/login")
+		case errors.Is(err, auth.ErrMFAState):
+			return c.Redirect(http.StatusSeeOther, "/admin")
+		}
+		return err
+	}
+	e.GET("/admin", withSession(true, func(c echo.Context, s auth.Session) error {
+		return render(c, http.StatusOK, templates.AdminHome(view.Page{Title: "Админка", Flags: vf}, view.AdminHome{Username: s.Username, CSRF: csrfTok(c)}))
+	}), mw...)
+	verifyPage := func(c echo.Context, code int, msg string) error {
+		return render(c, code, templates.TOTPVerify(view.Page{Title: "Код подтверждения", Flags: vf}, view.TOTPVerify{CSRF: csrfTok(c), Error: msg}))
+	}
+	e.GET("/admin/totp", withSession(false, func(c echo.Context, s auth.Session) error {
+		if !s.HasTOTP {
+			return c.Redirect(http.StatusSeeOther, "/admin/totp/setup")
+		}
+		return verifyPage(c, http.StatusOK, "")
+	}), mw...)
+	e.POST("/admin/totp", withSession(false, func(c echo.Context, s auth.Session) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		ntok, err := a.VerifyMFA(ctx, token(c), c.FormValue("code"))
+		if err != nil {
+			return codeErr(c, err, func(code int, msg string) error { return verifyPage(c, code, msg) })
+		}
+		setCookie(c, ntok, 0)
+		slog.Info("admin mfa ok", "ip", ipKey(c.Request(), d.TrustLoopbackProxy))
+		return c.Redirect(http.StatusSeeOther, "/admin")
+	}), mw...)
+	setupPage := func(c echo.Context, code int, msg string) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		en, err := a.BeginEnroll(ctx, token(c))
+		if err != nil {
+			return codeErr(c, err, func(int, string) error { return err })
+		}
+		qr, err := view.NewQR(en.URI)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return c.Redirect(http.StatusSeeOther, "/login")
+		return render(c, code, templates.TOTPSetup(view.Page{Title: "Настройка входа по коду", Flags: vf}, view.TOTPSetup{CSRF: csrfTok(c), Error: msg, Secret: en.Secret, QR: qr}))
+	}
+	e.GET("/admin/totp/setup", withSession(false, func(c echo.Context, s auth.Session) error {
+		if s.HasTOTP {
+			return c.Redirect(http.StatusSeeOther, "/admin/totp")
 		}
-		return render(c, http.StatusOK, templates.AdminHome(view.Page{Title: "Админка", Flags: vf}, view.AdminHome{Username: s.Username, CSRF: csrfTok(c)}))
-	}, mw...)
+		return setupPage(c, http.StatusOK, "")
+	}), mw...)
+	e.POST("/admin/totp/setup", withSession(false, func(c echo.Context, s auth.Session) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		ntok, codes, err := a.CompleteEnroll(ctx, token(c), c.FormValue("code"))
+		if err != nil {
+			return codeErr(c, err, func(code int, msg string) error { return setupPage(c, code, msg) })
+		}
+		setCookie(c, ntok, 0)
+		slog.Info("admin totp enrolled", "ip", ipKey(c.Request(), d.TrustLoopbackProxy))
+		return render(c, http.StatusOK, templates.RecoveryCodes(view.Page{Title: "Коды восстановления", Flags: vf}, view.RecoveryCodes{Codes: codes}))
+	}), mw...)
 }

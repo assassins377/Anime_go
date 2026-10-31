@@ -64,8 +64,9 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 Дамп снят с `--no-owner --no-privileges`, но содержит `ALTER SCHEMA public OWNER TO goanime_migrator`, поэтому:
 1. До `pg_restore`: `psql -v ON_ERROR_STOP=1 -d <БД> < scripts/db/roles.sql` (создаёт роли; иначе `role "goanime_migrator" does not exist`).
 2. `pg_restore --exit-on-error -d <БД> <дамп>`; затем снова `roles.sql` (владелец всех объектов — `goanime_migrator`).
-3. Гранты `goanime_app` не входят в дамп: применить под `SET ROLE goanime_migrator` строки `REVOKE`/`GRANT` из блоков Up `db/migrations/00006_app_role_grants.sql` и `00007_admin_auth.sql` (goose считает миграции уже применёнными; `CREATE TABLE` не повторять). Без этого у `goanime_app` нет прав и страницы отдают 503, а вход администратора не работает.
-4. Проверить `scripts/db/inspect-privileges.sql`: SELECT на 7 таблиц каталога и `admin_users`, SELECT+INSERT (+UPDATE отдельных колонок) на `admin_sessions` и `login_throttle`, остальное f.
+3. Гранты `goanime_app` не входят в дамп: применить под `SET ROLE goanime_migrator` строки `REVOKE`/`GRANT` из блоков Up `db/migrations/00006_app_role_grants.sql`, `00007_admin_auth.sql` и `00008_admin_totp.sql` (goose считает миграции уже применёнными; `CREATE TABLE` не повторять). Без этого у `goanime_app` нет прав и страницы отдают 503, а вход администратора не работает.
+4. Проверить `scripts/db/inspect-privileges.sql`: SELECT на 7 таблиц каталога и `admin_users` (+UPDATE TOTP-колонок), SELECT+INSERT (+UPDATE отдельных колонок) на `admin_sessions`, `login_throttle`, `admin_recovery_codes`, остальное f.
+5. Секреты TOTP в дампе зашифрованы `APP_TOTP_KEY` (не входит в дамп): при восстановлении на другой сервер нужен тот же ключ из резервной копии `.env`; без него — `bin/admin totp-reset` каждому администратору (ADR 0006).
 Проверено 2026-10-30 на `goanime-20261030T052914Z.dump` в одноразовом контейнере.
 
 ### restore-test: уборка и проверка на сервере 2026-10-30

@@ -34,7 +34,11 @@
 | `/login` | GET | age gate; с сессией → 303 `/admin` | — | `APP_ADMIN` | L2 | staging |
 | `/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL | да | `APP_ADMIN` | L2 | staging |
 | `/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
-| `/admin` | GET | сессия администратора (нет → 303 `/login`) | — | `APP_ADMIN` | L2 | staging |
+| `/admin` | GET | сессия с подтверждённым TOTP (нет сессии → 303 `/login`, нет TOTP → 303 `/admin/totp` или `/admin/totp/setup`) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/totp` | GET | сессия после пароля, TOTP включён | — | `APP_ADMIN` | L2 | staging |
+| `/admin/totp` | POST | то же; лимит кодов в PostgreSQL, защита от повтора | да | `APP_ADMIN` | L2 | staging |
+| `/admin/totp/setup` | GET | сессия после пароля, TOTP ещё не включён (обязательная настройка) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/totp/setup` | POST | то же | да | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
 | `/media/hls*` | GET | сессия, проверка на каждый запрос | — | — | L2 | скрыт |

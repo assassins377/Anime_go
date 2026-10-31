@@ -57,3 +57,85 @@ templ AdminHome(p view.Page, a view.AdminHome) {
 		</body>
 	</html>
 }
+
+// TOTPVerify — второй шаг входа: код из приложения-аутентификатора или код восстановления.
+templ TOTPVerify(p view.Page, v view.TOTPVerify) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead("Код подтверждения")
+		</head>
+		<body class="admin-auth">
+			<main id="main" class="container auth-box">
+				<h1>Код подтверждения</h1>
+				<p>Введите 6-значный код из приложения-аутентификатора или один из кодов восстановления.</p>
+				if v.Error != "" {
+					<p class="auth-error" role="alert">{ v.Error }</p>
+				}
+				<form method="post" action="/admin/totp" class="auth-form">
+					<input type="hidden" name="_csrf" value={ v.CSRF }/>
+					<label for="code">Код</label>
+					<input id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24" required autofocus/>
+					<button type="submit">Подтвердить</button>
+				</form>
+				<form method="post" action="/logout" class="auth-form">
+					<input type="hidden" name="_csrf" value={ v.CSRF }/>
+					<button type="submit" class="auth-secondary">Выйти</button>
+				</form>
+			</main>
+		</body>
+	</html>
+}
+
+// TOTPSetup — обязательная настройка второго фактора перед доступом к админке.
+templ TOTPSetup(p view.Page, s view.TOTPSetup) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead("Настройка входа по коду")
+		</head>
+		<body class="admin-auth">
+			<main id="main" class="container auth-box">
+				<h1>Настройка входа по коду</h1>
+				<p>Для админки нужен второй фактор. Отсканируйте QR-код приложением-аутентификатором (Google Authenticator, Aegis, 2FAS и т.п.) и введите показанный код.</p>
+				<svg class="qr" viewBox={ s.QR.ViewBox() } role="img" aria-label="QR-код для приложения-аутентификатора" shape-rendering="crispEdges">
+					<rect width="100%" height="100%" fill="#fff"></rect>
+					<path d={ s.QR.Path } fill="#000"></path>
+				</svg>
+				<p class="meta">Или введите ключ вручную:</p>
+				<p class="totp-secret"><code>{ s.Secret }</code></p>
+				if s.Error != "" {
+					<p class="auth-error" role="alert">{ s.Error }</p>
+				}
+				<form method="post" action="/admin/totp/setup" class="auth-form">
+					<input type="hidden" name="_csrf" value={ s.CSRF }/>
+					<label for="code">Код из приложения</label>
+					<input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" maxlength="8" required/>
+					<button type="submit">Включить</button>
+				</form>
+			</main>
+		</body>
+	</html>
+}
+
+// RecoveryCodes — показываются один раз.
+templ RecoveryCodes(p view.Page, r view.RecoveryCodes) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead("Коды восстановления")
+		</head>
+		<body class="admin-auth">
+			<main id="main" class="container auth-box">
+				<h1>Вход по коду включён</h1>
+				<p><strong>Сохраните коды восстановления</strong> — они показываются один раз. Каждый код действует однократно, если нет доступа к приложению.</p>
+				<ol class="recovery-codes">
+					for _, c := range r.Codes {
+						<li><code>{ c }</code></li>
+					}
+				</ol>
+				<p><a href="/admin">Я сохранил коды — перейти в админку</a></p>
+			</main>
+		</body>
+	</html>
+}

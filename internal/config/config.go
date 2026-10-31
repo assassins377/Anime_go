@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"os"
@@ -31,6 +32,8 @@ type Config struct {
 	HSTS bool
 	// Admin — вход администратора /login, /logout, /admin (APP_ADMIN=true; L2 этап 1, ADR 0005). По умолчанию выключен.
 	Admin bool
+	// TOTPKey — ключ AES-256 для секретов TOTP (APP_TOTP_KEY, base64 32 байта); обязателен при APP_ADMIN=true.
+	TOTPKey []byte
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
 	// RateMaxClients — предел числа отслеживаемых IP (память). RateRPS=0 — лимит выключен.
 	RateRPS        float64
@@ -110,6 +113,11 @@ func Load() (Config, error) {
 		if c.DatabaseURL == "" {
 			return c, fmt.Errorf("config: APP_ADMIN=true требует APP_DATABASE_URL")
 		}
+		k, err := base64.StdEncoding.DecodeString(os.Getenv("APP_TOTP_KEY"))
+		if err != nil || len(k) != 32 {
+			return c, fmt.Errorf("config: APP_ADMIN=true требует APP_TOTP_KEY — base64 от 32 случайных байт (openssl rand -base64 32)") // значение не печатаем
+		}
+		c.TOTPKey = k
 	default:
 		return c, fmt.Errorf("config: APP_ADMIN %q: ожидается true или false", v)
 	}

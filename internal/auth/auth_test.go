@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -17,7 +18,8 @@ import (
 type fakeSession struct {
 	userID             int64
 	created, last, exp time.Time
-	revoked            bool
+	revoked, mfa       bool
+	pending            []byte
 }
 
 type fakeStore struct {
@@ -27,6 +29,9 @@ type fakeStore struct {
 	sessions map[string]*fakeSession
 	fails    map[string]int32
 	touches  int
+	secret   map[int64][]byte
+	lastStep map[int64]int64
+	codes    map[string]bool // uid|hash → использован
 }
 
 func newStore(t *testing.T, now *time.Time) *fakeStore {
@@ -36,6 +41,7 @@ func newStore(t *testing.T, now *time.Time) *fakeStore {
 		t.Fatal(err)
 	}
 	return &fakeStore{now: now, sessions: map[string]*fakeSession{}, fails: map[string]int32{},
+		secret: map[int64][]byte{}, lastStep: map[int64]int64{}, codes: map[string]bool{},
 		users: map[string]db.GetAdminUserByUsernameRow{
 			"owner": {ID: 1, Username: "owner", PasswordHash: h},
 			"gone":  {ID: 2, Username: "gone", PasswordHash: h, Disabled: true},
@@ -63,7 +69,12 @@ func (f *fakeStore) GetAdminSession(_ context.Context, h []byte) (db.GetAdminSes
 	for _, u := range f.users {
 		if u.ID == s.userID && !u.Disabled {
 			ts := func(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
-			return db.GetAdminSessionRow{UserID: u.ID, Username: u.Username, CreatedAt: ts(s.created), LastSeenAt: ts(s.last), ExpiresAt: ts(s.exp)}, nil
+			r := db.GetAdminSessionRow{UserID: u.ID, Username: u.Username, CreatedAt: ts(s.created), LastSeenAt: ts(s.last), ExpiresAt: ts(s.exp),
+				TotpPending: s.pending, TotpSecret: f.secret[u.ID]}
+			if s.mfa {
+				r.MfaAt = ts(*f.now)
+			}
+			return r, nil
 		}
 	}
 	return db.GetAdminSessionRow{}, pgx.ErrNoRows
@@ -89,6 +100,40 @@ func (f *fakeStore) RecordLoginFailure(_ context.Context, a db.RecordLoginFailur
 func (f *fakeStore) ClearLoginFailures(_ context.Context, k string) error {
 	f.fails[k] = 0
 	return nil
+}
+
+func (f *fakeStore) CreateAdminSessionMFA(_ context.Context, a db.CreateAdminSessionMFAParams) error {
+	f.sessions[string(a.TokenHash)] = &fakeSession{userID: a.UserID, created: *f.now, last: *f.now, exp: a.ExpiresAt.Time, mfa: true}
+	return nil
+}
+func (f *fakeStore) SetSessionTOTPPending(_ context.Context, a db.SetSessionTOTPPendingParams) error {
+	f.sessions[string(a.TokenHash)].pending = a.TotpPending
+	return nil
+}
+func (f *fakeStore) EnableAdminTOTP(_ context.Context, a db.EnableAdminTOTPParams) (int64, error) {
+	if f.secret[a.UserID] != nil {
+		return 0, nil
+	}
+	f.secret[a.UserID], f.lastStep[a.UserID] = a.Secret, a.Step
+	for _, h := range a.CodeHashes {
+		f.codes[fmt.Sprint(a.UserID, "|", string(h))] = false
+	}
+	return int64(len(a.CodeHashes)), nil
+}
+func (f *fakeStore) UseTOTPStep(_ context.Context, a db.UseTOTPStepParams) (int64, error) {
+	if f.secret[a.UserID] == nil || f.lastStep[a.UserID] >= a.Step {
+		return 0, nil
+	}
+	f.lastStep[a.UserID] = a.Step
+	return 1, nil
+}
+func (f *fakeStore) UseRecoveryCode(_ context.Context, a db.UseRecoveryCodeParams) (int64, error) {
+	k := fmt.Sprint(a.UserID, "|", string(a.CodeHash))
+	if used, ok := f.codes[k]; !ok || used {
+		return 0, nil
+	}
+	f.codes[k] = true
+	return 1, nil
 }
 
 func TestPasswordHash(t *testing.T) {

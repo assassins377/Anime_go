@@ -36,6 +36,23 @@ func (q *Queries) CreateAdminSession(ctx context.Context, arg CreateAdminSession
 	return err
 }
 
+const createAdminSessionMFA = `-- name: CreateAdminSessionMFA :exec
+INSERT INTO admin_sessions (token_hash, user_id, expires_at, mfa_at)
+VALUES ($1, $2, $3, now())
+`
+
+type CreateAdminSessionMFAParams struct {
+	TokenHash []byte
+	UserID    int64
+	ExpiresAt pgtype.Timestamptz
+}
+
+// Повышенная сессия (после TOTP): новый токен, тот же абсолютный срок (ротация при повышении привилегий).
+func (q *Queries) CreateAdminSessionMFA(ctx context.Context, arg CreateAdminSessionMFAParams) error {
+	_, err := q.db.Exec(ctx, createAdminSessionMFA, arg.TokenHash, arg.UserID, arg.ExpiresAt)
+	return err
+}
+
 const createAdminUser = `-- name: CreateAdminUser :one
 INSERT INTO admin_users (username, password_hash) VALUES ($1, $2) RETURNING id
 `
@@ -51,6 +68,18 @@ func (q *Queries) CreateAdminUser(ctx context.Context, arg CreateAdminUserParams
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteAdminRecoveryCodes = `-- name: DeleteAdminRecoveryCodes :execrows
+DELETE FROM admin_recovery_codes WHERE user_id = (SELECT id FROM admin_users WHERE username = $1)
+`
+
+func (q *Queries) DeleteAdminRecoveryCodes(ctx context.Context, username string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAdminRecoveryCodes, username)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteAdminUser = `-- name: DeleteAdminUser :execrows
@@ -91,18 +120,54 @@ func (q *Queries) DeleteStaleLoginThrottle(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const enableAdminTOTP = `-- name: EnableAdminTOTP :execrows
+WITH u AS (
+  UPDATE admin_users SET totp_secret = $2, totp_last_step = $3::bigint, totp_enabled_at = now()
+  WHERE id = $4 AND totp_secret IS NULL
+  RETURNING id
+)
+INSERT INTO admin_recovery_codes (user_id, code_hash)
+SELECT u.id, h FROM u, unnest($1::bytea[]) AS h
+`
+
+type EnableAdminTOTPParams struct {
+	CodeHashes [][]byte
+	Secret     []byte
+	Step       int64
+	UserID     int64
+}
+
+// Включение TOTP и запись кодов восстановления одним оператором; 0 строк — TOTP уже включён.
+func (q *Queries) EnableAdminTOTP(ctx context.Context, arg EnableAdminTOTPParams) (int64, error) {
+	result, err := q.db.Exec(ctx, enableAdminTOTP,
+		arg.CodeHashes,
+		arg.Secret,
+		arg.Step,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAdminSession = `-- name: GetAdminSession :one
-SELECT s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at
+SELECT s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at, s.mfa_at, s.totp_pending,
+       u.totp_secret, u.totp_last_step
 FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled
 `
 
 type GetAdminSessionRow struct {
-	UserID     int64
-	Username   string
-	CreatedAt  pgtype.Timestamptz
-	LastSeenAt pgtype.Timestamptz
-	ExpiresAt  pgtype.Timestamptz
+	UserID       int64
+	Username     string
+	CreatedAt    pgtype.Timestamptz
+	LastSeenAt   pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+	MfaAt        pgtype.Timestamptz
+	TotpPending  []byte
+	TotpSecret   []byte
+	TotpLastStep pgtype.Int8
 }
 
 // Действующая сессия: не отозвана, пользователь не заблокирован (сроки проверяет код).
@@ -115,6 +180,10 @@ func (q *Queries) GetAdminSession(ctx context.Context, tokenHash []byte) (GetAdm
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
+		&i.MfaAt,
+		&i.TotpPending,
+		&i.TotpSecret,
+		&i.TotpLastStep,
 	)
 	return i, err
 }
@@ -148,7 +217,8 @@ func (q *Queries) GetAdminUserByUsername(ctx context.Context, username string) (
 }
 
 const listAdminUsers = `-- name: ListAdminUsers :many
-SELECT u.username, u.disabled, u.created_at,
+SELECT u.username, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
+       (SELECT count(*) FROM admin_recovery_codes r WHERE r.user_id = u.id AND r.used_at IS NULL)::int AS recovery_left,
        (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
 FROM admin_users u ORDER BY u.username
 `
@@ -157,6 +227,8 @@ type ListAdminUsersRow struct {
 	Username       string
 	Disabled       bool
 	CreatedAt      pgtype.Timestamptz
+	Totp           interface{}
+	RecoveryLeft   int32
 	ActiveSessions int32
 }
 
@@ -174,6 +246,8 @@ func (q *Queries) ListAdminUsers(ctx context.Context) ([]ListAdminUsersRow, erro
 			&i.Username,
 			&i.Disabled,
 			&i.CreatedAt,
+			&i.Totp,
+			&i.RecoveryLeft,
 			&i.ActiveSessions,
 		); err != nil {
 			return nil, err
@@ -220,6 +294,19 @@ type RecordLoginFailureParams struct {
 func (q *Queries) RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error {
 	_, err := q.db.Exec(ctx, recordLoginFailure, arg.Key, arg.WindowSecs)
 	return err
+}
+
+const resetAdminTOTP = `-- name: ResetAdminTOTP :execrows
+UPDATE admin_users SET totp_secret = NULL, totp_last_step = NULL, totp_enabled_at = NULL WHERE username = $1
+`
+
+// CLI: сброс TOTP (коды удаляются, сессии отзываются отдельно).
+func (q *Queries) ResetAdminTOTP(ctx context.Context, username string) (int64, error) {
+	result, err := q.db.Exec(ctx, resetAdminTOTP, username)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeAdminSession = `-- name: RevokeAdminSession :exec
@@ -282,6 +369,21 @@ func (q *Queries) SetAdminPassword(ctx context.Context, arg SetAdminPasswordPara
 	return result.RowsAffected(), nil
 }
 
+const setSessionTOTPPending = `-- name: SetSessionTOTPPending :exec
+UPDATE admin_sessions SET totp_pending = $2
+WHERE token_hash = $1 AND revoked_at IS NULL AND mfa_at IS NULL
+`
+
+type SetSessionTOTPPendingParams struct {
+	TokenHash   []byte
+	TotpPending []byte
+}
+
+func (q *Queries) SetSessionTOTPPending(ctx context.Context, arg SetSessionTOTPPendingParams) error {
+	_, err := q.db.Exec(ctx, setSessionTOTPPending, arg.TokenHash, arg.TotpPending)
+	return err
+}
+
 const touchAdminSession = `-- name: TouchAdminSession :exec
 UPDATE admin_sessions SET last_seen_at = now()
 WHERE token_hash = $1 AND revoked_at IS NULL
@@ -290,4 +392,41 @@ WHERE token_hash = $1 AND revoked_at IS NULL
 func (q *Queries) TouchAdminSession(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, touchAdminSession, tokenHash)
 	return err
+}
+
+const useRecoveryCode = `-- name: UseRecoveryCode :execrows
+UPDATE admin_recovery_codes SET used_at = now()
+WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL
+`
+
+type UseRecoveryCodeParams struct {
+	UserID   int64
+	CodeHash []byte
+}
+
+func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useRecoveryCode, arg.UserID, arg.CodeHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const useTOTPStep = `-- name: UseTOTPStep :execrows
+UPDATE admin_users SET totp_last_step = $1::bigint
+WHERE id = $2 AND totp_secret IS NOT NULL AND (totp_last_step IS NULL OR totp_last_step < $1::bigint)
+`
+
+type UseTOTPStepParams struct {
+	Step   int64
+	UserID int64
+}
+
+// Защита от повтора: шаг принимается, только если он больше последнего использованного.
+func (q *Queries) UseTOTPStep(ctx context.Context, arg UseTOTPStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useTOTPStep, arg.Step, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

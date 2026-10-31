@@ -24,6 +24,11 @@
   - `0002-content-rights-source.md`: собственный контент (2026-10-29);
   - `0003-db-roles.md`: роли PostgreSQL по минимальным привилегиям (2026-10-30).
 
+## L2, этап 2 — TOTP (2026-10-31, ADR 0006)
+- Миграция 00008: TOTP-колонки `admin_users` (секрет AES-256-GCM, последний шаг), `admin_sessions.mfa_at`/`totp_pending`, `admin_recovery_codes` (sha256, одноразовые).
+- `/admin` только после второго фактора; `/admin/totp/setup` — обязательная настройка (QR SVG на сервере), `/admin/totp` — код или код восстановления; защита от повтора, лимит 5 кодов/15 мин, ротация сессии при повышении.
+- `APP_TOTP_KEY` обязателен при `APP_ADMIN=true`; `bin/admin totp-reset`.
+
 ## L2, этап 1 — вход администратора (2026-10-31, ADR 0005)
 - Миграция 00007: `admin_users`, `admin_sessions` (sha256 токена), `login_throttle`; гранты `goanime_app` минимальные (SELECT/INSERT, UPDATE отдельных колонок, без DELETE).
 - `internal/auth`: Argon2id, вход с общим сообщением об ошибке и dummy-хешем, лимиты в PostgreSQL (имя 5/15 мин, адрес 20/15 мин → 429), сессии 12 ч / 30 мин простоя, ротация, отзыв.

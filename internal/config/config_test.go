@@ -115,7 +115,16 @@ func TestAdminFlag(t *testing.T) {
 		t.Fatal("APP_ADMIN=true без APP_DATABASE_URL принят")
 	}
 	t.Setenv("APP_DATABASE_URL", "postgres://u@127.0.0.1/x")
-	if c, err := Load(); err != nil || !c.Admin {
+	t.Setenv("APP_TOTP_KEY", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("APP_ADMIN=true без APP_TOTP_KEY принят")
+	}
+	t.Setenv("APP_TOTP_KEY", "c2hvcnQ=")
+	if _, err := Load(); err == nil {
+		t.Fatal("короткий APP_TOTP_KEY принят")
+	}
+	t.Setenv("APP_TOTP_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	if c, err := Load(); err != nil || !c.Admin || len(c.TOTPKey) != 32 {
 		t.Fatalf("APP_ADMIN=true: %v %v", c.Admin, err)
 	}
 	t.Setenv("APP_ADMIN", "yes")
