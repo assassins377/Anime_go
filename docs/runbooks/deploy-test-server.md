@@ -5,7 +5,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 
 ## Что где
 - `/opt/anime_go` — релиз: `bin/web`, `bin/migrate`, `web/static`, `config`, `docker-compose.yml`, `scripts/backup.sh`.
-- `/opt/anime_go/.env` — секреты (600 root:root, читает только systemd). Не коммитить. APP_ENV=production, APP_BASE_URL=https://hentaiplus.com.ru, APP_HSTS=true, `APP_DATABASE_URL` (роль `goanime_app`), `POSTGRES_*` (нужны только docker compose).
+- `/opt/anime_go/.env` — секреты (600 root:root, читает только systemd). Не коммитить. APP_ENV=production, APP_BASE_URL=https://hentaiplus.com.ru, APP_HSTS=true, `APP_CONTACT_EMAIL` (контакт владельца на юр. страницах; до публичного запуска обязателен, пока не задан), `APP_DATABASE_URL` (роль `goanime_app`), `POSTGRES_*` (нужны только docker compose).
 - `/opt/anime_go/.env.migrate` — `MIGRATE_DATABASE_URL` (роль `goanime_migrator`), 600 root:root; читают только `deploy.sh`/`bin/migrate`.
 - PostgreSQL 17 — docker compose (`anime_go-db-1`), порт только `127.0.0.1:5433`, том `anime_go_pgdata`.
 - Приложение — systemd `goanime.service` (пользователь `goanime`, 127.0.0.1:8081, Restart=always).

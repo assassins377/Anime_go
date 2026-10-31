@@ -53,10 +53,16 @@ type Config struct {
 	SlowQuery    time.Duration
 	// FacetTTL — кэш фильтров каталога (жанры/годы со счётчиками).
 	FacetTTL time.Duration
+	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, необязательно;
+	// пусто — строка контакта не выводится). Приёмка L1 требует его до публичного запуска.
+	ContactEmail string
 }
 
 // Envs — допустимые значения APP_ENV.
 var Envs = map[string]bool{"dev": true, "staging": true, "production": true}
+
+// contactEmailRe — адрес владельца без имени, комментариев и кавычек: выводится в mailto: ссылке.
+var contactEmailRe = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})+$`)
 
 // bodyLimitRe совпадает с форматом middleware.BodyLimit Echo (например 1M, 512K).
 var bodyLimitRe = regexp.MustCompile(`^[1-9][0-9]*[BKMGTP]?$`)
@@ -74,6 +80,7 @@ func Load() (Config, error) {
 		PosterUploadDir: os.Getenv("APP_POSTER_UPLOAD_DIR"),
 		BaseURL:         strings.TrimRight(getenv("APP_BASE_URL", "http://127.0.0.1:8081"), "/"),
 		HSTS:            os.Getenv("APP_HSTS") == "true",
+		ContactEmail:    strings.TrimSpace(os.Getenv("APP_CONTACT_EMAIL")),
 	}
 	if !Envs[c.Env] {
 		return c, fmt.Errorf("config: APP_ENV должен быть dev, staging или production, получено %q", c.Env)
@@ -108,6 +115,9 @@ func Load() (Config, error) {
 	}
 	if c.HSTS && !strings.HasPrefix(c.BaseURL, "https://") {
 		return c, fmt.Errorf("config: APP_HSTS=true требует https:// в APP_BASE_URL")
+	}
+	if c.ContactEmail != "" && (len(c.ContactEmail) > 254 || !contactEmailRe.MatchString(c.ContactEmail)) {
+		return c, fmt.Errorf("config: APP_CONTACT_EMAIL: ожидается адрес вида имя@домен") // значение не печатаем
 	}
 	switch v := os.Getenv("APP_ADMIN"); v {
 	case "", "false":

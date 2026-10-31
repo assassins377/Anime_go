@@ -76,6 +76,8 @@ type Deps struct {
 	PosterUploads *os.Root
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
 	QueryTimeout time.Duration
+	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, проверен config); пусто — не выводится.
+	ContactEmail string
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -259,7 +261,7 @@ func New(d Deps) *echo.Echo {
 	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
 		kind, t := path[1:], title
 		e.GET(path, func(c echo.Context) error {
-			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf, Indexable: true, Description: legalDesc[path]}, kind))
+			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf, Indexable: true, Description: legalDesc[path]}, kind, d.ContactEmail))
 		})
 	}
 	registerAge(e, vf, d.SecureCookies)

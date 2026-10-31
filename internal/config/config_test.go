@@ -46,6 +46,11 @@ func TestLoadRejectsInvalid(t *testing.T) {
 		"zero burst":     {"APP_RATE_BURST", "0"},
 		"huge clients":   {"APP_RATE_MAX_CLIENTS", "99999999"},
 		"bad query to":   {"APP_QUERY_TIMEOUT", "0s"},
+		"contact no at":  {"APP_CONTACT_EMAIL", "owner.example.org"},
+		"contact name":   {"APP_CONTACT_EMAIL", "Owner <owner@example.org>"},
+		"contact quote":  {"APP_CONTACT_EMAIL", `o"x@example.org`},
+		"contact no tld": {"APP_CONTACT_EMAIL", "owner@localhost"},
+		"contact query":  {"APP_CONTACT_EMAIL", "owner@example.org?subject=x"},
 	}
 	for name, kv := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -136,5 +141,21 @@ func TestAdminFlag(t *testing.T) {
 	t.Setenv("APP_ADMIN", "yes")
 	if _, err := Load(); err == nil {
 		t.Fatal("APP_ADMIN=yes принят")
+	}
+}
+
+func TestLoadContactEmail(t *testing.T) {
+	base(t)
+	c, err := Load()
+	if err != nil || c.ContactEmail != "" {
+		t.Fatalf("по умолчанию контакта нет: %q, %v", c.ContactEmail, err)
+	}
+	t.Setenv("APP_CONTACT_EMAIL", " owner+site@mail.example.org ")
+	if c, err = Load(); err != nil || c.ContactEmail != "owner+site@mail.example.org" {
+		t.Fatalf("контакт %q, %v", c.ContactEmail, err)
+	}
+	t.Setenv("APP_CONTACT_EMAIL", "bad value@example.org")
+	if _, err = Load(); err == nil || strings.Contains(err.Error(), "bad value") {
+		t.Fatalf("ошибка без значения ожидалась, получено %v", err)
 	}
 }

@@ -106,6 +106,25 @@ func TestPagesStates(t *testing.T) {
 	}
 }
 
+// Контакт владельца (APP_CONTACT_EMAIL) — на всех юр. страницах, если задан; без него — ни строки, ни обещаний.
+func TestLegalContact(t *testing.T) {
+	for _, p := range []string{"/help", "/privacy", "/terms"} {
+		b := req(t, deps(), http.MethodGet, p).Body.String()
+		if strings.Contains(b, "mailto:") || strings.Contains(b, "Контакт владельца") || strings.Contains(b, "будет указан") {
+			t.Errorf("%s без APP_CONTACT_EMAIL: контакт или обещание в тексте", p)
+		}
+		d := deps()
+		d.ContactEmail = "owner@example.org"
+		b = req(t, d, http.MethodGet, p).Body.String()
+		if !strings.Contains(b, `href="mailto:owner@example.org"`) || !strings.Contains(b, ">owner@example.org</a>") {
+			t.Errorf("%s: нет ссылки на контакт владельца", p)
+		}
+	}
+	if b := req(t, deps(), http.MethodGet, "/privacy").Body.String(); !strings.Contains(b, "IP-адрес") {
+		t.Error("/privacy: не описаны технические журналы")
+	}
+}
+
 func TestPagesDBError500(t *testing.T) {
 	rec := req(t, Deps{Pages: fakePages{err: errors.New("pg secret")}}, http.MethodGet, "/anime/lantern")
 	if rec.Code != 500 || strings.Contains(rec.Body.String(), "secret") {
