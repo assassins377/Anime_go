@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	latestEpisodes = 12 // две полные строки по 6 карточек на широком экране
+	latestEpisodes = 14 // две полные строки по 7 карточек на 1440 px (--card-min)
 	featured       = 6
-	newInCatalog   = 12
+	newInCatalog   = 14
 )
 
 // Service загружает главную.

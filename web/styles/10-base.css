@@ -1,2 +1,5 @@
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;font-family:var(--font-sans);color:var(--color-text);background:var(--color-bg);line-height:1.5}
+button,input,select,textarea{font:inherit}
+h1{font-family:var(--font-display);font-size:var(--fs-h1);line-height:1.25;margin:var(--space-4) 0}
+h2{font-family:var(--font-display);font-size:var(--fs-h2);line-height:1.5}
