@@ -22,9 +22,11 @@ a{color:inherit}
 .footer-row{display:flex;flex-wrap:wrap;gap:var(--space-4);color:var(--color-footer);font-size:.8125rem}
 .error-page{padding:var(--space-10) 0}
 .found{color:var(--color-muted)}
+/* Пагинация по макету: круглые номера 36px, «Вперёд/Назад» — пилюлей, текущая страница чёрная. */
 .pager{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-6)}
-.pager a,.pager span{padding:var(--space-1) var(--space-3);border-radius:var(--radius-sm);background:var(--color-chip);text-decoration:none}
-.pager span[aria-current]{background:var(--color-primary);color:#fff}
+.pager a,.pager span{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;padding:0 var(--space-3);box-sizing:border-box;border:1px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-bg);text-decoration:none;font-variant-numeric:tabular-nums}
+.pager a:hover{background:var(--color-chip)}.pager a:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.pager span[aria-current]{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
 .title-cover{width:100%;height:auto;aspect-ratio:var(--cover-ratio);border-radius:var(--radius-md);object-fit:cover;background:var(--color-chip)}
 .meta{color:var(--color-muted)}.age-inline{color:var(--color-age);font-weight:600}
 .age[data-age="16+"]{background:var(--age-16)}.age[data-age="18+"]{background:var(--age-18)}
@@ -72,16 +74,18 @@ a{color:inherit}
 .year-group summary .count{margin-left:auto}.year-group summary::-webkit-details-marker{display:none}.year-group summary::before{content:"▸"}.year-group[open] summary::before{content:"▾"}
 .year-group summary:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}.year-group ul{margin-bottom:var(--space-2)}
 .catalog-grid{display:grid;grid-template-columns:240px 1fr;gap:var(--space-8)}
-.catalog-main{min-width:0}.catalog-main h1{margin-top:0}
+.catalog-main{min-width:0}.catalog-h1{margin:0 0 var(--space-4)}
 .filter-btn{display:none}
 .filters fieldset{border:0;padding:0;margin:0 0 var(--space-6)}
 .filters legend{font-weight:600;margin-bottom:var(--space-2)}
 .filters fieldset label{display:flex;gap:var(--space-2);align-items:center;font-size:var(--fs-sm);padding:2px 0}
-.filters select,.catalog-bar input,.catalog-bar select{padding:var(--space-2);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);max-width:100%}
+.filters select,.filters input[type=search],.catalog-bar select{padding:var(--space-2);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);max-width:100%}
 .filter-actions{display:flex;gap:var(--space-3);align-items:center}
 .filters button,.catalog-bar button{padding:var(--space-2) 18px;border:0;border-radius:var(--radius-pill);background:var(--color-primary);color:#fff;cursor:pointer}
-.catalog-bar{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;margin-bottom:var(--space-4);font-size:var(--fs-sm)}
-.catalog-bar input{flex:1 1 200px;min-width:0}
+/* Над выдачей одна строка: «Найдено» слева, сортировка справа (макет). Поле названия — в фильтрах. */
+.filters input[type=search]{width:100%;box-sizing:border-box}
+.catalog-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-3);align-items:center;margin-bottom:var(--space-4)}
+.catalog-bar .found{margin:0}.catalog-bar .sort{display:flex;gap:var(--space-2);align-items:center;font-size:var(--fs-sm)}
 @media (max-width:720px){.catalog-grid{grid-template-columns:1fr;gap:var(--space-4)}.filter-btn{display:inline-block;padding:var(--space-2) var(--space-4);border-radius:var(--radius-pill);background:var(--color-chip);cursor:pointer}.filters{display:none;margin-top:var(--space-3)}.filter-toggle:checked~.filters{display:block}.filter-toggle:focus-visible+.filter-btn{outline:2px solid var(--color-focus)}}
 .genre-grid{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--space-4)}
 .genre-grid a{display:flex;flex-direction:column;gap:var(--space-1);text-decoration:none}
@@ -102,19 +106,12 @@ a{color:inherit}
 .episode-body{min-width:0}.episode-body h1{margin-top:0}.episode-title{font-size:var(--fs-lg);margin:0 0 var(--space-2)}
 @media (max-width:720px){.title-page{grid-template-columns:1fr}.title-cover{max-width:240px}.episode-page{grid-template-columns:96px 1fr;gap:var(--space-4)}.episode-body h1{font-size:var(--fs-lg)}}
 
-/* Телефон: карточки — одна колонка списком (обложка слева), горизонтальная лента «Последние серии» остаётся лентой. */
+/* Телефон: вертикальные карточки 2:3 по две в ряд (макет), «Последние серии» — горизонтальная лента. */
 @media (max-width:480px){
- .cards:not(.ep-cards){grid-template-columns:1fr;gap:var(--space-3)}
- .cards:not(.ep-cards) .card a{display:grid;grid-template-columns:84px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--space-3);align-items:start}
- .cards:not(.ep-cards) .card img{grid-row:1/3;width:84px}
- .cards:not(.ep-cards) .card-title{grid-column:2;align-self:end;padding-top:var(--space-2)}
- .cards:not(.ep-cards) .card small{grid-column:2}
- .cards:not(.ep-cards) .age{top:auto;bottom:var(--space-1);right:auto;left:var(--space-1);font-size:.75rem}
- .cards:not(.ep-cards) .badge{top:var(--space-1);left:var(--space-1);font-size:.75rem}
+ .cards:not(.ep-cards){grid-template-columns:repeat(2,minmax(0,1fr))}
  .ep-cards{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:120px;overflow-x:auto;padding-bottom:var(--space-2);margin-right:calc(-1*var(--gutter));padding-right:var(--gutter);scroll-snap-type:x mandatory}
  .ep-cards .card{scroll-snap-align:start}
  .genre-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
- .catalog-bar>*{flex:1 1 100%}
  .footer-row{gap:var(--space-2) var(--space-4)}
 }
 @media (max-width:720px){.block-head{flex-wrap:wrap}.all-link{padding:var(--space-2) 0}}

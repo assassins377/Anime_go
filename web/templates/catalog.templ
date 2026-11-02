@@ -8,11 +8,16 @@ import (
 
 templ Catalog(p view.Page, c view.CatalogPage) {
 	@Layout(p) {
+		<h1 class="catalog-h1">{ c.Heading }</h1>
 		<div class="catalog-grid">
 			<aside class="filters-col" aria-label="Фильтры">
 				<input class="sr filter-toggle" type="checkbox" id="filters-open"/>
 				<label class="filter-btn" for="filters-open">Фильтры</label>
 				<form id="filters" class="filters" action={ templ.SafeURL(c.Action) } method="get">
+					<fieldset>
+						<legend><label for="f-q">Название</label></legend>
+						<input id="f-q" name="q" type="search" maxlength="100" value={ c.Q } placeholder="Название"/>
+					</fieldset>
 					<fieldset>
 						<legend>Жанры</legend>
 						<label><input type="radio" name="genre" value="" checked?={ !anySelected(c.GenreOptions) }/> Все</label>
@@ -54,24 +59,29 @@ templ Catalog(p view.Page, c view.CatalogPage) {
 				</form>
 			</aside>
 			<div class="catalog-main">
-				<h1>{ c.Heading }</h1>
-				<div class="catalog-bar">
-					<label class="sr" for="f-q">Название</label>
-					<input id="f-q" form="filters" name="q" type="search" maxlength="100" value={ c.Q } placeholder="Название"/>
-					<label for="f-sort">Сортировка</label>
-					<select id="f-sort" form="filters" name="sort">
-						for _, o := range c.SortOptions {
-							<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
-						}
-					</select>
-					<button type="submit" form="filters">Применить</button>
-				</div>
+				if len(c.Cards) == 0 {
+					// Селекта сортировки нет — выбранная сортировка уходит с формой скрытым полем.
+					if v := selectedValue(c.SortOptions); v != "" {
+						<input type="hidden" form="filters" name="sort" value={ v }/>
+					}
+				}
 				if c.Action == "/search" && !c.Searched {
 					<p class="empty">Введите название, чтобы начать поиск.</p>
 				} else if len(c.Cards) == 0 {
 					<p class="empty">Ничего не найдено.</p>
 				} else {
-					<p class="found">Найдено: { strconv.Itoa(c.Total) }</p>
+					<div class="catalog-bar">
+						<p class="found">Найдено: { strconv.Itoa(c.Total) }</p>
+						<div class="sort">
+							<label class="sr" for="f-sort">Сортировка</label>
+							<select id="f-sort" form="filters" name="sort">
+								for _, o := range c.SortOptions {
+									<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+								}
+							</select>
+							<button type="submit" form="filters">Применить</button>
+						</div>
+					</div>
 					@cards(c.Cards)
 					if len(c.Pages) > 0 {
 						<nav class="pager" aria-label="Страницы">
@@ -97,4 +107,13 @@ func anySelected(os []view.Option) bool {
 		}
 	}
 	return false
+}
+
+func selectedValue(os []view.Option) string {
+	for _, o := range os {
+		if o.Selected {
+			return o.Value
+		}
+	}
+	return ""
 }
