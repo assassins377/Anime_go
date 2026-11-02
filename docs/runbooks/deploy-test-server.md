@@ -7,6 +7,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 - `/opt/anime_go` — релиз: `bin/web`, `bin/migrate`, `web/static`, `config`, `docker-compose.yml`, `scripts/backup.sh`.
 - `/opt/anime_go/.env` — секреты (600 root:root, читает только systemd). Не коммитить. APP_ENV=production, APP_BASE_URL=https://hentaiplus.com.ru, APP_HSTS=true, `APP_CONTACT_EMAIL` (контакт владельца на юр. страницах; до публичного запуска обязателен, пока не задан), `APP_DATABASE_URL` (роль `goanime_app`), `POSTGRES_*` (нужны только docker compose).
 - `/opt/anime_go/.env.migrate` — `MIGRATE_DATABASE_URL` (роль `goanime_migrator`), 600 root:root; читают только `deploy.sh`/`bin/migrate`.
+- `/opt/anime_go/.env.worker` — `WORKER_DATABASE_URL` (роль `goanime_worker`), 600 root:root; читает только systemd для `goanime-media-worker` (раздел «Видео»).
 - PostgreSQL 17 — docker compose (`anime_go-db-1`), порт только `127.0.0.1:5433`, том `anime_go_pgdata`.
 - Приложение — systemd `goanime.service` (пользователь `goanime`, 127.0.0.1:8081, Restart=always).
 - Caddy (apt) — `/etc/caddy/Caddyfile` из `deploy/server/Caddyfile`: HTTPS Let's Encrypt, www → apex, HTTP → HTTPS. Лог `/var/log/caddy/goanime.log` (срок 15 дней, см. «Журналы»).
@@ -122,3 +123,32 @@ bin/admin cleanup          # старые сессии и счётчики не�
 
 ### Проверка полного отката 2026-10-30
 Незакоммиченный сломанный релиз (бинарник сразу завершался; в unit добавлена строка `Environment=`, в Caddyfile — комментарий): `deploy.sh` → `deploy_rc=1`, «unit изменён → daemon-reload», «Caddyfile изменён → validate + reload», «все файлы совпадают с манифестом». sha256 `docker-compose.yml`, unit, Caddyfile, `bin/*`, `deploy/server/*`, `web+config+scripts`, `.env`, `.env.migrate` до и после — идентичны; контейнер БД не пересоздавался (тот же ID и время старта); goanime и caddy active; smoke loopback и HTTPS — OK.
+
+## Видео: исходники и media-worker (L2 этап 5, ADR 0011)
+Исходное видео загружается только с сервера (через сайт — нет). Воркер `goanime-media-worker.service` (пользователь `goanime-media`, роль БД `goanime_worker`) проверяет файл: ffprobe (формат, видеопоток, кодек, кадр, длительность) и декодирование первых 30 с. Результат — в админке: `/admin/media` и блок «Исходное видео» на странице эпизода (повторить/отменить задачу).
+
+Первичная настройка (один раз):
+```bash
+ssh -t iron-179
+apt install -y ffmpeg
+cd /opt/anime_go
+# Пароль роли воркера (в Git и в .env приложения не хранится); роли и пароли — от суперпользователя БД:
+set -a; . ./.env; set +a
+export WORKER_DB_PASSWORD=$(openssl rand -hex 24)   # пароли передаются по имени переменной, не в argv
+docker compose exec -T -e PGUSER="$POSTGRES_USER" -e PGDATABASE="$POSTGRES_DB" -e MIGRATOR_DB_PASSWORD -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD db bash /goanime-db/setup-roles.sh
+umask 077; printf 'WORKER_DATABASE_URL=postgres://goanime_worker:%s@127.0.0.1:5433/%s?sslmode=disable\n' "$WORKER_DB_PASSWORD" "$POSTGRES_DB" > .env.worker
+unset WORKER_DB_PASSWORD
+systemctl enable --now goanime-media-worker && journalctl -u goanime-media-worker -n 20 --no-pager
+```
+`install.sh` при каждом деплое: применяет `scripts/db/roles.sql` (идемпотентно, до миграций), создаёт пользователя/группу `goanime-media` и каталог `media/sources` (`root:goanime-media`, 0750), ставит unit; сервис включается и перезапускается, только если есть `.env.worker`. Unit вне комплекта релиза (как таймер обслуживания); при откате на релиз без `bin/media-worker` сервис останавливается.
+
+Загрузка исходника (MP4/MOV или MKV/WebM, до 8 ГиБ — `MEDIA_MAX_BYTES`):
+```bash
+rsync --partial --progress серия.mkv iron-179:/root/incoming/   # обрыв — повторить ту же команду
+ssh -t iron-179
+cd /opt/anime_go && set -a && . ./.env.migrate && set +a
+APP_MEDIA_DIR=/opt/anime_go/media bin/admin media-import <id эпизода> /root/incoming/серия.mkv            # id — из адреса /admin/episodes/<id>
+APP_MEDIA_DIR=/opt/anime_go/media bin/admin media-import <id эпизода> /root/incoming/серия-v2.mkv --replace # замена
+rm /root/incoming/серия.mkv   # копия уже в media/sources/<случайный ключ>
+```
+Выключатель обработки: `MEDIA_PROCESSING=false` в `.env.worker` + `systemctl restart goanime-media-worker` (задачи не берутся) или `systemctl stop goanime-media-worker`. Логи: `journalctl -u goanime-media-worker`. Задача, упавшая из-за ошибки во входном файле (не видео, нет видеопотока, повреждён), не повторяется автоматически; временные ошибки — до 3 попыток (через 30 с, 2 мин). Исходники в резервную копию пока не входят (ADR 0011, «Последствия»).

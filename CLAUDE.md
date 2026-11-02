@@ -14,7 +14,7 @@ Go, Echo, templ, PostgreSQL, pgx и sqlc, goose, Caddy. CSS собирается
 
 - Текущий уровень: **L0** (идёт L0-минимум для старта L1).
 - Активный срез: см. `docs/STATUS.md`.
-- Принятые ADR: см. `docs/adr/`. Возрастная политика и источник прав на контент уже решены: `docs/adr/0001-age-policy.md`, `docs/adr/0002-content-rights-source.md`. Открытые решения на сегодня: backend очереди (кандидат River), способ проверки возраста для L3.
+- Принятые ADR: см. `docs/adr/`. Возрастная политика и источник прав на контент уже решены: `docs/adr/0001-age-policy.md`, `docs/adr/0002-content-rights-source.md`. Очередь фоновых задач — своя таблица PostgreSQL (`docs/adr/0011-media-queue-worker.md`). Открытое решение на сегодня: способ проверки возраста для L3.
 
 ## Жёсткие правила (нарушать нельзя)
 

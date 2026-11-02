@@ -11,6 +11,9 @@
 //	admin list            — список (имя, заблокирована, создана, активных сессий)
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
 //	admin audit-purge     — удаление записей журнала старше AUDIT_RETENTION_DAYS (по умолчанию 365, минимум 30)
+//	admin media-import <id эпизода> <файл> [--replace] — исходное видео эпизода в APP_MEDIA_DIR/sources и задача
+//	                        проверки для media-worker (ADR 0011); группа файла MEDIA_GROUP (по умолчанию goanime-media,
+//	                        пусто — не менять), предел MEDIA_MAX_BYTES (по умолчанию 8 ГиБ)
 //
 // Каждое изменяющее действие пишется в admin_audit_log той же транзакцией (ADR 0008): автор — «cli:<пользователь ОС>»,
 // без паролей и кодов.
@@ -37,11 +40,11 @@ import (
 	"goanime/internal/poster"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -72,6 +75,9 @@ func run(args []string) error {
 	}
 	if user == migrate.AppRole || dsn == os.Getenv("APP_DATABASE_URL") {
 		return errors.New("нужна роль-мигратор, а не рантайм-роль приложения")
+	}
+	if args[0] == "media-import" {
+		return mediaImport(dsn, args[1:])
 	}
 	cmd, name := args[0], ""
 	needName := map[string]bool{"create": true, "passwd": true, "disable": true, "enable": true, "revoke": true, "delete": true, "totp-reset": true}

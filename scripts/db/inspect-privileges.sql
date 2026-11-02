@@ -44,6 +44,13 @@ WHERE n.nspname = 'public' AND c.relkind = 'S' ORDER BY 1;
 SELECT grantee, table_name, string_agg(privilege_type, ',' ORDER BY privilege_type) AS privs
 FROM information_schema.role_table_grants WHERE table_schema = 'public'
 GROUP BY 1, 2 ORDER BY 1, 2;
+\echo '== Гранты по колонкам (goanime_app, goanime_worker — ADR 0011: только media_jobs/media_sources)'
+SELECT grantee, table_name, privilege_type, string_agg(column_name, ',' ORDER BY column_name) AS columns
+FROM information_schema.column_privileges
+WHERE table_schema = 'public' AND grantee IN ('goanime_app', 'goanime_worker')
+  AND (grantee, table_name, privilege_type) NOT IN (
+    SELECT grantee, table_name, privilege_type FROM information_schema.role_table_grants WHERE table_schema = 'public')
+GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
 \echo '== Функции public с EXECUTE для PUBLIC (не из расширений)'
 SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public' AND has_function_privilege('public', p.oid, 'EXECUTE')

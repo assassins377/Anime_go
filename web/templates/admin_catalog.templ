@@ -24,6 +24,14 @@ templ adminShell(title string, b view.AdminBar) {
 								aria-current="page"
 							}
 						>Тайтлы</a>
+						if b.MediaOn {
+							<a
+								href="/admin/media"
+								if b.Section == "media" {
+									aria-current="page"
+								}
+							>Видео</a>
+						}
 						<a
 							href="/admin/audit"
 							if b.Section == "audit" {
@@ -276,6 +284,9 @@ templ AdminEpisodeForm(p view.Page, f view.AdminEpisodeForm) {
 			</div>
 			<button type="submit" class="btn">Сохранить</button>
 		</form>
+		if f.MediaOn {
+			@episodeSource(f.Source, f.Bar.CSRF)
+		}
 		<section class="admin-section" aria-labelledby="pub-h">
 			<h2 id="pub-h">Публикация</h2>
 			if f.Published {
@@ -488,4 +499,92 @@ func errsIf(t view.AdminTerms, id int64) map[string]string {
 		return t.Errors
 	}
 	return nil
+}
+
+// episodeSource — исходное видео эпизода (ADR 0011): загружается с сервера командой bin/admin.
+templ episodeSource(src view.AdminSource, csrf string) {
+	<section class="admin-section" aria-labelledby="src-h">
+		<h2 id="src-h">Исходное видео</h2>
+		if src.Present {
+			<dl class="media-facts">
+				<dt>Файл</dt>
+				<dd>{ src.Container }, { src.Size }, загружен { src.Uploaded } UTC</dd>
+				<dt>Проверка</dt>
+				<dd>
+					@jobState(src.State, src.StateLabel)
+					if src.Attempts != "" {
+						<span class="meta">попытка { src.Attempts }</span>
+					}
+				</dd>
+				if src.Summary != "" {
+					<dt>Видео</dt>
+					<dd>{ src.Summary }</dd>
+				}
+				if src.Error != "" {
+					<dt>Ошибка</dt>
+					<dd class="media-error">{ src.Error }</dd>
+				}
+			</dl>
+			@jobActions(src.JobID, src.CanRetry, src.CanCancel, csrf, "episode")
+		} else {
+			<p class="meta">Исходного видео нет.</p>
+		}
+		<p class="meta">Загрузка и замена — на сервере: скопируйте файл (MP4/MOV или MKV/WebM) и выполните</p>
+		<pre class="media-cmd"><code>{ src.Command }</code></pre>
+	</section>
+}
+
+templ jobState(state, label string) {
+	<span class={ "badge", "job-" + state }>{ label }</span>
+}
+
+templ jobActions(id int64, canRetry, canCancel bool, csrf, from string) {
+	if canRetry || canCancel {
+		<div class="job-actions">
+			if canRetry {
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/media/jobs/%d/retry", id)) }>
+					<input type="hidden" name="_csrf" value={ csrf }/>
+					<input type="hidden" name="from" value={ from }/>
+					<button type="submit" class="btn btn-ghost">Повторить</button>
+				</form>
+			}
+			if canCancel {
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/media/jobs/%d/cancel", id)) }>
+					<input type="hidden" name="_csrf" value={ csrf }/>
+					<input type="hidden" name="from" value={ from }/>
+					<button type="submit" class="btn btn-ghost">Отменить</button>
+				</form>
+			}
+		</div>
+	}
+}
+
+// AdminMedia — задачи media-worker (последние 100).
+templ AdminMedia(p view.Page, m view.AdminMedia) {
+	@adminShell("Видео", m.Bar) {
+		<h1>Обработка видео</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">Задачи media-worker, новые сверху. Время — UTC. Ошибки входных данных не повторяются автоматически.</p>
+		if len(m.Items) == 0 {
+			<p class="meta">Задач нет.</p>
+		} else {
+			<ol class="admin-list job-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<strong>#{ fmt.Sprint(it.ID) }</strong>
+							@jobState(it.State, it.StateLabel)
+							<span>{ it.KindLabel }</span>
+							<a href={ templ.SafeURL(it.EpisodeURL) }>{ it.Episode }</a>
+						</div>
+						<div class="meta">попытка { it.Attempts } · <time>{ it.Updated }</time></div>
+						if it.Error != "" {
+							<div class="media-error">{ it.Error }</div>
+						}
+						@jobActions(it.ID, it.CanRetry, it.CanCancel, m.Bar.CSRF, "list")
+					</li>
+				}
+			</ol>
+		}
+	}
 }

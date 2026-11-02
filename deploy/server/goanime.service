@@ -11,7 +11,7 @@ Group=goanime
 WorkingDirectory=/opt/anime_go
 EnvironmentFile=/opt/anime_go/.env
 # .env читает systemd (root); пароль суперпользователя БД нужен только docker compose — процессу приложения не передаётся.
-UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL
+UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD WORKER_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL WORKER_DATABASE_URL
 ExecStart=/opt/anime_go/bin/web
 # Имя в журнале: по нему rsyslog не дублирует сообщения в /var/log/syslog (ADR 0009).
 SyslogIdentifier=goanime

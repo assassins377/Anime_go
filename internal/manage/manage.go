@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/mediasrc"
 	"goanime/internal/poster"
 )
 
@@ -52,7 +53,8 @@ type DB interface {
 // Service — use case админки.
 type Service struct {
 	DB      DB
-	Posters *poster.Store // nil — загрузка постеров выключена (APP_POSTER_UPLOAD_DIR не задан)
+	Posters *poster.Store   // nil — загрузка постеров выключена (APP_POSTER_UPLOAD_DIR не задан)
+	Media   *mediasrc.Store // nil — хранилище исходного видео не настроено (только bin/admin, ADR 0011)
 }
 
 const PageSize = 50

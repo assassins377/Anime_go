@@ -42,6 +42,9 @@ func release(t *testing.T, dir, ver, web string) {
 	write(t, filepath.Join(dir, "web/static/app.css"), "body{} /* "+ver+" */")
 	write(t, filepath.Join(dir, "config/x.yaml"), "v: "+ver)
 	write(t, filepath.Join(dir, "scripts/smoke.sh"), "#!/bin/sh\n")
+	write(t, filepath.Join(dir, "scripts/db/roles.sql"), "SELECT 1;\n")
+	write(t, filepath.Join(dir, "bin/media-worker"), "#!/bin/sh\n")
+	write(t, filepath.Join(dir, "deploy/server/goanime-media-worker.service"), "[Service]\nExecStart=/opt/anime_go/bin/media-worker\n")
 	write(t, filepath.Join(dir, "docker-compose.yml"), "services: {} # "+ver+"\n")
 	write(t, filepath.Join(dir, "deploy/server/goanime.service"), "[Service]\nExecStart=/opt/anime_go/bin/web # "+ver+"\n")
 	write(t, filepath.Join(dir, "deploy/server/goanime-maintenance.service"), "[Service]\nType=oneshot\n")
@@ -91,7 +94,7 @@ func (e *env) install(t *testing.T, src string) (int, string) {
 	f := filepath.Join(e.root, "fake")
 	cmd.Env = append(os.Environ(), "APP_DIR="+e.app, "UNIT="+e.unit, "CADDYFILE="+e.caddy,
 		"SYSTEMCTL="+f+"/systemctl", "COMPOSE="+f+"/compose", "CADDY="+f+"/caddy", "SMOKE="+f+"/smoke",
-		"MIGRATE=true", "MEDIA_OWNER=", "MAINT_BIN="+filepath.Join(e.root, "lib/maintenance.sh"), "PATH="+os.Getenv("PATH"),
+		"MIGRATE=true", "MEDIA_OWNER=", "MEDIA_GROUP=", "WORKER_UNIT="+filepath.Join(e.root, "etc/goanime-media-worker.service"), "MAINT_BIN="+filepath.Join(e.root, "lib/maintenance.sh"), "PATH="+os.Getenv("PATH"),
 		"JOURNALD_DROPIN="+filepath.Join(e.root, "etc/journald.conf.d/60-goanime-retention.conf"),
 		"LOGROTATE_CONF="+filepath.Join(e.root, "etc/logrotate.d/goanime"), "LOGROTATE="+f+"/logrotate",
 		"RSYSLOG_DIR="+filepath.Join(e.root, "etc/rsyslog.d"), "RSYSLOGD="+f+"/rsyslogd",
@@ -239,5 +242,41 @@ func TestInstallLogRetentionRsyslog(t *testing.T) {
 	release(t, src2, "v2", "good")
 	if code, out := e2.install(t, src2); code != 0 || strings.Contains(out, "предупреждение: срок хранения") {
 		t.Fatalf("без rsyslog: код %d:\n%s", code, out)
+	}
+}
+
+// media-worker (ADR 0011): роли до миграций, unit ставится; без .env.worker сервис не включается.
+func TestInstallMediaWorker(t *testing.T) {
+	e := newEnv(t)
+	src := filepath.Join(e.root, "rel")
+	release(t, src, "v2", "good")
+	code, out := e.install(t, src)
+	if code != 0 || !strings.Contains(out, "media-worker не включён") {
+		t.Fatalf("без .env.worker: %d\n%s", code, out)
+	}
+	calls, _ := os.ReadFile(e.log)
+	if !strings.Contains(string(calls), "compose exec -T db sh -c psql") {
+		t.Errorf("roles.sql не применён:\n%s", calls)
+	}
+	if strings.Contains(string(calls), "goanime-media-worker") {
+		t.Errorf("сервис тронут без .env.worker:\n%s", calls)
+	}
+	if b, err := os.ReadFile(filepath.Join(e.root, "etc/goanime-media-worker.service")); err != nil || !strings.Contains(string(b), "media-worker") {
+		t.Fatalf("unit воркера: %v", err)
+	}
+	if fi, err := os.Stat(filepath.Join(e.app, "media/sources")); err != nil || !fi.IsDir() {
+		t.Fatalf("каталог исходников: %v", err)
+	}
+	write(t, filepath.Join(e.app, ".env.worker"), "WORKER_DATABASE_URL=x\n")
+	_ = os.Remove(e.log)
+	if code, out := e.install(t, src); code != 0 {
+		t.Fatalf("с .env.worker: %d\n%s", code, out)
+	}
+	calls, _ = os.ReadFile(e.log)
+	if !strings.Contains(string(calls), "systemctl restart goanime-media-worker") {
+		t.Errorf("воркер не перезапущен:\n%s", calls)
+	}
+	if fi, _ := os.Stat(filepath.Join(e.app, ".env.worker")); fi.Mode().Perm() != 0o600 {
+		t.Errorf(".env.worker: %v", fi.Mode().Perm())
 	}
 }

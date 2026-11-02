@@ -3,6 +3,7 @@
 -- (scripts/db/setup-roles.sh или docker-entrypoint-initdb.d/10-roles.sh).
 --   goanime_migrator — владелец схемы public и всех объектов, применяет миграции goose.
 --   goanime_app      — рантайм веб-приложения: CONNECT, USAGE на схему и только гранты из миграций.
+--   goanime_worker   — media-worker (ADR 0011): CONNECT, USAGE на схему, гранты только на media_jobs/media_sources.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'goanime_migrator') THEN
@@ -11,12 +12,18 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'goanime_app') THEN
     CREATE ROLE goanime_app LOGIN;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'goanime_worker') THEN
+    CREATE ROLE goanime_worker LOGIN;
+  END IF;
 END $$;
 ALTER ROLE goanime_migrator NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT;
 ALTER ROLE goanime_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT 50;
 -- Приложению — короткие таймауты: долгий запрос или висящая транзакция не держат блокировки.
 ALTER ROLE goanime_app SET statement_timeout = '5s';
 ALTER ROLE goanime_app SET idle_in_transaction_session_timeout = '10s';
+ALTER ROLE goanime_worker NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT 5;
+ALTER ROLE goanime_worker SET statement_timeout = '5s';
+ALTER ROLE goanime_worker SET idle_in_transaction_session_timeout = '10s';
 
 DO $$
 DECLARE
@@ -26,6 +33,7 @@ BEGIN
   EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', db);
   EXECUTE format('GRANT CONNECT, CREATE, TEMPORARY ON DATABASE %I TO goanime_migrator', db); -- CREATE: CREATE EXTENSION pg_trgm (trusted)
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO goanime_app', db);
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO goanime_worker', db);
   -- Существующие объекты (сервер до разделения ролей) передаются мигратору.
   -- Объекты расширений (pg_trgm) не трогаем: ими владеет расширение.
   FOR r IN
@@ -56,6 +64,7 @@ END $$;
 ALTER SCHEMA public OWNER TO goanime_migrator;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO goanime_app; -- без CREATE
+GRANT USAGE ON SCHEMA public TO goanime_worker; -- без CREATE
 
 -- Будущие объекты мигратора: никому по умолчанию (PUBLIC теряет EXECUTE на функции).
 -- Приложению права выдаются только явным GRANT в миграции, default privileges их не добавляют.
