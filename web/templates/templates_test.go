@@ -127,3 +127,15 @@ func TestCatalogLayout(t *testing.T) {
 		t.Error("пустая выдача: без строки сортировки, с сообщением")
 	}
 }
+
+// Плашки админки — в потоке текста: общий .badge (бейдж карточки сайта) позиционирован абсолютно
+// и без сброса улетал в угол страницы (статус тайтла/эпизода, состояние задачи видео).
+func TestAdminBadgeNotAbsolute(t *testing.T) {
+	b, err := os.ReadFile("../styles/40-admin.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), ".admin .badge{position:static") {
+		t.Fatal("в 40-admin.css нет сброса position для .admin .badge")
+	}
+}

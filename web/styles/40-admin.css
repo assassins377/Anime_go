@@ -43,8 +43,9 @@
 .admin-list,.audit-list{list-style:none;padding:0;margin:var(--space-4) 0}
 .admin-list li,.audit-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2);padding:var(--space-3) 0;border-bottom:1px solid var(--color-line);overflow-wrap:anywhere}
 .audit-list li{flex-direction:column}
-.badge{font-size:12px;padding:2px var(--space-2);border-radius:var(--radius-pill);border:1px solid var(--color-line)}
-.badge-pub{background:#1e7d3a;color:#fff;border-color:#1e7d3a}
+/* Плашки админки — в потоке текста: у общего .badge (карточки сайта) position:absolute. */
+.admin .badge{position:static;display:inline-block;font-size:12px;padding:2px var(--space-2);border-radius:var(--radius-pill);border:1px solid var(--color-line);background:var(--color-bg);color:var(--color-text);line-height:1.4;font-weight:500}
+.admin .badge-pub{background:#1e7d3a;color:#fff;border-color:#1e7d3a}
 .audit-details{margin:0;max-width:100%;overflow-x:auto;white-space:pre-wrap;word-break:break-all;font-size:13px}
 .admin-pager{display:flex;justify-content:space-between;gap:var(--space-4);margin-top:var(--space-4)}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -69,6 +70,6 @@
 .media-cmd{background:var(--color-chip);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);overflow-x:auto;font-size:var(--fs-sm)}
 .job-actions{display:flex;gap:var(--space-2);flex-wrap:wrap}
 .job-list li{flex-direction:column}.job-main{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:baseline}
-.job-succeeded{background:var(--status-completed);border-color:var(--status-completed);color:#fff}
-.job-failed{background:var(--status-cancelled);border-color:var(--status-cancelled);color:#fff}
-.job-processing{background:var(--status-ongoing);border-color:var(--status-ongoing);color:#fff}
+.admin .job-succeeded{background:var(--status-completed);border-color:var(--status-completed);color:#fff}
+.admin .job-failed{background:var(--status-cancelled);border-color:var(--status-cancelled);color:#fff}
+.admin .job-processing{background:var(--status-ongoing);border-color:var(--status-ongoing);color:#fff}
