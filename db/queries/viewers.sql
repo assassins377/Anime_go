@@ -1,0 +1,98 @@
+-- Аккаунты зрителей (ADR 0014). Запросы рантайма (goanime_app): SELECT/INSERT и UPDATE разрешённых колонок;
+-- запросы CLI (bin/admin, goanime_migrator) помечены «CLI». Счётчики попыток — общая login_throttle (auth.sql).
+
+-- name: CreateViewerInvite :one
+INSERT INTO viewer_invites (email, token_hash, created_by, expires_at)
+VALUES ($1, $2, $3, $4)
+RETURNING id;
+
+-- Отзыв прежних неиспользованных приглашений адреса при выдаче нового (действует только последнее).
+-- name: RevokeOpenViewerInvites :execrows
+UPDATE viewer_invites SET revoked_at = now()
+WHERE email = $1 AND used_at IS NULL AND revoked_at IS NULL;
+
+-- name: RevokeViewerInvite :one
+UPDATE viewer_invites SET revoked_at = now()
+WHERE id = $1 AND used_at IS NULL AND revoked_at IS NULL
+RETURNING email;
+
+-- Действующее приглашение по токену (срок проверяет код по времени сервиса).
+-- name: GetViewerInvite :one
+SELECT id, email, expires_at FROM viewer_invites
+WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL;
+
+-- Погашение приглашения: один оператор, повтор и гонка дают 0 строк.
+-- name: UseViewerInvite :execrows
+UPDATE viewer_invites SET used_at = now(), user_id = sqlc.arg(user_id)
+WHERE id = sqlc.arg(id) AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now();
+
+-- name: ListViewerInvites :many
+SELECT i.id, i.email, i.created_at, i.expires_at, i.used_at, i.revoked_at, coalesce(a.username, '')::text AS created_by
+FROM viewer_invites i LEFT JOIN admin_users a ON a.id = i.created_by
+ORDER BY i.id DESC
+LIMIT 200;
+
+-- name: CreateViewerUser :one
+INSERT INTO viewer_users (email, password_hash) VALUES ($1, $2)
+RETURNING id;
+
+-- name: GetViewerByEmail :one
+SELECT id, email, password_hash, disabled FROM viewer_users WHERE email = $1;
+
+-- name: GetViewerByID :one
+SELECT id, email, password_hash, disabled FROM viewer_users WHERE id = $1;
+
+-- name: SetViewerPassword :execrows
+UPDATE viewer_users SET password_hash = $2, password_changed_at = now() WHERE id = $1;
+
+-- name: SetViewerDisabled :execrows
+UPDATE viewer_users SET disabled = $2 WHERE id = $1 AND disabled <> $2;
+
+-- name: ListViewers :many
+SELECT u.id, u.email, u.disabled, u.created_at,
+       (SELECT count(*) FROM viewer_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
+FROM viewer_users u ORDER BY u.id DESC
+LIMIT 200;
+
+-- name: CreateViewerSession :exec
+INSERT INTO viewer_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3);
+
+-- Действующая сессия: не отозвана, учётка не заблокирована (сроки проверяет код).
+-- name: GetViewerSession :one
+SELECT s.user_id, u.email, s.created_at, s.last_seen_at, s.expires_at
+FROM viewer_sessions s JOIN viewer_users u ON u.id = s.user_id
+WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled;
+
+-- name: TouchViewerSession :exec
+UPDATE viewer_sessions SET last_seen_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;
+
+-- name: RevokeViewerSession :exec
+UPDATE viewer_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;
+
+-- Отзыв всех сессий зрителя (смена/сброс пароля, блокировка, решение администратора).
+-- name: RevokeViewerSessions :execrows
+UPDATE viewer_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: CreateViewerReset :exec
+INSERT INTO viewer_password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, $3);
+
+-- Прежние неиспользованные ссылки сброса гасятся при выдаче новой и после успешного сброса.
+-- name: ExpireViewerResets :exec
+UPDATE viewer_password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL;
+
+-- Погашение ссылки сброса: один оператор, повтор и гонка дают ошибку «нет строк».
+-- name: UseViewerReset :one
+UPDATE viewer_password_resets SET used_at = now()
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+RETURNING user_id;
+
+-- name: CheckViewerReset :one
+SELECT r.user_id FROM viewer_password_resets r JOIN viewer_users u ON u.id = r.user_id
+WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND NOT u.disabled;
+
+-- CLI: уборка истёкших сессий, ссылок сброса и приглашений.
+-- name: DeleteStaleViewerSessions :execrows
+DELETE FROM viewer_sessions WHERE expires_at < now() - interval '1 day' OR revoked_at < now() - interval '1 day';
+
+-- name: DeleteStaleViewerResets :execrows
+DELETE FROM viewer_password_resets WHERE expires_at < now() - interval '1 day';

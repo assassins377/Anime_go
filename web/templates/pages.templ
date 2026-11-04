@@ -116,7 +116,12 @@ templ player(pl view.Player) {
 			<script src={ view.HLSJS } integrity={ view.HLSJSIntegrity } crossorigin="anonymous" defer></script>
 			<script src={ view.PlayerJS() } defer></script>
 		case view.PlayerGuest:
-			<p class="player-note">Просмотр доступен только приглашённым тестировщикам после входа.</p>
+			<p class="player-note">
+				Просмотр доступен только приглашённым тестировщикам после входа.
+				if pl.Login != "" {
+					<a href={ templ.SafeURL(pl.Login) }>Войти</a>
+				}
+			</p>
 		case view.PlayerNotReady:
 			<p class="player-note">Видео этой серии пока не готово.</p>
 		case view.PlayerOff:

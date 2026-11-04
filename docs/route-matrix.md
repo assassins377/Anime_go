@@ -72,7 +72,26 @@
 | `/admin/media/jobs/{id}/cancel` | POST | сессия с подтверждённым TOTP; queued/processing → cancelled + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
-| `/media/hls/{episode}/*` | GET | age gate; сессия администратора с подтверждённым TOTP (зрителей ещё нет) на каждый запрос, включая HEAD и Range; эпизод и тайтл опубликованы, HLS готов; имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
+| `/media/hls/{episode}/*` | GET | age gate; сессия зрителя (ADR 0014) или администратора с подтверждённым TOTP на каждый запрос, включая HEAD и Range; лимит частоты на учётку и IP (429 + `Retry-After`); эпизод и тайтл опубликованы, HLS готов; имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers` | GET | сессия с подтверждённым TOTP; приглашения и аккаунты зрителей (ADR 0014) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/invites` | POST | сессия с подтверждённым TOTP; приглашение на адрес + письмо + журнал; ссылка показывается один раз | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/invites/{id}/revoke` | POST | сессия с подтверждённым TOTP; отзыв неиспользованного приглашения + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/{id}/disable` | POST | сессия с подтверждённым TOTP; блокировка зрителя, все его сессии отзываются + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/{id}/enable` | POST | сессия с подтверждённым TOTP; разблокировка + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/{id}/sessions/revoke` | POST | сессия с подтверждённым TOTP; отзыв всех сессий зрителя + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/account` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); адрес, смена пароля, выход (ADR 0014) | — | `APP_ADMIN` | L2 | staging |
+| `/account/login` | GET | age gate; с сессией → 303 `/account`; `?next=` — только локальный путь | — | `APP_ADMIN` | L2 | staging |
+| `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса и неверного пароля | да | `APP_ADMIN` | L2 | staging |
+| `/account/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
+| `/account/invite` | GET | ссылка из письма (вне age gate): `?t=` переносится в HttpOnly cookie на час, 303 `/account/register` | — | `APP_ADMIN` | L2 | staging |
+| `/account/register` | GET | age gate; действующее приглашение из cookie, иначе 404 «ссылка недействительна» | — | `APP_ADMIN` | L2 | staging |
+| `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение гасится атомарно; согласие 18+ | да | `APP_ADMIN` | L2 | staging |
+| `/account/password/forgot` | GET | age gate | — | `APP_ADMIN` | L2 | staging |
+| `/account/password/forgot` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; один ответ для любого адреса | да | `APP_ADMIN` | L2 | staging |
+| `/account/reset` | GET | ссылка из письма (вне age gate): `?t=` переносится в HttpOnly cookie на час, 303 `/account/password/reset` | — | `APP_ADMIN` | L2 | staging |
+| `/account/password/reset` | GET | age gate; действующая ссылка сброса из cookie, иначе 404 | — | `APP_ADMIN` | L2 | staging |
+| `/account/password/reset` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; ссылка одноразовая, все сессии отзываются | да | `APP_ADMIN` | L2 | staging |
+| `/account/password` | POST | age gate, Origin/Fetch Metadata; сессия зрителя и текущий пароль, лимит; все сессии отзываются, выдаётся новая | да | `APP_ADMIN` | L2 | staging |
 | `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |

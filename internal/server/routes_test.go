@@ -48,7 +48,7 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	}
 	// С APP_ADMIN: зарегистрированы ровно staging-маршруты сверх «есть».
 	withAdmin := map[string]bool{}
-	for _, r := range New(Deps{Admin: &fakeAdmin{sessions: map[string]bool{}}, AdminMedia: newFakeAdminMedia()}).Routes() {
+	for _, r := range New(Deps{Admin: &fakeAdmin{sessions: map[string]bool{}}, AdminMedia: newFakeAdminMedia(), Viewers: newFakeViewers(), AdminViewers: newFakeViewers()}).Routes() {
 		withAdmin[r.Method+" "+r.Path] = true
 	}
 	for key := range staging {

@@ -21,10 +21,12 @@ import (
 	"goanime/internal/dbtrace"
 	"goanime/internal/flags"
 	"goanime/internal/home"
+	"goanime/internal/mail"
 	"goanime/internal/manage"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
+	"goanime/internal/viewer"
 	"goanime/web/view"
 )
 
@@ -107,6 +109,13 @@ func run() error {
 				}
 			}
 			slog.Info("просмотр видео", "on", cfg.Playback && deps.HLS != nil)
+			// Аккаунты зрителей (ADR 0014): только вместе с админкой (закрытый staging).
+			k, from, outbox, addr, user, pass := cfg.MailConfig()
+			sender := mail.New(mail.Config{Kind: k, From: from, Outbox: outbox, Addr: addr, User: user, Password: pass})
+			vs := viewer.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}
+			deps.Viewers, deps.AdminViewers, deps.MailOn = vs, vs, sender != nil
+			deps.HLSLimiter = ratelimit.New(cfg.HLSRPS, cfg.HLSBurst, cfg.RateMaxClients, nil)
+			slog.Info("аккаунты зрителей", "mail", map[bool]string{true: k, false: "off"}[sender != nil])
 			slog.Info("admin login enabled (APP_ADMIN=true)")
 		}
 	} else {

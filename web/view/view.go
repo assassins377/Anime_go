@@ -360,6 +360,7 @@ const (
 type Player struct {
 	State string
 	Src   string
+	Login string // вход зрителя с возвратом на серию (гость; ADR 0014)
 }
 
 // SplitAltTitles — строки поля alt_titles (по одной на строку) без пустых.

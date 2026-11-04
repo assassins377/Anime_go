@@ -89,7 +89,7 @@ func Layout(p view.Page) templ.Component {
 			}
 		}
 		if p.Flags.AuthUI {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<a class=\"login\" href=\"/login\">Войти</a>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<a class=\"login\" href=\"/account/login\">Войти</a>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

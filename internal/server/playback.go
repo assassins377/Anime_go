@@ -15,6 +15,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"goanime/internal/manage"
+	"goanime/internal/ratelimit"
 	"goanime/web/view"
 )
 
@@ -35,21 +36,27 @@ var hlsTypes = map[string]string{".m3u8": "application/vnd.apple.mpegurl", ".mp4
 
 var hlsKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// viewerOK — кто может смотреть в alpha: сессия администратора с подтверждённым вторым фактором
-// (аккаунтов зрителей ещё нет — L2, «Аккаунты»). Проверка на каждом запросе: выход, отзыв сессии,
-// отключение учётки и истечение срока действуют сразу.
-func viewerOK(c echo.Context, d Deps) bool {
+// viewer — кто может смотреть: зритель с действующей сессией (ADR 0014) или администратор
+// с подтверждённым вторым фактором. Проверка на каждом запросе: выход, отзыв сессии, блокировка
+// учётки и истечение срока действуют сразу. who — ключ лимита частоты (v:<id> / a:<id>).
+func viewerOK(c echo.Context, d Deps) (who string, ok bool) {
 	if d.Admin == nil {
-		return false
+		return "", false
+	}
+	if s, ok := viewerSession(c, d); ok {
+		return fmt.Sprintf("v:%d", s.UserID), true
 	}
 	ck, err := c.Cookie(adminCookieName(d.SecureCookies))
 	if err != nil || ck.Value == "" {
-		return false
+		return "", false
 	}
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
 	defer cancel()
 	s, err := d.Admin.Session(ctx, ck.Value)
-	return err == nil && s.MFA && s.HasTOTP
+	if err == nil && s.MFA && s.HasTOTP {
+		return fmt.Sprintf("a:%d", s.UserID), true
+	}
+	return "", false
 }
 
 // playbackOn — выключатель APP_PLAYBACK и наличие всего нужного.
@@ -71,10 +78,20 @@ func registerHLS(e *echo.Echo, d Deps) {
 		if !playbackOn(d) {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
-		if !viewerOK(c, d) {
+		who, ok := viewerOK(c, d)
+		if !ok {
 			return echo.NewHTTPError(http.StatusForbidden)
 		}
 		req := c.Request()
+		// Лимит частоты на учётку и на адрес (ADR 0014): защита от выкачивания и перебора.
+		if l := d.HLSLimiter; l != nil {
+			ok1, wait1 := l.Allow(who)
+			ok2, wait2 := l.Allow("ip:" + ipKey(req, d.TrustLoopbackProxy))
+			if !ok1 || !ok2 {
+				h.Set("Retry-After", ratelimit.RetryAfterSeconds(max(wait1, wait2)))
+				return echo.NewHTTPError(http.StatusTooManyRequests)
+			}
+		}
 		id, err := strconv.ParseInt(c.Param("episode"), 10, 64)
 		name := c.Param("*")
 		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != c.Param("episode") || req.URL.RawPath != "" || !hlsFile.MatchString(name) {
@@ -115,11 +132,15 @@ func playerFor(c echo.Context, d Deps, episodeID int64) view.Player {
 	h := c.Response().Header()
 	h.Set("Cache-Control", "private, no-store")
 	h.Add("Vary", "Cookie")
-	switch {
-	case !playbackOn(d):
+	if !playbackOn(d) {
 		return view.Player{State: view.PlayerOff}
-	case !viewerOK(c, d):
-		return view.Player{State: view.PlayerGuest}
+	}
+	if _, ok := viewerOK(c, d); !ok {
+		p := view.Player{State: view.PlayerGuest}
+		if d.Viewers != nil {
+			p.Login = loginURL(c)
+		}
+		return p
 	}
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
 	defer cancel()

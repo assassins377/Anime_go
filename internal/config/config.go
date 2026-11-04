@@ -4,6 +4,8 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net"
+	netmail "net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -61,6 +63,17 @@ type Config struct {
 	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, необязательно;
 	// пусто — строка контакта не выводится). Приёмка L1 требует его до публичного запуска.
 	ContactEmail string
+	// Почта для приглашений и сброса пароля (ADR 0014): APP_MAIL = "" (выключена) | smtp | outbox
+	// (только dev: письма файлами в APP_MAIL_OUTBOX). APP_MAIL_FROM — адрес отправителя.
+	Mail         string
+	MailFrom     string
+	MailOutbox   string
+	SMTPAddr     string
+	SMTPUser     string
+	SMTPPassword string
+	// Лимит запросов HLS на учётку и на IP (APP_HLS_RPS, APP_HLS_BURST; ADR 0014).
+	HLSRPS   float64
+	HLSBurst int
 }
 
 // Envs — допустимые значения APP_ENV.
@@ -151,6 +164,9 @@ func Load() (Config, error) {
 	default:
 		return c, fmt.Errorf("config: APP_ADMIN %q: ожидается true или false", v)
 	}
+	if err := c.loadMail(); err != nil {
+		return c, err
+	}
 	c.TrustLoopbackProxy = getenv("APP_TRUST_LOOPBACK_PROXY", "true") == "true"
 	var err error
 	if c.RateRPS, err = strconv.ParseFloat(getenv("APP_RATE_RPS", "2"), 64); err != nil || c.RateRPS < 0 || c.RateRPS > 1000 {
@@ -167,6 +183,12 @@ func Load() (Config, error) {
 			return c, fmt.Errorf("config: %s: целое 1–%d", n.k, n.max)
 		}
 		*n.dst = v
+	}
+	if c.HLSRPS, err = strconv.ParseFloat(getenv("APP_HLS_RPS", "15"), 64); err != nil || c.HLSRPS <= 0 || c.HLSRPS > 1000 {
+		return c, fmt.Errorf("config: APP_HLS_RPS: число больше 0 и не больше 1000")
+	}
+	if c.HLSBurst, err = strconv.Atoi(getenv("APP_HLS_BURST", "200")); err != nil || c.HLSBurst < 1 || c.HLSBurst > 100000 {
+		return c, fmt.Errorf("config: APP_HLS_BURST: целое 1–100000")
 	}
 	c.RateNewBurst = min(c.RateNewBurst, c.RateBurst)
 	c.RateSubnetRPS = 5 * c.RateRPS
@@ -205,4 +227,42 @@ func dur(k string, def time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("config: %s должен быть > 0", k)
 	}
 	return d, nil
+}
+
+// loadMail — настройки почты. Пароль SMTP и адреса в ошибках не печатаются.
+func (c *Config) loadMail() error {
+	c.Mail = os.Getenv("APP_MAIL")
+	switch c.Mail {
+	case "":
+		return nil
+	case "smtp", "outbox":
+	default:
+		return fmt.Errorf("config: APP_MAIL — пусто, smtp или outbox")
+	}
+	if c.Mail == "outbox" && c.Env != "dev" {
+		return fmt.Errorf("config: APP_MAIL=outbox допустим только при APP_ENV=dev")
+	}
+	c.MailFrom = strings.TrimSpace(os.Getenv("APP_MAIL_FROM"))
+	if a, err := netmail.ParseAddress(c.MailFrom); err != nil || strings.ContainsAny(c.MailFrom, "\r\n") || !contactEmailRe.MatchString(a.Address) {
+		return fmt.Errorf("config: APP_MAIL_FROM: ожидается адрес отправителя, например «Hentaiplus <noreply@домен>»")
+	}
+	if c.Mail == "outbox" {
+		c.MailOutbox = getenv("APP_MAIL_OUTBOX", "tmp/mail-outbox")
+		return nil
+	}
+	c.SMTPAddr = os.Getenv("APP_SMTP_ADDR")
+	if h, p, err := net.SplitHostPort(c.SMTPAddr); err != nil || h == "" || p == "" {
+		return fmt.Errorf("config: APP_SMTP_ADDR: ожидается хост:порт (587 — STARTTLS, 465 — TLS)")
+	}
+	c.SMTPUser = os.Getenv("APP_SMTP_USER")
+	c.SMTPPassword = os.Getenv("APP_SMTP_PASSWORD")
+	if (c.SMTPUser == "") != (c.SMTPPassword == "") {
+		return fmt.Errorf("config: APP_SMTP_USER и APP_SMTP_PASSWORD задаются вместе")
+	}
+	return nil
+}
+
+// MailConfig — настройки для mail.New.
+func (c Config) MailConfig() (kind, from, outbox, addr, user, password string) {
+	return c.Mail, c.MailFrom, c.MailOutbox, c.SMTPAddr, c.SMTPUser, c.SMTPPassword
 }

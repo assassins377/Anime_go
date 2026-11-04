@@ -32,6 +32,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Видео</a>
 						}
+						if b.ViewersOn {
+							<a
+								href="/admin/viewers"
+								if b.Section == "viewers" {
+									aria-current="page"
+								}
+							>Зрители</a>
+						}
 						<a
 							href="/admin/audit"
 							if b.Section == "audit" {
@@ -603,6 +611,96 @@ templ AdminMedia(p view.Page, m view.AdminMedia) {
 							<div class="media-error">{ it.Error }</div>
 						}
 						@jobActions(it.ID, it.CanRetry, it.CanCancel, m.Bar.CSRF, it.From)
+					</li>
+				}
+			</ol>
+		}
+	}
+}
+
+// AdminViewers — приглашения и аккаунты зрителей (ADR 0014).
+templ AdminViewersPage(p view.Page, m view.AdminViewers) {
+	@adminShell("Зрители", m.Bar) {
+		<h1>Зрители</h1>
+		@adminNotice(m.Notice, m.Error)
+		if m.NewLink != "" {
+			<div class="admin-notice" role="status">
+				if m.NewSent {
+					<p>Приглашение создано, письмо отправляется.</p>
+				} else {
+					<p>Приглашение создано. Почта не настроена — передайте ссылку адресату сами.</p>
+				}
+				<p>Ссылка показывается один раз и действует 7 дней:</p>
+				<p class="invite-link"><code>{ m.NewLink }</code></p>
+			</div>
+		}
+		<h2>Пригласить</h2>
+		<form method="post" action="/admin/viewers/invites" class="admin-form">
+			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+			<label for="email">Электронная почта</label>
+			<input id="email" name="email" type="email" maxlength="254" required autocomplete="off" value={ m.Email }/>
+			<button type="submit" class="btn">Отправить приглашение</button>
+		</form>
+		if !m.MailOn {
+			<p class="meta">Почта не настроена: ссылка приглашения будет показана здесь.</p>
+		}
+		<h2>Приглашения</h2>
+		if len(m.Invites) == 0 {
+			<p class="meta">Приглашений нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Invites {
+					<li>
+						<div class="job-main"><strong>{ it.Email }</strong> <span>{ it.StateLabel }</span></div>
+						<div class="meta">
+							создано <time>{ it.Created }</time> · до <time>{ it.Expires }</time>
+							if it.By != "" {
+								· { it.By }
+							}
+						</div>
+						if it.CanRevoke {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/invites/%d/revoke", it.ID)) } class="inline-form">
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<button type="submit" class="btn btn-ghost">Отозвать</button>
+							</form>
+						}
+					</li>
+				}
+			</ol>
+		}
+		<h2>Аккаунты</h2>
+		if len(m.Viewers) == 0 {
+			<p class="meta">Аккаунтов нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, v := range m.Viewers {
+					<li>
+						<div class="job-main">
+							<strong>{ v.Email }</strong>
+							if v.Disabled {
+								<span>заблокирован</span>
+							}
+						</div>
+						<div class="meta">с <time>{ v.Created }</time> · активных сессий: { fmt.Sprint(v.Sessions) }</div>
+						<div class="job-actions">
+							if v.Disabled {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/enable", v.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<button type="submit" class="btn btn-ghost">Разблокировать</button>
+								</form>
+							} else {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/disable", v.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<button type="submit" class="btn btn-ghost">Заблокировать</button>
+								</form>
+							}
+							if v.Sessions > 0 {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/sessions/revoke", v.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<button type="submit" class="btn btn-ghost">Завершить сессии</button>
+								</form>
+							}
+						</div>
 					</li>
 				}
 			</ol>

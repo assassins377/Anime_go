@@ -83,6 +83,13 @@ type Deps struct {
 	PosterUploads *os.Root
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
 	QueryTimeout time.Duration
+	// Viewers — аккаунты зрителей (ADR 0014; только вместе с Admin); AdminViewers — приглашения в админке;
+	// MailOn — почта настроена (иначе ссылку приглашения администратор передаёт сам).
+	Viewers      ViewerAuth
+	AdminViewers AdminViewers
+	MailOn       bool
+	// HLSLimiter — лимит запросов HLS на сессию/IP (nil — без лимита).
+	HLSLimiter *ratelimit.Limiter
 	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, проверен config); пусто — не выводится.
 	ContactEmail string
 }
@@ -283,6 +290,7 @@ func New(d Deps) *echo.Echo {
 	}
 	registerAge(e, vf, d.SecureCookies)
 	registerAdmin(e, vf, d)
+	registerViewer(e, vf, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)

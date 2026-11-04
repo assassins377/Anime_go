@@ -39,6 +39,7 @@ func TestLoadDefaultsAndOverride(t *testing.T) {
 }
 
 func TestLoadRejectsInvalid(t *testing.T) {
+	base(t)
 	cases := map[string][2]string{
 		"no env":         {"APP_ENV", ""},
 		"bad env":        {"APP_ENV", "prod"},
@@ -71,6 +72,7 @@ func TestLoadRejectsInvalid(t *testing.T) {
 }
 
 func TestBaseURLAndHSTS(t *testing.T) {
+	base(t)
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("APP_STATIC_DIR", ".")
 	for _, c := range []struct {
@@ -115,6 +117,7 @@ func TestRateAndQueryDefaults(t *testing.T) {
 }
 
 func TestAdminFlag(t *testing.T) {
+	base(t)
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("APP_ADMIN", "")
 	t.Setenv("APP_DATABASE_URL", "") // в CI задан глобально
@@ -164,5 +167,47 @@ func TestLoadContactEmail(t *testing.T) {
 	t.Setenv("APP_CONTACT_EMAIL", "bad value@example.org")
 	if _, err = Load(); err == nil || strings.Contains(err.Error(), "bad value") {
 		t.Fatalf("ошибка без значения ожидалась, получено %v", err)
+	}
+}
+
+func TestMailConfig(t *testing.T) {
+	base(t)
+	if c, err := Load(); err != nil || c.Mail != "" {
+		t.Fatalf("по умолчанию почта выключена: %q %v", c.Mail, err)
+	}
+	t.Setenv("APP_MAIL", "outbox")
+	if _, err := Load(); err == nil {
+		t.Fatal("outbox без APP_MAIL_FROM принят")
+	}
+	t.Setenv("APP_MAIL_FROM", "Hentaiplus <noreply@hentaiplus.example>")
+	if c, err := Load(); err != nil || c.MailOutbox == "" {
+		t.Fatalf("outbox в dev: %v", err)
+	}
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("APP_BASE_URL", "https://hentaiplus.example")
+	if _, err := Load(); err == nil {
+		t.Fatal("outbox в production принят")
+	}
+	t.Setenv("APP_MAIL", "smtp")
+	if _, err := Load(); err == nil {
+		t.Fatal("smtp без APP_SMTP_ADDR принят")
+	}
+	t.Setenv("APP_SMTP_ADDR", "smtp.example.com:587")
+	t.Setenv("APP_SMTP_USER", "u")
+	if _, err := Load(); err == nil {
+		t.Fatal("APP_SMTP_USER без пароля принят")
+	}
+	t.Setenv("APP_SMTP_PASSWORD", "very-secret-value")
+	c, err := Load()
+	if err != nil || c.SMTPAddr != "smtp.example.com:587" {
+		t.Fatal(err)
+	}
+	t.Setenv("APP_MAIL_FROM", "x\r\nBcc: a@b.c")
+	if _, err := Load(); err == nil || strings.Contains(err.Error(), "very-secret-value") {
+		t.Fatalf("APP_MAIL_FROM с переводом строки: %v", err)
+	}
+	t.Setenv("APP_MAIL", "sendmail")
+	if _, err := Load(); err == nil {
+		t.Fatal("неизвестный APP_MAIL принят")
 	}
 }

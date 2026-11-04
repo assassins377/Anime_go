@@ -4,10 +4,11 @@ package view
 
 // AdminBar — шапка админки: пользователь и токен CSRF для форм страницы.
 type AdminBar struct {
-	Username string
-	CSRF     string
-	Section  string // anime | media | audit — активный пункт меню
-	MediaOn  bool   // пункт «Видео» (ADR 0011)
+	Username  string
+	CSRF      string
+	Section   string // anime | media | audit — активный пункт меню
+	MediaOn   bool   // пункт «Видео» (ADR 0011)
+	ViewersOn bool   // пункт «Зрители» (ADR 0014)
 }
 
 // AdminAnimeRow — строка списка тайтлов.

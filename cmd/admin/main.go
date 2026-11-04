@@ -11,6 +11,9 @@
 //	admin list            — список (имя, заблокирована, создана, активных сессий)
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
 //	admin audit-purge     — удаление записей журнала старше AUDIT_RETENTION_DAYS (по умолчанию 365, минимум 30)
+//	admin invite <email>  — приглашение зрителя (ADR 0014): печатает одноразовую ссылку (APP_BASE_URL) для передачи
+//	                        адресату; прежние неиспользованные приглашения адреса отзываются. Письмо отправляет админка.
+//	admin viewers         — список зрителей (адрес, заблокирован, создан, активных сессий)
 //	admin media-import <id эпизода> <файл> [--replace] — исходное видео эпизода в APP_MEDIA_DIR/sources и задача
 //	                        проверки для media-worker (ADR 0011); группа файла MEDIA_GROUP (по умолчанию goanime-media,
 //	                        пусто — не менять), предел MEDIA_MAX_BYTES (по умолчанию 8 ГиБ)
@@ -40,11 +43,11 @@ import (
 	"goanime/internal/poster"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -78,6 +81,9 @@ func run(args []string) error {
 	}
 	if args[0] == "media-import" {
 		return mediaImport(dsn, args[1:])
+	}
+	if args[0] == "invite" || args[0] == "viewers" {
+		return viewers(dsn, args)
 	}
 	cmd, name := args[0], ""
 	needName := map[string]bool{"create": true, "passwd": true, "disable": true, "enable": true, "revoke": true, "delete": true, "totp-reset": true}
@@ -241,6 +247,15 @@ func run(args []string) error {
 			if t, err = qt.DeleteStaleLoginThrottle(ctx); err != nil {
 				return 0, 0, nil, err
 			}
+			vs, err := qt.DeleteStaleViewerSessions(ctx)
+			if err != nil {
+				return 0, 0, nil, err
+			}
+			vr, err := qt.DeleteStaleViewerResets(ctx)
+			if err != nil {
+				return 0, 0, nil, err
+			}
+			s += vs + vr
 			if s+t == 0 {
 				return 0, 0, nil, nil // нечего убирать — без записи в журнал
 			}

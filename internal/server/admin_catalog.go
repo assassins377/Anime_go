@@ -93,6 +93,7 @@ var adminNotices = map[string]string{
 	"poster": "Постер загружен.", "poster_deleted": "Постер удалён.", "featured": "Позиция в подборке сохранена.",
 	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
 	"job_retry": "Задача снова в очереди.", "job_cancel": "Задача отменена.",
+	"invite_revoked": "Приглашение отозвано.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.",
 }
 var adminErrors = map[string]string{
 	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
@@ -131,7 +132,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	mc := k.d.AdminCatalog
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: k.vf} }
 	bar := func(c echo.Context, s auth.Session, section string) view.AdminBar {
-		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil}
+		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil, ViewersOn: k.d.AdminViewers != nil}
 	}
 	h := func(f func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
 		return k.withMFA(func(c echo.Context, s auth.Session) error {
@@ -547,4 +548,5 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	}), k.mw...)
 	registerAdminStage4(e, k, h, id, notFound, redirect, reauth, loadAnime, animeForm, bar, page)
 	registerAdminMedia(e, k, h, id, notFound, redirect, bar, page)
+	registerAdminViewers(e, k, h, id, redirect, bar, page)
 }

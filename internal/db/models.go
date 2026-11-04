@@ -370,3 +370,41 @@ type Studio struct {
 	Name      string
 	CreatedAt pgtype.Timestamptz
 }
+
+type ViewerInvite struct {
+	ID        int64
+	Email     string
+	TokenHash []byte
+	CreatedBy pgtype.Int8
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+	UserID    pgtype.Int8
+}
+
+type ViewerPasswordReset struct {
+	TokenHash []byte
+	UserID    int64
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+}
+
+type ViewerSession struct {
+	TokenHash  []byte
+	UserID     int64
+	CreatedAt  pgtype.Timestamptz
+	LastSeenAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+type ViewerUser struct {
+	ID                int64
+	Email             string
+	PasswordHash      string
+	Disabled          bool
+	CreatedAt         pgtype.Timestamptz
+	PasswordChangedAt pgtype.Timestamptz
+}

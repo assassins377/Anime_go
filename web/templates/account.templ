@@ -1,0 +1,122 @@
+package templates
+
+import "goanime/web/view"
+
+// Аккаунт зрителя (ADR 0014): страницы в общем макете, noindex, без кэша.
+templ accountMsg(f view.AccountForm) {
+	if f.Notice != "" {
+		<p class="admin-notice" role="status">{ f.Notice }</p>
+	}
+	if f.Error != "" {
+		<p class="auth-error" role="alert">{ f.Error }</p>
+	}
+}
+
+templ AccountLogin(p view.Page, f view.AccountForm) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>Вход</h1>
+			@accountMsg(f)
+			<form method="post" action="/account/login" class="auth-form">
+				<input type="hidden" name="_csrf" value={ f.CSRF }/>
+				<input type="hidden" name="next" value={ f.Next }/>
+				<label for="email">Электронная почта</label>
+				<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required value={ f.Email }/>
+				<label for="password">Пароль</label>
+				<input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+				<button type="submit">Войти</button>
+			</form>
+			<p class="account-links"><a href="/account/password/forgot">Забыли пароль?</a></p>
+			<p class="meta">Регистрация — только по приглашению.</p>
+		</div>
+	}
+}
+
+templ AccountRegister(p view.Page, f view.AccountForm) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>Регистрация</h1>
+			if f.Invalid {
+				<p class="auth-error" role="alert">Ссылка приглашения недействительна, истекла или уже использована. Попросите новое приглашение.</p>
+				<p class="account-links"><a href="/account/login">Войти</a></p>
+			} else {
+				@accountMsg(f)
+				<form method="post" action="/account/register" class="auth-form">
+					<input type="hidden" name="_csrf" value={ f.CSRF }/>
+					<label for="email">Электронная почта</label>
+					<input id="email" type="email" autocomplete="username" value={ f.Email } readonly/>
+					<label for="password">Пароль</label>
+					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="pw-hint"/>
+					<p class="meta" id="pw-hint">Не короче 12 символов.</p>
+					<label class="account-check"><input type="checkbox" name="adult" value="1" required/> Мне есть 18 лет, я принимаю <a href="/terms">пользовательское соглашение</a> и <a href="/privacy">политику конфиденциальности</a>.</label>
+					<button type="submit">Создать аккаунт</button>
+				</form>
+			}
+		</div>
+	}
+}
+
+templ AccountForgot(p view.Page, f view.AccountForm) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>Сброс пароля</h1>
+			@accountMsg(f)
+			<form method="post" action="/account/password/forgot" class="auth-form">
+				<input type="hidden" name="_csrf" value={ f.CSRF }/>
+				<label for="email">Электронная почта аккаунта</label>
+				<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required/>
+				<button type="submit">Отправить ссылку</button>
+			</form>
+			<p class="account-links"><a href="/account/login">Вход</a></p>
+		</div>
+	}
+}
+
+templ AccountReset(p view.Page, f view.AccountForm) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>Новый пароль</h1>
+			if f.Invalid {
+				<p class="auth-error" role="alert">Ссылка сброса недействительна, истекла или уже использована.</p>
+				<p class="account-links"><a href="/account/password/forgot">Запросить новую ссылку</a></p>
+			} else {
+				@accountMsg(f)
+				<form method="post" action="/account/password/reset" class="auth-form">
+					<input type="hidden" name="_csrf" value={ f.CSRF }/>
+					<label for="password">Новый пароль</label>
+					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="pw-hint"/>
+					<p class="meta" id="pw-hint">Не короче 12 символов. После смены все входы на других устройствах завершатся.</p>
+					<button type="submit">Сохранить пароль</button>
+				</form>
+			}
+		</div>
+	}
+}
+
+templ AccountHomePage(p view.Page, h view.AccountHome) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>Аккаунт</h1>
+			if h.Notice != "" {
+				<p class="admin-notice" role="status">{ h.Notice }</p>
+			}
+			if h.Error != "" {
+				<p class="auth-error" role="alert">{ h.Error }</p>
+			}
+			<p>Электронная почта: <strong>{ h.Email }</strong></p>
+			<h2>Смена пароля</h2>
+			<form method="post" action="/account/password" class="auth-form">
+				<input type="hidden" name="_csrf" value={ h.CSRF }/>
+				<label for="current">Текущий пароль</label>
+				<input id="current" name="current" type="password" autocomplete="current-password" maxlength="256" required/>
+				<label for="password">Новый пароль</label>
+				<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required/>
+				<button type="submit">Сменить пароль</button>
+			</form>
+			<form method="post" action="/account/logout" class="auth-form">
+				<input type="hidden" name="_csrf" value={ h.CSRF }/>
+				<button type="submit" class="auth-secondary">Выйти</button>
+			</form>
+		</div>
+	}
+}
