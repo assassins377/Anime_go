@@ -95,6 +95,32 @@ templ Episode(p view.Page, e view.EpisodePage) {
 				</nav>
 			</div>
 		</article>
+		@player(e.Player)
+	}
+}
+
+// player — плеер серии (ADR 0013). Без JS видно сообщение; без доступа — пояснение без ссылки на видео.
+templ player(pl view.Player) {
+	switch pl.State {
+		case view.PlayerReady:
+			<section class="player" data-hls-player data-src={ pl.Src } aria-label="Видео">
+				<video controls playsinline preload="metadata" width="1280" height="720"></video>
+				<div class="player-bar">
+					<label for="player-q">Качество</label>
+					<select id="player-q" disabled>
+						<option>Авто</option>
+					</select>
+					<p class="player-status" data-status role="status">Для просмотра нужен JavaScript.</p>
+				</div>
+			</section>
+			<script src={ view.HLSJS } integrity={ view.HLSJSIntegrity } crossorigin="anonymous" defer></script>
+			<script src={ view.PlayerJS() } defer></script>
+		case view.PlayerGuest:
+			<p class="player-note">Просмотр доступен только приглашённым тестировщикам после входа.</p>
+		case view.PlayerNotReady:
+			<p class="player-note">Видео этой серии пока не готово.</p>
+		case view.PlayerOff:
+			<p class="player-note">Просмотр временно выключен.</p>
 	}
 }
 

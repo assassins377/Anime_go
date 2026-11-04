@@ -72,7 +72,7 @@
 | `/admin/media/jobs/{id}/cancel` | POST | сессия с подтверждённым TOTP; queued/processing → cancelled + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
-| `/media/hls*` | GET | сессия, проверка на каждый запрос | — | — | L2 | скрыт |
+| `/media/hls/{episode}/*` | GET | age gate; сессия администратора с подтверждённым TOTP (зрителей ещё нет) на каждый запрос, включая HEAD и Range; эпизод и тайтл опубликованы, HLS готов; имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
 | `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |

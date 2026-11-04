@@ -74,6 +74,11 @@ type Deps struct {
 	AdminCatalog AdminCatalog
 	// AdminMedia — исходное видео и задачи media-worker (ADR 0011); nil — раздела «Видео» нет.
 	AdminMedia AdminMedia
+	// Playback — готовность HLS эпизода; HLS — каталог готового HLS (APP_HLS_DIR, только чтение);
+	// PlaybackOff — выключатель просмотра APP_PLAYBACK=false (ADR 0013).
+	Playback    Playback
+	HLS         *os.Root
+	PlaybackOff bool
 	// PosterUploads — каталог загруженных постеров <key>.webp (APP_POSTER_UPLOAD_DIR; nil — нет).
 	PosterUploads *os.Root
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
@@ -105,6 +110,10 @@ func New(d Deps) *echo.Echo {
 	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "app.css")); err == nil {
 		sum := sha256.Sum256(b)
 		view.AssetVersion = hex.EncodeToString(sum[:5])
+	}
+	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "player.js")); err == nil {
+		sum := sha256.Sum256(b)
+		view.PlayerVersion = hex.EncodeToString(sum[:5])
 	}
 	if d.QueryTimeout <= 0 {
 		d.QueryTimeout = 3 * time.Second
@@ -263,6 +272,7 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return pageErr(err)
 		}
+		ep.Player = playerFor(c, d, ep.ID)
 		return render(c, http.StatusOK, templates.Episode(view.Page{Title: ep.AnimeTitle, Flags: vf, Section: "catalog"}, ep))
 	}))
 	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
@@ -276,6 +286,7 @@ func New(d Deps) *echo.Echo {
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)
+	registerHLS(e, d)
 	return e
 }
 

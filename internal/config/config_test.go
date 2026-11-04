@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,12 @@ import (
 
 func base(t *testing.T) {
 	t.Helper()
+	// Окружение разработчика (make подключает .env) не влияет на тесты: все APP_* — пустые.
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "APP_") {
+			t.Setenv(k, "")
+		}
+	}
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("APP_STATIC_DIR", t.TempDir())
 }

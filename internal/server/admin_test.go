@@ -100,6 +100,11 @@ type adminClient struct {
 }
 
 func newAdminClient(t *testing.T, secure bool) (*adminClient, *fakeAdmin) {
+	return newAdminClientWith(t, secure, nil)
+}
+
+// newAdminClientWith — то же, с правкой Deps до сборки сервера.
+func newAdminClientWith(t *testing.T, secure bool, edit func(*Deps)) (*adminClient, *fakeAdmin) {
 	fa := &fakeAdmin{sessions: map[string]bool{}}
 	d := deps()
 	d.Admin = fa
@@ -109,6 +114,9 @@ func newAdminClient(t *testing.T, secure bool) (*adminClient, *fakeAdmin) {
 	d.AdminMedia = media
 	d.SecureCookies = secure
 	d.BaseURL = "https://hentaiplus.example"
+	if edit != nil {
+		edit(&d)
+	}
 	return &adminClient{cat: cat, media: media, t: t, h: New(d), cookies: map[string]*http.Cookie{}}, fa
 }
 

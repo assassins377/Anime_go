@@ -95,6 +95,12 @@ func (s Service) EpisodeSource(ctx context.Context, episodeID int64) (db.AdminEp
 	return r, mapErr(err)
 }
 
+// PlayableHLS — ключ HLS опубликованного эпизода (ADR 0013); ErrNotFound — нельзя смотреть.
+func (s Service) PlayableHLS(ctx context.Context, episodeID int64) (string, error) {
+	k, err := db.New(s.DB).PlayableHLS(ctx, episodeID)
+	return k, mapErr(err)
+}
+
 // MediaJobs — последние задачи (до 100); onlyFailed — раздел «Ошибки обработки».
 func (s Service) MediaJobs(ctx context.Context, onlyFailed bool) ([]db.AdminListMediaJobsRow, error) {
 	return db.New(s.DB).AdminListMediaJobs(ctx, onlyFailed)

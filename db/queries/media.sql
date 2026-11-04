@@ -65,6 +65,16 @@ SELECT COALESCE(media_enqueue_hls(sqlc.arg(source_id)::bigint), 0)::bigint AS id
 
 -- Админка (goanime_app) -----------------------------------------------------
 
+-- Просмотр (goanime_app, ADR 0013) -----------------------------------------
+
+-- name: PlayableHLS :one
+-- Ключ готового HLS: эпизод и тайтл опубликованы, HLS собран. Иначе — нет строки (404).
+SELECT s.hls_key::text AS hls_key
+FROM episodes e
+JOIN anime a ON a.id = e.anime_id
+JOIN media_sources s ON s.episode_id = e.id
+WHERE e.id = $1 AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL;
+
 -- name: AdminListMediaJobs :many
 SELECT j.id, j.kind, j.state, j.attempts, j.max_attempts, j.last_error, j.created_at, j.updated_at,
        e.id AS episode_id, e.number AS episode_number, a.id AS anime_id, a.title AS anime_title

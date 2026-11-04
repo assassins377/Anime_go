@@ -1,0 +1,138 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/labstack/echo/v4"
+
+	"goanime/internal/manage"
+	"goanime/web/view"
+)
+
+// Playback — готовый HLS опубликованного эпизода (ADR 0013). ErrNotFound (manage.ErrNotFound) —
+// эпизода нет, он или тайтл не опубликован, HLS ещё не готов.
+type Playback interface {
+	PlayableHLS(ctx context.Context, episodeID int64) (string, error)
+}
+
+// HLSPrefix — URL HLS-ресурсов: /media/hls/<id эпизода>/<файл>. Ключ каталога наружу не выдаётся.
+const HLSPrefix = "/media/hls/"
+
+// hlsFile — только файлы, которые пишет media-worker (internal/hls): master, плейлисты профилей,
+// init- и медиасегменты fMP4. Без «..», точек в начале, лишних каталогов и кодированных символов.
+var hlsFile = regexp.MustCompile(`^(master\.m3u8|[0-9]{3,4}p/(index\.m3u8|init(_[0-9])?\.mp4|seg_[0-9]{5}\.m4s))$`)
+
+var hlsTypes = map[string]string{".m3u8": "application/vnd.apple.mpegurl", ".mp4": "video/mp4", ".m4s": "video/iso.segment"}
+
+var hlsKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// viewerOK — кто может смотреть в alpha: сессия администратора с подтверждённым вторым фактором
+// (аккаунтов зрителей ещё нет — L2, «Аккаунты»). Проверка на каждом запросе: выход, отзыв сессии,
+// отключение учётки и истечение срока действуют сразу.
+func viewerOK(c echo.Context, d Deps) bool {
+	if d.Admin == nil {
+		return false
+	}
+	ck, err := c.Cookie(adminCookieName(d.SecureCookies))
+	if err != nil || ck.Value == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+	defer cancel()
+	s, err := d.Admin.Session(ctx, ck.Value)
+	return err == nil && s.MFA && s.HasTOTP
+}
+
+// playbackOn — выключатель APP_PLAYBACK и наличие всего нужного.
+func playbackOn(d Deps) bool {
+	return !d.PlaybackOff && d.Playback != nil && d.HLS != nil && d.Admin != nil
+}
+
+// registerHLS: GET/HEAD /media/hls/:episode/* — проверка сессии, публикации и готовности на каждом
+// запросе (master, плейлисты, init, сегменты, Range). Чужой, скрытый, неготовый, неверный путь — один 404.
+func registerHLS(e *echo.Echo, d Deps) {
+	if d.Admin == nil {
+		return
+	}
+	e.GET(HLSPrefix+":episode/*", func(c echo.Context) error {
+		h := c.Response().Header()
+		// Ни общий кэш, ни браузер не хранят ответ: доступ проверяется заново на каждый запрос.
+		h.Set("Cache-Control", "private, no-store")
+		h.Add("Vary", "Cookie")
+		if !playbackOn(d) {
+			return echo.NewHTTPError(http.StatusNotFound)
+		}
+		if !viewerOK(c, d) {
+			return echo.NewHTTPError(http.StatusForbidden)
+		}
+		req := c.Request()
+		id, err := strconv.ParseInt(c.Param("episode"), 10, 64)
+		name := c.Param("*")
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != c.Param("episode") || req.URL.RawPath != "" || !hlsFile.MatchString(name) {
+			return echo.NewHTTPError(http.StatusNotFound)
+		}
+		ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
+		key, err := d.Playback.PlayableHLS(ctx, id)
+		cancel()
+		if errors.Is(err, manage.ErrNotFound) || (err == nil && !hlsKeyRe.MatchString(key)) {
+			return echo.NewHTTPError(http.StatusNotFound)
+		}
+		if err != nil {
+			return err
+		}
+		f, err := d.HLS.Open(key + "/" + name) // os.Root: симлинки и «..» за пределы каталога не открываются
+		if err != nil {
+			return echo.NewHTTPError(http.StatusNotFound)
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil || !st.Mode().IsRegular() {
+			return echo.NewHTTPError(http.StatusNotFound)
+		}
+		h.Set("Content-Type", hlsTypes[path.Ext(name)])
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Content-Disposition", "inline")
+		http.ServeContent(c.Response(), req, "", st.ModTime(), f) // HEAD, Range, 206/416, If-Modified-Since
+		return nil
+	})
+}
+
+// playerFor — блок плеера на странице серии; страница при этом не кэшируется общими кэшами.
+func playerFor(c echo.Context, d Deps, episodeID int64) view.Player {
+	if d.Admin == nil {
+		return view.Player{}
+	}
+	h := c.Response().Header()
+	h.Set("Cache-Control", "private, no-store")
+	h.Add("Vary", "Cookie")
+	switch {
+	case !playbackOn(d):
+		return view.Player{State: view.PlayerOff}
+	case !viewerOK(c, d):
+		return view.Player{State: view.PlayerGuest}
+	}
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+	defer cancel()
+	if _, err := d.Playback.PlayableHLS(ctx, episodeID); err != nil {
+		return view.Player{State: view.PlayerNotReady}
+	}
+	return view.Player{State: view.PlayerReady, Src: fmt.Sprintf("%s%d/master.m3u8", HLSPrefix, episodeID)}
+}
+
+// OpenHLS — каталог HLS для чтения (APP_HLS_DIR); пустой путь — nil.
+func OpenHLS(dir string) (*os.Root, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, nil
+	}
+	return os.OpenRoot(dir)
+}

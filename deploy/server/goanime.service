@@ -26,6 +26,10 @@ ReadOnlyPaths=/opt/anime_go
 # Значение из .env (EnvironmentFile) имеет приоритет.
 Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
 ReadWritePaths=/opt/anime_go/media/uploads
+# Просмотр (ADR 0013): готовый HLS — только чтение через группу goanime-media; исходники недоступны.
+SupplementaryGroups=goanime-media
+Environment=APP_HLS_DIR=/opt/anime_go/media/hls
+InaccessiblePaths=-/opt/anime_go/media/sources
 UMask=0027
 
 [Install]

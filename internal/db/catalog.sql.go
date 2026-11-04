@@ -187,7 +187,7 @@ func (q *Queries) GetPublishedEpisode(ctx context.Context, arg GetPublishedEpiso
 }
 
 const getPublishedEpisodeByAnime = `-- name: GetPublishedEpisodeByAnime :one
-SELECT number, title, published_at
+SELECT id, number, title, published_at
 FROM episodes
 WHERE anime_id = $1 AND number = $2 AND status = 'published'
 `
@@ -198,6 +198,7 @@ type GetPublishedEpisodeByAnimeParams struct {
 }
 
 type GetPublishedEpisodeByAnimeRow struct {
+	ID          int64
 	Number      int32
 	Title       string
 	PublishedAt pgtype.Timestamptz
@@ -206,7 +207,12 @@ type GetPublishedEpisodeByAnimeRow struct {
 func (q *Queries) GetPublishedEpisodeByAnime(ctx context.Context, arg GetPublishedEpisodeByAnimeParams) (GetPublishedEpisodeByAnimeRow, error) {
 	row := q.db.QueryRow(ctx, getPublishedEpisodeByAnime, arg.AnimeID, arg.Number)
 	var i GetPublishedEpisodeByAnimeRow
-	err := row.Scan(&i.Number, &i.Title, &i.PublishedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Number,
+		&i.Title,
+		&i.PublishedAt,
+	)
 	return i, err
 }
 

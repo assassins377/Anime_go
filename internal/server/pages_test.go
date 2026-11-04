@@ -40,7 +40,7 @@ func (f fakePages) Episode(_ context.Context, slug string, n int) (view.EpisodeP
 	if slug != "lantern" || n > 2 {
 		return view.EpisodePage{}, catalog.ErrNotFound
 	}
-	return view.EpisodePage{AnimeSlug: slug, AnimeTitle: "Фонарь", CoverURL: view.CoverURL(1), Number: n, Next: "/anime/lantern/episodes/2"}, nil
+	return view.EpisodePage{ID: int64(n), AnimeSlug: slug, AnimeTitle: "Фонарь", CoverURL: view.CoverURL(1), Number: n, Next: "/anime/lantern/episodes/2"}, nil
 }
 
 func (f fakePages) Genres(context.Context) ([]view.Facet, error) {

@@ -107,7 +107,7 @@ FROM anime
 WHERE slug = $1 AND status = 'published';
 
 -- name: GetPublishedEpisodeByAnime :one
-SELECT number, title, published_at
+SELECT id, number, title, published_at
 FROM episodes
 WHERE anime_id = $1 AND number = $2 AND status = 'published';
 

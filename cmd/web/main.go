@@ -97,6 +97,16 @@ func run() error {
 			deps.Admin = auth.Service{Q: q, Box: box}
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
+			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.
+			deps.Playback = manage.Service{DB: pool}
+			deps.PlaybackOff = !cfg.Playback
+			if cfg.Playback {
+				if deps.HLS, err = server.OpenHLS(cfg.HLSDir); err != nil {
+					slog.Warn("каталог HLS недоступен — просмотр выключен", "err", err)
+					deps.HLS = nil
+				}
+			}
+			slog.Info("просмотр видео", "on", cfg.Playback && deps.HLS != nil)
 			slog.Info("admin login enabled (APP_ADMIN=true)")
 		}
 	} else {

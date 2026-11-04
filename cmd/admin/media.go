@@ -29,6 +29,10 @@ func mediaImport(dsn string, args []string) error {
 	if err != nil || ep < 1 {
 		return errors.New("id эпизода — положительное число (видно в адресе /admin/episodes/<id>)")
 	}
+	// Выключатель загрузки (ADR 0013): MEDIA_UPLOADS=false в .env.migrate.
+	if os.Getenv("MEDIA_UPLOADS") == "false" {
+		return errors.New("загрузка видео выключена (MEDIA_UPLOADS=false)")
+	}
 	dir := os.Getenv("APP_MEDIA_DIR")
 	if dir == "" {
 		return errors.New("APP_MEDIA_DIR не задан (на сервере /opt/anime_go/media)")

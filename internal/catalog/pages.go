@@ -112,7 +112,7 @@ func (s Service) Episode(ctx context.Context, slug string, n int) (view.EpisodeP
 	if err != nil {
 		return p, fmt.Errorf("neighbours: %w", err)
 	}
-	p = view.EpisodePage{AnimeSlug: a.Slug, AnimeTitle: a.Title, CoverURL: view.Cover(a.ID, a.Slug), Number: int(e.Number),
+	p = view.EpisodePage{ID: e.ID, AnimeSlug: a.Slug, AnimeTitle: a.Title, CoverURL: view.Cover(a.ID, a.Slug), Number: int(e.Number),
 		Title: view.EpisodeTitle(e.Title), Date: date(e.PublishedAt),
 		Prev: episodeURL(a.Slug, nb.PrevNumber), Next: episodeURL(a.Slug, nb.NextNumber)}
 	return p, nil

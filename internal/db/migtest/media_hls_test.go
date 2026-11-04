@@ -1,6 +1,7 @@
 package migtest
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +61,19 @@ func TestMediaHLSEndToEnd(t *testing.T) {
 		t.Fatalf("hls: %s %s", st, le)
 	}
 	key1 := checkHLS(t, m, store, res.SourceID)
+	// Просмотр (ADR 0013, роль приложения): ключ только у опубликованного эпизода с готовым HLS.
+	if k, err := m.app.PlayableHLS(ctx, m.episode); err != nil || k != key1 {
+		t.Fatalf("PlayableHLS: %q %v", k, err)
+	}
+	if _, err := m.owner.Exec(ctx, `UPDATE episodes SET status = 'draft', published_at = NULL WHERE id = $1`, m.episode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.app.PlayableHLS(ctx, m.episode); !errors.Is(err, manage.ErrNotFound) {
+		t.Fatalf("черновик отдаётся: %v", err)
+	}
+	if _, err := m.owner.Exec(ctx, `UPDATE episodes SET status = 'published', published_at = now() WHERE id = $1`, m.episode); err != nil {
+		t.Fatal(err)
+	}
 	es, err := m.app.EpisodeSource(ctx, m.episode)
 	if err != nil || es.JobKind != "hls" || es.HlsProfiles.String != "480p,720p" || !es.HlsAt.Valid {
 		t.Fatalf("исходник в админке: %+v %v", es, err)

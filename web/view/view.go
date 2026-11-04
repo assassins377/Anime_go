@@ -343,6 +343,23 @@ type EpisodePage struct {
 	Title      string // только собственное название (EpisodeTitle), иначе ""
 	Date       string
 	Prev, Next string // URL соседних опубликованных эпизодов или ""
+	ID         int64
+	Player     Player
+}
+
+// Состояния плеера на странице серии (ADR 0013).
+const (
+	PlayerNone     = ""          // просмотра на сайте нет (APP_ADMIN выключен) — блока нет
+	PlayerOff      = "off"       // выключатель APP_PLAYBACK
+	PlayerGuest    = "guest"     // нет сессии с подтверждённым вторым фактором
+	PlayerNotReady = "not_ready" // HLS ещё не готов
+	PlayerReady    = "ready"
+)
+
+// Player — плеер серии: Src — master.m3u8 этого эпизода (тот же сайт).
+type Player struct {
+	State string
+	Src   string
 }
 
 // SplitAltTitles — строки поля alt_titles (по одной на строку) без пустых.
@@ -409,4 +426,22 @@ type TOTPSetup struct {
 // RecoveryCodes — одноразовые коды, показываются один раз после настройки.
 type RecoveryCodes struct {
 	Codes []string
+}
+
+// hls.js — своя копия (web/static/vendor, без CDN), версия закреплена; SRI — sha384 файла
+// (сверяется тестом TestVendoredHLSJS). Обновление — ADR 0013.
+const (
+	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.light.min.js"
+	HLSJSIntegrity = "sha384-GMRZjjumhWPywgLYrubnh5qVhHY0BpD+pxIL57uwAenrOEYDLZ/z+8s/rFIjS+yO"
+)
+
+// PlayerVersion — короткий хеш web/static/player.js (задаётся при старте сервера).
+var PlayerVersion string
+
+// PlayerJS — адрес скрипта плеера с версией (сброс кэша после деплоя).
+func PlayerJS() string {
+	if PlayerVersion == "" {
+		return "/static/player.js"
+	}
+	return "/static/player.js?v=" + PlayerVersion
 }

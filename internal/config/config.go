@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -30,6 +31,10 @@ type Config struct {
 	PosterUploadDir string
 	// BaseURL — внешний адрес сайта для robots.txt и sitemap.xml (без завершающего /).
 	BaseURL string
+	// HLSDir — каталог готового HLS (APP_HLS_DIR; по умолчанию <APP_MEDIA_DIR>/hls), только чтение; ADR 0013.
+	HLSDir string
+	// Playback — просмотр видео (APP_PLAYBACK, по умолчанию true; false — выключатель, ADR 0013).
+	Playback bool
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
 	HSTS bool
 	// Admin — вход администратора /login, /logout, /admin (APP_ADMIN=true; L2 этап 1, ADR 0005). По умолчанию выключен.
@@ -80,6 +85,8 @@ func Load() (Config, error) {
 		PosterUploadDir: os.Getenv("APP_POSTER_UPLOAD_DIR"),
 		BaseURL:         strings.TrimRight(getenv("APP_BASE_URL", "http://127.0.0.1:8081"), "/"),
 		HSTS:            os.Getenv("APP_HSTS") == "true",
+		HLSDir:          os.Getenv("APP_HLS_DIR"),
+		Playback:        true,
 		ContactEmail:    strings.TrimSpace(os.Getenv("APP_CONTACT_EMAIL")),
 	}
 	if !Envs[c.Env] {
@@ -118,6 +125,16 @@ func Load() (Config, error) {
 	}
 	if c.ContactEmail != "" && (len(c.ContactEmail) > 254 || !contactEmailRe.MatchString(c.ContactEmail)) {
 		return c, fmt.Errorf("config: APP_CONTACT_EMAIL: ожидается адрес вида имя@домен") // значение не печатаем
+	}
+	if c.HLSDir == "" && os.Getenv("APP_MEDIA_DIR") != "" {
+		c.HLSDir = filepath.Join(os.Getenv("APP_MEDIA_DIR"), "hls")
+	}
+	switch os.Getenv("APP_PLAYBACK") {
+	case "", "true":
+	case "false":
+		c.Playback = false
+	default:
+		return c, fmt.Errorf("config: APP_PLAYBACK — true или false")
 	}
 	switch v := os.Getenv("APP_ADMIN"); v {
 	case "", "false":
