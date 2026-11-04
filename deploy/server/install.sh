@@ -5,7 +5,7 @@
 # Не версионируется (неизменяемая инфраструктура/данные): .env, .env.migrate, backups/, media/, тома docker (pgdata).
 # Миграции БД — только вперёд (откат их не трогает).
 # Срок хранения журналов (ADR 0009) — конфиги journald, logrotate, rsyslog — тоже вне релиза (не откатываются).
-# Переопределения для тестов: MEDIA_OWNER (пусто — без chown) MAINT_BIN APP_DIR UNIT CADDYFILE SYSTEMCTL COMPOSE CADDY MIGRATE SMOKE LOCAL_URL PUBLIC_URL NO_ROLLBACK
+# Переопределения для тестов: MEDIA_OWNER (пусто — без chown) MEDIA_GROUP (пусто — без пользователя/группы media-worker) WORKER_UNIT MAINT_BIN APP_DIR UNIT CADDYFILE SYSTEMCTL COMPOSE CADDY MIGRATE SMOKE LOCAL_URL PUBLIC_URL NO_ROLLBACK
 #   JOURNALD_DROPIN LOGROTATE_CONF LOGROTATE RSYSLOG_DIR RSYSLOGD CADDY_LOG
 set -euo pipefail
 SRC=$(cd "${1:?каталог релиза}" && pwd)
@@ -21,6 +21,7 @@ LOCAL_URL=${LOCAL_URL:-http://127.0.0.1:8081}
 PUBLIC_URL=${PUBLIC_URL:-https://hentaiplus.com.ru}
 NO_ROLLBACK=${NO_ROLLBACK:-0}
 MEDIA_OWNER=${MEDIA_OWNER-goanime}
+MEDIA_GROUP=${MEDIA_GROUP-goanime-media}
 MAINT_BIN=${MAINT_BIN:-/usr/local/lib/goanime/maintenance.sh}
 JOURNALD_DROPIN=${JOURNALD_DROPIN:-/etc/systemd/journald.conf.d/60-goanime-retention.conf}
 LOGROTATE_CONF=${LOGROTATE_CONF:-/etc/logrotate.d/goanime}
@@ -29,6 +30,7 @@ RSYSLOG_DIR=${RSYSLOG_DIR:-/etc/rsyslog.d}
 RSYSLOGD=${RSYSLOGD:-rsyslogd}
 CADDY_LOG=${CADDY_LOG:-/var/log/caddy/goanime.log}
 UNIT_DIR=$(dirname "$UNIT")
+WORKER_UNIT=${WORKER_UNIT:-$UNIT_DIR/goanime-media-worker.service}
 ITEMS=(bin web config scripts deploy docker-compose.yml RELEASE)
 cd "$APP_DIR"
 
@@ -89,6 +91,36 @@ install_log_retention() {
   fi
   [ "$w" = 0 ] || echo "предупреждение: срок хранения журналов (ADR 0009) применён не полностью — runbook «Журналы»" >&2
 }
+# Роли БД (ADR 0003, 0011): roles.sql идемпотентен, выполняется суперпользователем в контейнере БД до миграций —
+# новая роль (goanime_worker) должна существовать раньше GRANT в миграции. Пароли здесь не задаются.
+apply_roles() {
+  [ -f scripts/db/roles.sql ] || { echo "нет scripts/db/roles.sql в релизе" >&2; return 1; }
+  # shellcheck disable=SC2016 # переменные раскрываются внутри контейнера
+  $COMPOSE exec -T db sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/db/roles.sql
+}
+# media-worker (ADR 0011): системный пользователь, каталог исходников root:goanime-media 0750.
+# Сервис включается, только если есть .env.worker (WORKER_DATABASE_URL); иначе — подсказка, деплой не падает.
+setup_media_worker() {
+  mkdir -p media/sources
+  if [ -n "$MEDIA_GROUP" ]; then
+    getent group "$MEDIA_GROUP" >/dev/null || groupadd --system "$MEDIA_GROUP"
+    id -u "$MEDIA_GROUP" >/dev/null 2>&1 || useradd --system --gid "$MEDIA_GROUP" --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$MEDIA_GROUP"
+    chown root:"$MEDIA_GROUP" media/sources && chmod 750 media/sources
+  fi
+  [ -f deploy/server/goanime-media-worker.service ] && install -m 644 deploy/server/goanime-media-worker.service "$WORKER_UNIT"
+  command -v ffprobe >/dev/null 2>&1 && command -v ffmpeg >/dev/null 2>&1 ||
+    echo "предупреждение: ffmpeg/ffprobe не установлены (apt install ffmpeg) — media-worker не запустится" >&2
+}
+start_media_worker() {
+  [ -f "$WORKER_UNIT" ] && [ -x bin/media-worker ] || return 0
+  if [ ! -f .env.worker ]; then
+    echo "media-worker не включён: нет $APP_DIR/.env.worker (WORKER_DATABASE_URL) — runbook «Видео»" >&2
+    return 0
+  fi
+  chown root:root .env.worker 2>/dev/null || true; chmod 600 .env.worker
+  { $SYSTEMCTL enable goanime-media-worker >/dev/null 2>&1 </dev/null || true; }
+  $SYSTEMCTL restart goanime-media-worker </dev/null || echo "предупреждение: media-worker не перезапущен (journalctl -u goanime-media-worker)" >&2
+}
 reload_caddy() {
   $CADDY validate --config "$CADDYFILE" --adapter caddyfile >/dev/null </dev/null &&
     { $SYSTEMCTL reload caddy </dev/null || $SYSTEMCTL restart caddy </dev/null; }
@@ -115,6 +147,7 @@ mkdir -p media/uploads/posters
 if [ -n "$MEDIA_OWNER" ]; then
   chown "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads media/uploads/posters && chmod 750 media/uploads media/uploads/posters
 fi
+setup_media_worker
 snapshot .current.new && rm -rf .current && mv .current.new .current  # манифест установленного комплекта
 ok=1
 # Цепочка через && (set -e внутри списков с || не действует).
@@ -122,11 +155,13 @@ $SYSTEMCTL daemon-reload </dev/null &&
   $COMPOSE up -d --wait db </dev/null &&
   { chown root:root .env 2>/dev/null || true; } && chmod 600 .env &&  # приложению файл не нужен: переменные даёт systemd
   { test -f .env.migrate || { echo "нет $APP_DIR/.env.migrate (MIGRATE_DATABASE_URL)" >&2; false; }; } &&
+  apply_roles &&
   ( set -a; . ./.env; . ./.env.migrate; set +a; $MIGRATE up ) </dev/null &&
   { convert_posters || echo "предупреждение: постеры не переведены в WebP (старые .jpg продолжают отдаваться)" >&2; } &&
   { $SYSTEMCTL enable goanime >/dev/null 2>&1 </dev/null || true; } &&
   $SYSTEMCTL restart goanime </dev/null &&
   { $SYSTEMCTL enable --now goanime-maintenance.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер обслуживания не включён" >&2; } &&
+  start_media_worker &&
   reload_caddy || ok=0
 
 # 3. Решающие проверки на сервере: loopback (провал → откат), затем HTTPS через Caddy.
@@ -163,6 +198,11 @@ if [ "$NEW_COMPOSE" != "$OLD_COMPOSE" ]; then
   echo "откат: docker-compose.yml изменён → compose up -d db" >&2; $COMPOSE up -d --wait db </dev/null || rc=1
 fi
 $SYSTEMCTL restart goanime </dev/null || rc=1
+# media-worker: unit вне комплекта; в прошлом релизе может не быть bin/media-worker — тогда сервис останавливается.
+if [ -f "$WORKER_UNIT" ] && [ -f .env.worker ]; then
+  if [ -x bin/media-worker ]; then $SYSTEMCTL restart goanime-media-worker </dev/null || true
+  else $SYSTEMCTL stop goanime-media-worker </dev/null || true; fi
+fi
 # Сверка с манифестом прошлого комплекта.
 snapshot .rollback-check
 if diff <(tail -n +3 .prev/MANIFEST) <(tail -n +3 .rollback-check/MANIFEST) >/dev/null; then

@@ -99,7 +99,7 @@ func TestSearchPageHeaderAndNav(t *testing.T) {
 	if navCurrent(s, "/catalog") {
 		t.Error("на /search подсвечен пункт «Каталог»")
 	}
-	for _, w := range []string{`<h1>Поиск</h1>`, `class="lead"`, "другим названиям", `class="search-ico"`, `aria-label="Найти"`, `<label class="sr" for="q">`} {
+	for _, w := range []string{`<h1 class="catalog-h1">Поиск</h1>`, `class="catalog-lead"`, "другим названиям", `class="search-ico"`, `aria-label="Найти"`, `<label class="sr" for="q">`} {
 		if !strings.Contains(s, w) {
 			t.Errorf("/search: нет %q", w)
 		}
@@ -108,7 +108,7 @@ func TestSearchPageHeaderAndNav(t *testing.T) {
 	if !navCurrent(c, "/catalog") {
 		t.Error("на /catalog не подсвечен «Каталог»")
 	}
-	if strings.Contains(c, `class="lead"`) {
+	if strings.Contains(c, `class="catalog-lead"`) {
 		t.Error("подпись поиска протекла в каталог")
 	}
 }

@@ -38,6 +38,10 @@ var expectedAppPrivs = map[string]string{
 	"sequence:genres_id_seq":           "",
 	"sequence:studios_id_seq":          "",
 	"sequence:goose_db_version_id_seq": "",
+	"table:media_sources":              "SELECT", // создаёт/удаляет только bin/admin (00013, ADR 0011)
+	"table:media_jobs":                 "SELECT", // + UPDATE (state, attempts, run_after, last_error, updated_at, finished_at)
+	"sequence:media_sources_id_seq":    "",
+	"sequence:media_jobs_id_seq":       "",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {
@@ -238,7 +242,11 @@ func TestAppRoleRuntime(t *testing.T) {
 		`UPDATE genres SET slug = slug`, `UPDATE studios SET slug = slug`, `UPDATE anime_relations SET kind = kind`,
 		`UPDATE anime_genres SET genre_id = genre_id`, `TRUNCATE genres`, `TRUNCATE anime_relations`,
 		`UPDATE admin_audit_log SET actor = 'x'`, `DELETE FROM admin_audit_log`, `TRUNCATE admin_audit_log`,
-		`SELECT * FROM admin_audit_log FOR UPDATE`)
+		`SELECT * FROM admin_audit_log FOR UPDATE`,
+		// Медиа (00013): только просмотр и «Повторить»/«Отменить».
+		`INSERT INTO media_sources (episode_id, storage_key, size_bytes, container) VALUES (1, repeat('a', 32), 1, 'mp4')`,
+		`DELETE FROM media_sources`, `UPDATE media_sources SET probe = NULL`, `UPDATE media_jobs SET locked_by = 'x'`,
+		`INSERT INTO media_jobs (kind, source_id) VALUES ('probe', 1)`, `DELETE FROM media_jobs`, `TRUNCATE media_jobs`)
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {

@@ -27,6 +27,7 @@ run: generate css
 
 build: generate css
 	$(GO) build -trimpath -o $(BIN) ./cmd/web
+	$(GO) build -trimpath -o bin/media-worker ./cmd/media-worker
 
 generate:
 	$(GO) tool templ generate

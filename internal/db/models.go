@@ -97,6 +97,51 @@ func (ns NullContentStatus) Value() (driver.Value, error) {
 	return string(ns.ContentStatus), nil
 }
 
+type MediaJobState string
+
+const (
+	MediaJobStateQueued     MediaJobState = "queued"
+	MediaJobStateProcessing MediaJobState = "processing"
+	MediaJobStateSucceeded  MediaJobState = "succeeded"
+	MediaJobStateFailed     MediaJobState = "failed"
+	MediaJobStateCancelled  MediaJobState = "cancelled"
+)
+
+func (e *MediaJobState) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MediaJobState(s)
+	case string:
+		*e = MediaJobState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MediaJobState: %T", src)
+	}
+	return nil
+}
+
+type NullMediaJobState struct {
+	MediaJobState MediaJobState
+	Valid         bool // Valid is true if MediaJobState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMediaJobState) Scan(value interface{}) error {
+	if value == nil {
+		ns.MediaJobState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MediaJobState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMediaJobState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MediaJobState), nil
+}
+
 type RelationKind string
 
 const (
@@ -287,6 +332,32 @@ type LoginThrottle struct {
 	Key         string
 	WindowStart pgtype.Timestamptz
 	Failures    int32
+}
+
+type MediaJob struct {
+	ID          int64
+	Kind        string
+	SourceID    int64
+	State       MediaJobState
+	Attempts    int32
+	MaxAttempts int32
+	RunAfter    pgtype.Timestamptz
+	LockedBy    pgtype.Text
+	LockedUntil pgtype.Timestamptz
+	LastError   pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
+}
+
+type MediaSource struct {
+	ID         int64
+	EpisodeID  int64
+	StorageKey string
+	SizeBytes  int64
+	Container  string
+	Probe      []byte
+	CreatedAt  pgtype.Timestamptz
 }
 
 type Studio struct {

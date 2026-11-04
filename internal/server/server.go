@@ -72,6 +72,8 @@ type Deps struct {
 	Admin AdminAuth
 	// AdminCatalog — админка каталога и журнал (ADR 0007); маршруты есть при Admin != nil, без каталога — 503.
 	AdminCatalog AdminCatalog
+	// AdminMedia — исходное видео и задачи media-worker (ADR 0011); nil — раздела «Видео» нет.
+	AdminMedia AdminMedia
 	// PosterUploads — каталог загруженных постеров <key>.webp (APP_POSTER_UPLOAD_DIR; nil — нет).
 	PosterUploads *os.Root
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).

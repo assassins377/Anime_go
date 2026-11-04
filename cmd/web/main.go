@@ -96,6 +96,7 @@ func run() error {
 			}
 			deps.Admin = auth.Service{Q: q, Box: box}
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
+			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			slog.Info("admin login enabled (APP_ADMIN=true)")
 		}
 	} else {

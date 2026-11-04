@@ -92,3 +92,50 @@ func TestAgeBadgeDataAttr(t *testing.T) {
 		t.Error("нет data-age у плашки возраста")
 	}
 }
+
+// Каталог по макету: заголовок над обеими колонками, поле названия — в фильтрах,
+// над выдачей «Найдено» и сортировка; при пустой выдаче сортировка сохраняется скрытым полем.
+func TestCatalogLayout(t *testing.T) {
+	sorts := []view.Option{{Value: "new", Label: "Новые"}, {Value: "title", Label: "По названию", Selected: true}}
+	page := func(c view.CatalogPage) string {
+		var b bytes.Buffer
+		if err := Catalog(view.Page{Title: "Каталог"}, c).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	full := page(view.CatalogPage{Heading: "Каталог", Action: "/catalog", Q: "луна", SortOptions: sorts, Listing: view.Listing{Total: 1,
+		Cards: []view.Card{{Slug: "a", Title: "Т", KindLabel: "OVA", Year: 2020, AgeRating: "18+", CoverURL: view.CoverURL(1)}}}})
+	h1, aside, q, bar := strings.Index(full, `<h1 class="catalog-h1">Каталог</h1>`), strings.Index(full, `<aside`), strings.Index(full, `id="f-q"`), strings.Index(full, `class="catalog-bar"`)
+	if h1 < 0 || aside < 0 || h1 > aside {
+		t.Errorf("заголовок должен идти до колонки фильтров: h1=%d aside=%d", h1, aside)
+	}
+	if end := aside + strings.Index(full[aside:], `</form>`); q < 0 || q > end {
+		t.Error("поле названия должно быть внутри формы фильтров")
+	}
+	if !strings.Contains(full, `value="луна"`) || bar < 0 || !strings.Contains(full, "Найдено: 1") {
+		t.Error("нет значения q, строки над выдачей или счётчика")
+	}
+	if strings.Contains(full, `type="hidden"`) {
+		t.Error("при непустой выдаче скрытое поле сортировки не нужно")
+	}
+	empty := page(view.CatalogPage{Heading: "Каталог", Action: "/catalog", Q: "zzz", SortOptions: sorts})
+	if !strings.Contains(empty, `<input type="hidden" form="filters" name="sort" value="title">`) {
+		t.Error("при пустой выдаче выбранная сортировка должна уходить с формой")
+	}
+	if strings.Contains(empty, `class="catalog-bar"`) || !strings.Contains(empty, "Ничего не найдено.") {
+		t.Error("пустая выдача: без строки сортировки, с сообщением")
+	}
+}
+
+// Плашки админки — в потоке текста: общий .badge (бейдж карточки сайта) позиционирован абсолютно
+// и без сброса улетал в угол страницы (статус тайтла/эпизода, состояние задачи видео).
+func TestAdminBadgeNotAbsolute(t *testing.T) {
+	b, err := os.ReadFile("../styles/40-admin.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), ".admin .badge{position:static") {
+		t.Fatal("в 40-admin.css нет сброса position для .admin .badge")
+	}
+}

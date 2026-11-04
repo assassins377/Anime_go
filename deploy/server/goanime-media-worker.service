@@ -1,0 +1,59 @@
+[Unit]
+Description=GO_anime_1 media-worker: проверка исходного видео (ADR 0011)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+# Отдельный системный пользователь без входа и без доступа к секретам приложения.
+User=goanime-media
+Group=goanime-media
+WorkingDirectory=/opt/anime_go
+# Только WORKER_DATABASE_URL (роль goanime_worker); .env и .env.migrate не читаются. Файл читает systemd (root).
+EnvironmentFile=/opt/anime_go/.env.worker
+Environment=APP_ENV=production
+Environment=APP_MEDIA_DIR=/opt/anime_go/media
+# Выключатель обработки: MEDIA_PROCESSING=false в .env.worker (воркер работает вхолостую).
+ExecStart=/opt/anime_go/bin/media-worker
+SyslogIdentifier=goanime-media
+Restart=always
+RestartSec=5
+# Остановка: задача возвращается в очередь, внешние процессы убиваются.
+TimeoutStopSec=30
+KillMode=mixed
+# Лимиты: сервер 1 CPU / 2 ГБ, приложение должно оставаться отзывчивым.
+CPUQuota=80%
+MemoryMax=1G
+TasksMax=32
+LimitNOFILE=1024
+Nice=10
+IOSchedulingClass=idle
+# Изоляция: только чтение всей ФС, исходники — только чтение; сеть — только localhost (PostgreSQL).
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+InaccessiblePaths=-/opt/anime_go/.env -/opt/anime_go/.env.migrate -/opt/anime_go/backups -/opt/anime_go/media/uploads
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -92,6 +92,7 @@ var adminNotices = map[string]string{
 	"deleted": "Удалено.", "ep_created": "Эпизод добавлен.", "nochange": "Изменений нет.",
 	"poster": "Постер загружен.", "poster_deleted": "Постер удалён.", "featured": "Позиция в подборке сохранена.",
 	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
+	"job_retry": "Задача снова в очереди.", "job_cancel": "Задача отменена.",
 }
 var adminErrors = map[string]string{
 	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
@@ -99,6 +100,7 @@ var adminErrors = map[string]string{
 	"poster_small": "Изображение слишком маленькое (сторона от 200 px).", "poster_busy": "Сейчас обрабатывается другой постер, повторите через минуту.",
 	"poster_none": "Выберите файл.", "poster_off": "Загрузка постеров выключена.", "in_use": "Нельзя удалить: используется в тайтлах.",
 	"featured_taken": "Эта позиция в подборке уже занята другим тайтлом.", "related_dup": "Такая связь уже есть.", "related_self": "Нельзя связать тайтл с самим собой.",
+	"job_state": "Состояние задачи уже изменилось, действие не выполнено.", "job_active": "По этому исходнику уже есть задача в очереди.",
 }
 
 const reauthThrottledMsg = "Слишком много неверных кодов. Войдите заново."
@@ -129,7 +131,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	mc := k.d.AdminCatalog
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: k.vf} }
 	bar := func(c echo.Context, s auth.Session, section string) view.AdminBar {
-		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section}
+		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil}
 	}
 	h := func(f func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
 		return k.withMFA(func(c echo.Context, s auth.Session) error {
@@ -416,8 +418,14 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	}), k.mw...)
 
 	episodeForm := func(c echo.Context, s auth.Session, e db.AdminGetEpisodeRow) view.AdminEpisodeForm {
-		return view.AdminEpisodeForm{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
+		f := view.AdminEpisodeForm{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
 			ID: e.ID, AnimeID: e.AnimeID, AnimeTitle: e.AnimeTitle, Number: strconv.Itoa(int(e.Number)), Title: e.Title, Published: e.Status == db.ContentStatusPublished}
+		if am := k.d.AdminMedia; am != nil {
+			ctx, cancel := k.timeout(c)
+			defer cancel()
+			f.MediaOn, f.Source = true, loadSource(ctx, am, e.ID)
+		}
+		return f
 	}
 	loadEpisode := func(c echo.Context) (db.AdminGetEpisodeRow, error) {
 		eid, err := id(c, "id")
@@ -524,6 +532,10 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 					it.Link = fmt.Sprintf("/admin/anime/%d", r.ObjectID.Int64)
 				case "episode":
 					it.Link = fmt.Sprintf("/admin/episodes/%d", r.ObjectID.Int64)
+				case "media_job":
+					if k.d.AdminMedia != nil {
+						it.Link = "/admin/media"
+					}
 				}
 			}
 			a.Items = append(a.Items, it)
@@ -534,4 +546,5 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return render(c, http.StatusOK, templates.AdminAudit(page("Журнал действий"), a))
 	}), k.mw...)
 	registerAdminStage4(e, k, h, id, notFound, redirect, reauth, loadAnime, animeForm, bar, page)
+	registerAdminMedia(e, k, h, id, notFound, redirect, bar, page)
 }

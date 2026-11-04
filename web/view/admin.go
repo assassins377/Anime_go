@@ -6,7 +6,8 @@ package view
 type AdminBar struct {
 	Username string
 	CSRF     string
-	Section  string // anime | audit — активный пункт меню
+	Section  string // anime | media | audit — активный пункт меню
+	MediaOn  bool   // пункт «Видео» (ADR 0011)
 }
 
 // AdminAnimeRow — строка списка тайтлов.
@@ -128,6 +129,49 @@ type AdminEpisodeForm struct {
 	Title      string
 	Errors     map[string]string
 	Published  bool
+	// Source — исходное видео (ADR 0011); MediaOn=false — блок не показывается.
+	MediaOn bool
+	Source  AdminSource
+}
+
+// AdminSource — исходное видео эпизода и последняя задача проверки.
+type AdminSource struct {
+	Present    bool
+	Size       string
+	Container  string
+	Uploaded   string
+	JobID      int64
+	State      string // queued|processing|succeeded|failed|cancelled
+	StateLabel string
+	Attempts   string
+	Error      string
+	Summary    string
+	CanRetry   bool
+	CanCancel  bool
+	Command    string // команда загрузки/замены на сервере
+}
+
+// AdminMediaJob — строка списка задач.
+type AdminMediaJob struct {
+	ID         int64
+	KindLabel  string
+	State      string
+	StateLabel string
+	Attempts   string
+	Error      string
+	Updated    string
+	Episode    string
+	EpisodeURL string
+	CanRetry   bool
+	CanCancel  bool
+}
+
+// AdminMedia — страница задач media-worker.
+type AdminMedia struct {
+	Bar    AdminBar
+	Notice string
+	Error  string
+	Items  []AdminMediaJob
 }
 
 // AdminAuditRow — запись журнала.
