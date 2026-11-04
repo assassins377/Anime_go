@@ -184,7 +184,12 @@ func New(d Deps) *echo.Echo {
 			}
 			cp := catalog.BuildPage(act, q, l)
 			cp.Heading = title
-			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf, Section: "catalog"}, cp))
+			section := "catalog"
+			if action == "/search" && fix == nil {
+				section = "search" // в меню нет пункта «Поиск»: ничего не подсвечиваем
+				cp.Lead = "Ищет тайтлы по названию и другим названиям (оригинальному, английскому)."
+			}
+			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf, Section: section}, cp))
 		}
 	}
 	notFound := echo.NewHTTPError(http.StatusNotFound)

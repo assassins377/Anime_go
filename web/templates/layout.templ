@@ -24,9 +24,10 @@ templ Layout(p view.Page) {
 					<input class="sr nav-toggle" type="checkbox" id="nav-open" aria-controls="main-nav"/>
 					<label class="nav-btn" for="nav-open"><span class="sr">Меню</span><span class="burger" aria-hidden="true"></span></label>
 					<form class="search" action="/search" method="get" role="search">
-						<label class="sr" for="q">Поиск</label>
-						<input id="q" name="q" type="search" maxlength="100" placeholder="Поиск по названию"/>
-						<button type="submit">Найти</button>
+						<label class="sr" for="q">Поиск по названию</label>
+						<svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+						<input id="q" name="q" type="search" maxlength="100" placeholder="Поиск..."/>
+						<button type="submit" aria-label="Найти"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
 					</form>
 					<div class="header-end">
 						if p.Flags.I18nEN {

@@ -55,6 +55,9 @@ templ Catalog(p view.Page, c view.CatalogPage) {
 			</aside>
 			<div class="catalog-main">
 				<h1>{ c.Heading }</h1>
+				if c.Lead != "" {
+					<p class="lead">{ c.Lead }</p>
+				}
 				<div class="catalog-bar">
 					<label class="sr" for="f-q">Название</label>
 					<input id="f-q" form="filters" name="q" type="search" maxlength="100" value={ c.Q } placeholder="Название"/>

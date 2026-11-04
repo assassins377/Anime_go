@@ -289,6 +289,7 @@ type CatalogPage struct {
 	Listing
 	Action        string // /catalog или /search
 	Heading       string
+	Lead          string // подпись под заголовком (только /search)
 	Q             string
 	Searched      bool // /search: был ли запрос
 	KindOptions   []Option

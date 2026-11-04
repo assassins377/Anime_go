@@ -90,3 +90,25 @@ func TestRatingsHiddenInCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchPageHeaderAndNav(t *testing.T) {
+	navCurrent := func(b, href string) bool {
+		return strings.Contains(b, `href="`+href+`" aria-current="page"`)
+	}
+	s := req(t, Deps{Catalog: fakeCatalog{total: 1}}, http.MethodGet, "/search?q=orb").Body.String()
+	if navCurrent(s, "/catalog") {
+		t.Error("на /search подсвечен пункт «Каталог»")
+	}
+	for _, w := range []string{`<h1>Поиск</h1>`, `class="lead"`, "другим названиям", `class="search-ico"`, `aria-label="Найти"`, `<label class="sr" for="q">`} {
+		if !strings.Contains(s, w) {
+			t.Errorf("/search: нет %q", w)
+		}
+	}
+	c := req(t, Deps{Catalog: fakeCatalog{total: 1}}, http.MethodGet, "/catalog").Body.String()
+	if !navCurrent(c, "/catalog") {
+		t.Error("на /catalog не подсвечен «Каталог»")
+	}
+	if strings.Contains(c, `class="lead"`) {
+		t.Error("подпись поиска протекла в каталог")
+	}
+}
