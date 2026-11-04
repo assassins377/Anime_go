@@ -30,6 +30,8 @@ var (
 	ErrConflict = errors.New("manage: уже существует")
 	// ErrNoChange — статус уже такой (повторная публикация/снятие).
 	ErrNoChange = errors.New("manage: без изменений")
+	// ErrNoRights — нет действующей записи прав на материал (ADR 0015).
+	ErrNoRights = errors.New("manage: нет действующих прав на материал")
 )
 
 // Invalid — ошибки полей формы (поле → сообщение).
@@ -406,6 +408,16 @@ func (s Service) SetEpisodePublished(ctx context.Context, a Actor, id int64, pub
 		old, err := q.AdminGetEpisode(ctx, id)
 		if err != nil {
 			return err
+		}
+		if publish {
+			// ADR 0015: без действующих прав эпизод не публикуется.
+			ok, err := q.EpisodeRightsOK(ctx, id)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return ErrNoRights
+			}
 		}
 		n, err := q.AdminSetEpisodeStatus(ctx, db.AdminSetEpisodeStatusParams{ID: id, Status: status(publish)})
 		if err != nil {

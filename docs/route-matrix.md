@@ -73,6 +73,11 @@
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
 | `/media/hls/{episode}/*` | GET | age gate; сессия зрителя (ADR 0014) или администратора с подтверждённым TOTP на каждый запрос, включая HEAD и Range; лимит частоты на учётку и IP (429 + `Retry-After`); эпизод и тайтл опубликованы, HLS готов; имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/rights` | GET | сессия с подтверждённым TOTP; записи прав на материал тайтла и форма новой записи (ADR 0015) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/rights` | POST | сессия с подтверждённым TOTP; новая запись прав (тайтл или эпизод по номеру) + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/rights/{id}/approve` | POST | сессия с подтверждённым TOTP; pending → approved + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/rights/{id}/reject` | POST | сессия с подтверждённым TOTP; pending → rejected, причина обязательна + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/rights/{id}/revoke` | POST | сессия с подтверждённым TOTP и повторный код; approved → revoked, причина обязательна + журнал; публикация и просмотр закрываются сразу | да | `APP_ADMIN` | L2 | staging |
 | `/admin/viewers` | GET | сессия с подтверждённым TOTP; приглашения и аккаунты зрителей (ADR 0014) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/viewers/invites` | POST | сессия с подтверждённым TOTP; приглашение на адрес + письмо + журнал; ссылка показывается один раз | да | `APP_ADMIN` | L2 | staging |
 | `/admin/viewers/invites/{id}/revoke` | POST | сессия с подтверждённым TOTP; отзыв неиспользованного приглашения + журнал | да | `APP_ADMIN` | L2 | staging |

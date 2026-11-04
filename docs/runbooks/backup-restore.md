@@ -64,7 +64,7 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 Дамп снят с `--no-owner --no-privileges`, но содержит `ALTER SCHEMA public OWNER TO goanime_migrator`, поэтому:
 1. До `pg_restore`: `psql -v ON_ERROR_STOP=1 -d <БД> < scripts/db/roles.sql` (создаёт роли; иначе `role "goanime_migrator" does not exist`).
 2. `pg_restore --exit-on-error -d <БД> <дамп>`; затем снова `roles.sql` (владелец всех объектов — `goanime_migrator`).
-3. Гранты `goanime_app` не входят в дамп: применить под `SET ROLE goanime_migrator` строки `REVOKE`/`GRANT` из блоков Up `db/migrations/00006_app_role_grants.sql`, `00007_admin_auth.sql` и `00008_admin_totp.sql` (goose считает миграции уже применёнными; `CREATE TABLE` не повторять). Без этого у `goanime_app` нет прав и страницы отдают 503, а вход администратора не работает.
+3. Гранты `goanime_app` и `goanime_worker` не входят в дамп: применить под `SET ROLE goanime_migrator` строки `REVOKE`/`GRANT` из блоков Up всех миграций, где они есть (`00006`–`00016`, в том числе `00016_content_rights.sql` — права на `content_rights` и `episode_rights_ok`) (goose считает миграции уже применёнными; `CREATE TABLE` не повторять). Без этого у `goanime_app` нет прав и страницы отдают 503, а вход администратора не работает.
 4. Проверить `scripts/db/inspect-privileges.sql`: SELECT на 7 таблиц каталога и `admin_users` (+UPDATE TOTP-колонок), SELECT+INSERT (+UPDATE отдельных колонок) на `admin_sessions`, `login_throttle`, `admin_recovery_codes`, остальное f.
 5. Секреты TOTP в дампе зашифрованы `APP_TOTP_KEY` (не входит в дамп): при восстановлении на другой сервер нужен тот же ключ из резервной копии `.env`; без него — `bin/admin totp-reset` каждому администратору (ADR 0006).
 Проверено 2026-10-30 на `goanime-20261030T052914Z.dump` в одноразовом контейнере.
@@ -72,3 +72,19 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 ### restore-test: уборка и проверка на сервере 2026-10-30
 Временная БД удаляется, только если создана этим запуском (флаг `CREATED=1` после успешного `CREATE`): существующую или чужую БД скрипт не трогает, параллельные запуски не мешают друг другу. Процесс smoke, временный бинарник и временный дамп удаляются при любом выходе (trap EXIT; INT/TERM/ERR завершают скрипт через него), уборка идемпотентна. `RESTORE_TEST_FAIL_AT=restore` — намеренный сбой после создания БД. На сервере скрипт входит в релиз (`scripts/restore-test.sh`, без go — smoke на `bin/web`).
 Сервер: 8 таблиц (включая `anime_relations`), строки и md5 совпали, версия 6, smoke `/readyz 200`, «Найдено: 30», 5 с — OK. Намеренный сбой: rc=1, в `\l` только goanime, postgres, template0, template1; временных файлов нет.
+
+## Видео и постеры в копии (L2, 2026-11-05)
+`scripts/backup.sh` после дампа БД кладёт рядом:
+- `goanime-<UTC>.posters.tar.gz` — каталог `POSTER_DIR` (по умолчанию `APP_POSTER_UPLOAD_DIR`, иначе `media/uploads/posters`);
+- `goanime-<UTC>.media.tar` — `hls/` и `sources/` из `MEDIA_DIR` (по умолчанию `APP_MEDIA_DIR`), без временных `.tmp-*`; tar без сжатия (видео уже сжато); `BACKUP_MEDIA_SOURCES=0` — без исходников;
+- `goanime-<UTC>.media.sha256sums` — опись sha256 каждого файла; `goanime-<UTC>.media.tar.sha256` — суммы архива и описи.
+
+Порядок «сначала БД, потом файлы»: HLS, собранный после дампа, в копии лишний (без строки в БД) и не мешает; если между дампом и архивом прошёл `--replace`, restore-test это обнаружит (нет каталога для `hls_key`) — копию повторить.
+
+`scripts/restore-test.sh` дополнительно: проверка sha256 архива и описи → распаковка в **новый** временный каталог (`/tmp/goanime-restore-media-*`, удаляется при выходе) → `sha256sum -c` по описи → для каждой строки `media_sources` копии есть `sources/<storage_key>`, для каждого `hls_key` — `hls/<key>/master.m3u8`, все плейлисты профилей и все init/сегменты, на которые они ссылаются. Ссылки в БД без архива — «копия неполная», ошибка.
+
+Восстановление на сервере: распаковать `media.tar` в пустой `APP_MEDIA_DIR` (владелец `goanime-media`, группа и права — как в `install.sh`), постеры — в `APP_POSTER_UPLOAD_DIR`.
+
+### Журнал: локально на ПК владельца, 2026-11-05
+Тестового сервера нет. БД — контейнер `anime_go-db-1` (PostgreSQL 17, 127.0.0.1:5433). CLI `docker` на ПК сейчас смотрит на другой демон (docker-ce, установлен 2026-11-05 01:16), поэтому `docker compose exec db …` для запуска подменялся локальной прокладкой на клиенты PostgreSQL 18 (`pg_dump`/`pg_restore`/`psql` на 127.0.0.1:5433) — скрипты не менялись.
+Результат: 20 таблиц (включая `content_rights`), строки и md5 совпали, версия схемы 16; постеры — 0 в БД, архив OK; видео — 26 файлов, контрольные суммы OK, исходников 1 и HLS 1 (2 профиля) на месте со всеми сегментами; smoke `/readyz` 200, «Найдено: 30»; 13 с — **OK**.

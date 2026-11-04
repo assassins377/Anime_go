@@ -26,6 +26,8 @@ type fakeAdminCatalog struct {
 	eps     map[int64]*db.AdminGetEpisodeRow
 	n       int64
 	log     []string
+	// noRights — SetEpisodePublished(true) отвечает ErrNoRights (ADR 0015).
+	noRights bool
 }
 
 func newFakeAdminCatalog() *fakeAdminCatalog {
@@ -148,6 +150,9 @@ func (f *fakeAdminCatalog) SetEpisodePublished(_ context.Context, a manage.Actor
 	e, ok := f.eps[id]
 	if !ok {
 		return manage.ErrNotFound
+	}
+	if p && f.noRights {
+		return manage.ErrNoRights
 	}
 	e.Status = map[bool]db.ContentStatus{true: db.ContentStatusPublished, false: db.ContentStatusDraft}[p]
 	f.audit(a, map[bool]string{true: "episode.publish", false: "episode.unpublish"}[p], id)

@@ -197,3 +197,42 @@ type AdminAudit struct {
 	Items []AdminAuditRow
 	Next  string
 }
+
+// AdminRights — права на материал тайтла (ADR 0015).
+type AdminRights struct {
+	Bar        AdminBar
+	Notice     string
+	Error      string
+	AnimeID    int64
+	AnimeTitle string
+	Items      []AdminRightsRow
+	// Форма новой записи.
+	Bases  []Option
+	States []Option
+	Form   AdminRightsForm
+	Errors map[string]string
+}
+
+// AdminRightsForm — значения формы новой записи прав.
+type AdminRightsForm struct {
+	Episode, Basis, Holder, ContractRef, Territories, ValidFrom, ValidUntil, State, Note string
+	Uses                                                                                 map[string]bool
+}
+
+// AdminRightsRow — запись прав в списке.
+type AdminRightsRow struct {
+	ID          int64
+	Scope       string // «весь тайтл» или «эпизод N»
+	Basis       string
+	Holder      string
+	ContractRef string
+	Territories string
+	Uses        string
+	Period      string
+	StateLabel  string
+	Active      bool // действует сейчас
+	Note        string
+	Reason      string
+	CanApprove  bool
+	CanRevoke   bool
+}

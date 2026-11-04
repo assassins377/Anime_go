@@ -98,6 +98,7 @@ func run() error {
 			}
 			deps.Admin = auth.Service{Q: q, Box: box}
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
+			deps.AdminRights = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.
 			deps.Playback = manage.Service{DB: pool}

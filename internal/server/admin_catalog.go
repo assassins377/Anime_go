@@ -92,7 +92,8 @@ var adminNotices = map[string]string{
 	"deleted": "Удалено.", "ep_created": "Эпизод добавлен.", "nochange": "Изменений нет.",
 	"poster": "Постер загружен.", "poster_deleted": "Постер удалён.", "featured": "Позиция в подборке сохранена.",
 	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
-	"job_retry": "Задача снова в очереди.", "job_cancel": "Задача отменена.",
+	"job_retry": "Задача снова в очереди.", "rights_created": "Запись прав добавлена.", "rights_approve": "Права подтверждены.",
+	"rights_reject": "Запись отклонена.", "rights_revoke": "Права отозваны: публикация и просмотр закрыты.", "job_cancel": "Задача отменена.",
 	"invite_revoked": "Приглашение отозвано.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.",
 }
 var adminErrors = map[string]string{
@@ -101,7 +102,9 @@ var adminErrors = map[string]string{
 	"poster_small": "Изображение слишком маленькое (сторона от 200 px).", "poster_busy": "Сейчас обрабатывается другой постер, повторите через минуту.",
 	"poster_none": "Выберите файл.", "poster_off": "Загрузка постеров выключена.", "in_use": "Нельзя удалить: используется в тайтлах.",
 	"featured_taken": "Эта позиция в подборке уже занята другим тайтлом.", "related_dup": "Такая связь уже есть.", "related_self": "Нельзя связать тайтл с самим собой.",
-	"job_state": "Состояние задачи уже изменилось, действие не выполнено.", "job_active": "По этому исходнику уже есть задача в очереди.",
+	"job_state":     "Состояние задачи уже изменилось, действие не выполнено.",
+	"norights":      "Нет подтверждённой и действующей записи прав на материал — добавьте её в разделе «Права на материал» тайтла.",
+	"rights_reason": "Укажите причину (от 3 до 500 символов).", "job_active": "По этому исходнику уже есть задача в очереди.",
 }
 
 const reauthThrottledMsg = "Слишком много неверных кодов. Войдите заново."
@@ -487,6 +490,9 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 			if errors.Is(err, manage.ErrNoChange) {
 				return redirect(c, back, "e", "nochange")
 			}
+			if errors.Is(err, manage.ErrNoRights) {
+				return redirect(c, back, "e", "norights")
+			}
 			if err != nil {
 				return notFound(err)
 			}
@@ -548,5 +554,6 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	}), k.mw...)
 	registerAdminStage4(e, k, h, id, notFound, redirect, reauth, loadAnime, animeForm, bar, page)
 	registerAdminMedia(e, k, h, id, notFound, redirect, bar, page)
+	registerAdminRights(e, k, h, id, notFound, redirect, reauth, bar, page)
 	registerAdminViewers(e, k, h, id, redirect, bar, page)
 }

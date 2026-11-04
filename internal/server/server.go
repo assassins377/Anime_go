@@ -74,6 +74,8 @@ type Deps struct {
 	AdminCatalog AdminCatalog
 	// AdminMedia — исходное видео и задачи media-worker (ADR 0011); nil — раздела «Видео» нет.
 	AdminMedia AdminMedia
+	// AdminRights — записи прав на материал (ADR 0015); nil — раздела нет.
+	AdminRights AdminRights
 	// Playback — готовность HLS эпизода; HLS — каталог готового HLS (APP_HLS_DIR, только чтение);
 	// PlaybackOff — выключатель просмотра APP_PLAYBACK=false (ADR 0013).
 	Playback    Playback

@@ -81,6 +81,17 @@ func TestAdminCatalogAsAppRole(t *testing.T) {
 	if err := svc.UpdateEpisode(ctx, who, eid, manage.EpisodeInput{Number: "2", Title: "Второй"}); err != nil {
 		t.Fatalf("правка эпизода: %v", err)
 	}
+	// ADR 0015: без действующей записи прав эпизод не публикуется.
+	if err := svc.SetEpisodePublished(ctx, who, eid, true); !errors.Is(err, manage.ErrNoRights) {
+		t.Fatalf("публикация без прав: %v", err)
+	}
+	if err := svc.SetEpisodePublished(ctx, who, eid, false); !errors.Is(err, manage.ErrNoChange) {
+		t.Fatalf("снятие черновика: %v", err)
+	}
+	if _, err := svc.CreateRights(ctx, who, id, manage.RightsInput{Episode: "2", Basis: "own", Holder: "Владелец", ContractRef: "исходники/2026",
+		Territories: "WW", Uses: []string{"stream"}, ValidFrom: "2020-01-01", State: "approved"}); err != nil {
+		t.Fatalf("права на эпизод: %v", err)
+	}
 	if err := svc.SetEpisodePublished(ctx, who, eid, true); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +129,7 @@ func TestAdminCatalogAsAppRole(t *testing.T) {
 		}
 		acts = append(acts, e.Action)
 	}
-	want := "anime.create anime.update anime.update anime.publish episode.create episode.update episode.publish episode.unpublish episode.delete episode.create anime.unpublish anime.delete auth.login"
+	want := "anime.create anime.update anime.update anime.publish episode.create episode.update rights.create episode.publish episode.unpublish episode.delete episode.create anime.unpublish anime.delete auth.login"
 	if got := strings.Join(acts, " "); got != want {
 		t.Fatalf("журнал:\n%s\nждали:\n%s", got, want)
 	}

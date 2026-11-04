@@ -310,6 +310,25 @@ type AnimeStudio struct {
 	StudioID int64
 }
 
+type ContentRight struct {
+	ID          int64
+	AnimeID     int64
+	EpisodeID   pgtype.Int8
+	Basis       string
+	Holder      string
+	ContractRef string
+	Territories string
+	Uses        string
+	ValidFrom   pgtype.Date
+	ValidUntil  pgtype.Date
+	State       string
+	Note        string
+	StateReason string
+	CreatedBy   pgtype.Int8
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type Episode struct {
 	ID          int64
 	AnimeID     int64

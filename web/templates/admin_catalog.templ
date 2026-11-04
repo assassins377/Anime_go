@@ -215,6 +215,11 @@ templ AdminAnimeForm(p view.Page, f view.AdminAnimeForm) {
 					</form>
 				}
 			</section>
+			<section class="admin-section" aria-labelledby="rights-h">
+				<h2 id="rights-h">Права на материал</h2>
+				<p class="meta">Эпизод публикуется и воспроизводится только при подтверждённой и действующей записи прав (на тайтл или на эпизод).</p>
+				<p><a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/rights", f.ID)) }>Записи прав</a></p>
+			</section>
 			@animeExtras(f)
 			<section class="admin-section" aria-labelledby="ep-h">
 				<h2 id="ep-h">Эпизоды</h2>
@@ -706,4 +711,140 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 			</ol>
 		}
 	}
+}
+
+// AdminRightsPage — записи прав на материал тайтла (ADR 0015).
+templ AdminRightsPage(p view.Page, m view.AdminRights) {
+	@adminShell(p.Title, m.Bar) {
+		<p class="admin-crumbs"><a href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d", m.AnimeID)) }>← { m.AnimeTitle }</a></p>
+		<h1>Права на материал</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">Записи не редактируются: чтобы исправить, отзовите запись и добавьте новую. Отзыв сразу закрывает публикацию новых эпизодов и просмотр.</p>
+		if len(m.Items) == 0 {
+			<p class="meta">Записей нет — эпизоды этого тайтла нельзя опубликовать и смотреть.</p>
+		} else {
+			<ol class="admin-list rights-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<strong>#{ fmt.Sprint(it.ID) }</strong>
+							<span class={ "badge", templ.KV("badge-pub", it.Active) }>{ it.StateLabel }</span>
+							<span>{ it.Scope }</span>
+						</div>
+						<div class="meta">{ it.Basis } · { it.Holder } · документ: { it.ContractRef }</div>
+						<div class="meta">территории { it.Territories } · { it.Uses } · { it.Period }</div>
+						if it.Note != "" {
+							<div class="meta">{ it.Note }</div>
+						}
+						if it.Reason != "" {
+							<div class="meta">Причина: { it.Reason }</div>
+						}
+						<div class="job-actions">
+							if it.CanApprove {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/rights/%d/approve", it.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<input type="hidden" name="anime" value={ fmt.Sprint(m.AnimeID) }/>
+									<button type="submit" class="btn btn-ghost">Подтвердить</button>
+								</form>
+								@rightsReasonForm(fmt.Sprintf("/admin/rights/%d/reject", it.ID), m.Bar.CSRF, m.AnimeID, "Отклонить", false)
+							}
+							if it.CanRevoke {
+								@rightsReasonForm(fmt.Sprintf("/admin/rights/%d/revoke", it.ID), m.Bar.CSRF, m.AnimeID, "Отозвать", true)
+							}
+						</div>
+					</li>
+				}
+			</ol>
+		}
+		<section class="admin-section" aria-labelledby="new-rights-h">
+			<h2 id="new-rights-h">Добавить запись</h2>
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/rights", m.AnimeID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+				<div class="admin-grid">
+					<div>
+						<label for="episode">Эпизод (номер; пусто — весь тайтл)</label>
+						<input id="episode" name="episode" type="number" inputmode="numeric" min="1" max="10000" value={ m.Form.Episode }/>
+						@fieldErr(m.Errors, "episode")
+					</div>
+					<div>
+						<label for="basis">Основание</label>
+						<select id="basis" name="basis" required>
+							for _, o := range m.Bases {
+								<option value={ o.Value } selected?={ o.Value == m.Form.Basis }>{ o.Label }</option>
+							}
+						</select>
+						@fieldErr(m.Errors, "basis")
+					</div>
+					<div>
+						<label for="holder">Правообладатель или лицензиар</label>
+						<input id="holder" name="holder" type="text" maxlength="256" required value={ m.Form.Holder }/>
+						@fieldErr(m.Errors, "holder")
+					</div>
+					<div>
+						<label for="contract_ref">Договор или место хранения документа</label>
+						<input id="contract_ref" name="contract_ref" type="text" maxlength="256" required value={ m.Form.ContractRef }/>
+						@fieldErr(m.Errors, "contract_ref")
+					</div>
+					<div>
+						<label for="territories">Территории (WW или RU,KZ…)</label>
+						<input id="territories" name="territories" type="text" maxlength="160" required autocapitalize="characters" value={ m.Form.Territories }/>
+						@fieldErr(m.Errors, "territories")
+					</div>
+					<div>
+						<span>Способы использования</span>
+						<label class="check"><input type="checkbox" name="uses" value="stream" checked?={ m.Form.Uses["stream"] }/> просмотр онлайн</label>
+						<label class="check"><input type="checkbox" name="uses" value="download" checked?={ m.Form.Uses["download"] }/> скачивание</label>
+						<label class="check"><input type="checkbox" name="uses" value="promo" checked?={ m.Form.Uses["promo"] }/> промо</label>
+						@fieldErr(m.Errors, "uses")
+					</div>
+					<div>
+						<label for="valid_from">Действует с</label>
+						<input id="valid_from" name="valid_from" type="date" required value={ m.Form.ValidFrom }/>
+						@fieldErr(m.Errors, "valid_from")
+					</div>
+					<div>
+						<label for="valid_until">Действует по (пусто — бессрочно)</label>
+						<input id="valid_until" name="valid_until" type="date" value={ m.Form.ValidUntil }/>
+						@fieldErr(m.Errors, "valid_until")
+					</div>
+					<div>
+						<label for="state">Состояние</label>
+						<select id="state" name="state" required>
+							for _, o := range m.States {
+								<option value={ o.Value } selected?={ o.Value == m.Form.State }>{ o.Label }</option>
+							}
+						</select>
+						@fieldErr(m.Errors, "state")
+					</div>
+					<div>
+						<label for="note">Примечание</label>
+						<textarea id="note" name="note" maxlength="1000" rows="2">{ m.Form.Note }</textarea>
+						@fieldErr(m.Errors, "note")
+					</div>
+				</div>
+				<button type="submit" class="btn">Добавить</button>
+			</form>
+		</section>
+	}
+}
+
+// rightsReasonForm — отклонение/отзыв с причиной; отзыв требует код второго фактора.
+templ rightsReasonForm(action, csrf string, animeID int64, label string, code bool) {
+	<form method="post" action={ templ.SafeURL(action) } class="admin-form reauth">
+		<input type="hidden" name="_csrf" value={ csrf }/>
+		<input type="hidden" name="anime" value={ fmt.Sprint(animeID) }/>
+		<label>
+			Причина
+			<input name="reason" type="text" minlength="3" maxlength="500" required/>
+		</label>
+		if code {
+			<label>
+				Код из приложения
+				<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+			</label>
+			<button type="submit" class="btn btn-danger">{ label }</button>
+		} else {
+			<button type="submit" class="btn btn-ghost">{ label }</button>
+		}
+	</form>
 }

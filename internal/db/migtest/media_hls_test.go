@@ -61,6 +61,11 @@ func TestMediaHLSEndToEnd(t *testing.T) {
 		t.Fatalf("hls: %s %s", st, le)
 	}
 	key1 := checkHLS(t, m, store, res.SourceID)
+	// ADR 0015: без действующих прав просмотра нет, даже у опубликованного эпизода с готовым HLS.
+	if _, err := m.app.PlayableHLS(ctx, m.episode); !errors.Is(err, manage.ErrNotFound) {
+		t.Fatalf("просмотр без прав: %v", err)
+	}
+	grantRights(t, m)
 	// Просмотр (ADR 0013, роль приложения): ключ только у опубликованного эпизода с готовым HLS.
 	if k, err := m.app.PlayableHLS(ctx, m.episode); err != nil || k != key1 {
 		t.Fatalf("PlayableHLS: %q %v", k, err)

@@ -3,7 +3,10 @@
 # (goanime_restore_test_<utc>_<pid>_<hex>), проверка sha256,
 # набор таблиц public (из живой схемы, без жёсткого списка) совпадает, по каждой таблице —
 # число строк и md5 содержимого; версия схемы goose; постеры: архив <копия>.posters.tar.gz рядом с дампом
-# (sha256, читаемость) содержит файл для каждого anime.poster_key копии; smoke приложения на копии.
+# (sha256, читаемость) содержит файл для каждого anime.poster_key копии; видео: архив <копия>.media.tar
+# распаковывается в новый временный каталог, sha256 каждого файла сверяется с описью, для каждой строки
+# media_sources копии есть исходник sources/<storage_key>, для каждого hls_key — hls/<key>/master.m3u8 и все
+# плейлисты, init и сегменты, на которые он ссылается; smoke приложения на копии.
 # Использование: scripts/restore-test.sh [файл.dump]
 #   без аргумента — свежая копия во временный каталог (удаляется после проверки);
 #   с аргументом — проверяется указанный файл (не удаляется).
@@ -19,7 +22,7 @@ T="goanime_restore_test_$(date -u +%Y%m%dt%H%M%Sz)_$$_$(od -An -N4 -tx1 /dev/ura
 [[ "$T" =~ ^[a-z0-9_]{1,63}$ ]] || { echo "restore-test: недопустимое имя БД $T" >&2; exit 1; }
 CREATED=0
 PSQL=(docker compose exec -T db psql -U "$POSTGRES_USER" -X -q -v ON_ERROR_STOP=1)
-TMPD="" pid="" WEB_TMP="" cleaned=0
+TMPD="" pid="" WEB_TMP="" MEDIA_TMP="" cleaned=0
 cleanup() {
   [ "$cleaned" = 1 ] && return 0
   cleaned=1
@@ -30,6 +33,7 @@ cleanup() {
       echo "restore-test: ВНИМАНИЕ: не удалось удалить $T" >&2
   fi
   if [ -n "$WEB_TMP" ]; then rm -f -- "$WEB_TMP" || true; fi
+  if [ -n "$MEDIA_TMP" ]; then rm -rf -- "$MEDIA_TMP" || true; fi
   if [ -n "$TMPD" ]; then rm -rf -- "$TMPD" || true; fi
   return 0
 }
@@ -84,6 +88,40 @@ if [ -f "$PA" ]; then
   else echo "постеры: архив повреждён ($PA)"; fail=1; fi
 elif [ "${#PKEYS[@]}" -gt 0 ]; then
   echo "постеры: в БД ${#PKEYS[@]}, архива $PA нет — копия неполная"; fail=1
+fi
+
+# Видео (ADR 0011/0012): распаковка в новый каталог и проверка ссылок БД → файлы.
+MA="${F%.dump}.media.tar"
+mapfile -t MKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT 's ' || storage_key FROM media_sources UNION ALL SELECT 'h ' || hls_key FROM media_sources WHERE hls_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)
+if [ -f "$MA" ]; then
+  if ( cd "$(dirname "$MA")" && sha256sum -c "$(basename "$MA").sha256" ); then
+    MEDIA_TMP=$(mktemp -d /tmp/goanime-restore-media-XXXXXX)
+    tar -xf "$MA" -C "$MEDIA_TMP"
+    MS="$(cd "$(dirname "$MA")" && pwd)/$(basename "${F%.dump}").media.sha256sums"
+    if ( cd "$MEDIA_TMP" && sha256sum -c --quiet "$MS" ); then
+      echo "видео: файлов $(find "$MEDIA_TMP" -type f | wc -l), контрольные суммы OK"
+    else echo "видео: контрольные суммы различаются"; fail=1; fi
+    miss=0 nsrc=0 nhls=0
+    for kv in "${MKEYS[@]}"; do
+      k=${kv#? }
+      [[ "$k" =~ ^[0-9a-f]{32}$ ]] || { echo "видео: недопустимый ключ $k"; miss=1; continue; }
+      case "$kv" in
+        s\ *) nsrc=$((nsrc + 1)); [ -f "$MEDIA_TMP/sources/$k" ] || { echo "исходник $k нет в архиве"; miss=1; };;
+        h\ *) nhls=$((nhls + 1)); d="$MEDIA_TMP/hls/$k"
+          if [ ! -f "$d/master.m3u8" ]; then echo "HLS $k: нет master.m3u8"; miss=1; continue; fi
+          while read -r pl; do
+            [ -f "$d/$pl" ] || { echo "HLS $k: нет $pl"; miss=1; continue; }
+            pd=$(dirname "$pl")
+            while read -r ref; do [ -f "$d/$pd/$ref" ] || { echo "HLS $k: нет $pd/$ref"; miss=1; }; done < <(
+              { grep -v '^#' "$d/$pl" | grep -v '^$'; grep -o 'URI="[^"]*"' "$d/$pl" | sed 's/^URI="//; s/"$//'; } || true)
+          done < <(grep -v '^#' "$d/master.m3u8" | grep -v '^$' || true);;
+      esac
+    done
+    echo "видео: в БД исходников $nsrc, HLS $nhls $([ $miss = 0 ] && echo OK || echo РАЗЛИЧИЕ)"
+    [ $miss = 0 ] || fail=1
+  else echo "видео: архив повреждён ($MA)"; fail=1; fi
+elif [ "${#MKEYS[@]}" -gt 0 ]; then
+  echo "видео: в БД ${#MKEYS[@]} ссылок на файлы, архива $MA нет — копия неполная"; fail=1
 fi
 
 if [ "${RESTORE_SMOKE:-1}" = 1 ]; then

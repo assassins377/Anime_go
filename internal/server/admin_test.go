@@ -94,6 +94,7 @@ func (f *fakeAdmin) Reauth(_ context.Context, tok, code string) error {
 type adminClient struct {
 	cat     *fakeAdminCatalog
 	media   *fakeAdminMedia
+	rights  *fakeAdminRights
 	t       *testing.T
 	h       http.Handler
 	cookies map[string]*http.Cookie
@@ -112,12 +113,14 @@ func newAdminClientWith(t *testing.T, secure bool, edit func(*Deps)) (*adminClie
 	d.AdminCatalog = cat
 	media := newFakeAdminMedia()
 	d.AdminMedia = media
+	rights := &fakeAdminRights{cat: cat}
+	d.AdminRights = rights
 	d.SecureCookies = secure
 	d.BaseURL = "https://hentaiplus.example"
 	if edit != nil {
 		edit(&d)
 	}
-	return &adminClient{cat: cat, media: media, t: t, h: New(d), cookies: map[string]*http.Cookie{}}, fa
+	return &adminClient{cat: cat, media: media, rights: rights, t: t, h: New(d), cookies: map[string]*http.Cookie{}}, fa
 }
 
 func (c *adminClient) do(r *http.Request) *httptest.ResponseRecorder {

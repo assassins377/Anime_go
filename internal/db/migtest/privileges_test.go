@@ -49,6 +49,9 @@ var expectedAppPrivs = map[string]string{
 	"table:viewer_password_resets":   "SELECT,INSERT", // + UPDATE (used_at)
 	"sequence:viewer_users_id_seq":   "",
 	"sequence:viewer_invites_id_seq": "",
+	// Права на материал (00016, ADR 0015): не удаляются рантаймом; UPDATE только (state, state_reason, updated_at).
+	"table:content_rights":           "SELECT,INSERT",
+	"sequence:content_rights_id_seq": "",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {

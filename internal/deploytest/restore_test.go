@@ -33,6 +33,7 @@ case "$sql" in
 esac
 case "$sql" in
   *poster_key*) printf '%s\n' ${FAKE_POSTER_KEYS:-};;
+  *media_sources*) printf '%s\n' "${FAKE_MEDIA_KEYS:-}" | tr ';' '\n';;
   *pg_tables*) if [ "${db#goanime_restore_test}" != "$db" ]; then printf '%s\n' ${FAKE_RESTORED_TABLES:-$FAKE_TABLES}; else printf '%s\n' $FAKE_TABLES; fi;;
   *md5*) if [ "${db#goanime_restore_test}" != "$db" ] && [ -n "${FAKE_SIG_DIFF:-}" ]; then echo "5 bbb"; else echo "5 aaa"; fi;;
   *goose_db_version*) echo 6;;
@@ -274,4 +275,65 @@ func TestRestoreTestPosters(t *testing.T) {
 	if code, out := e.run(t, "FAKE_POSTER_KEYS="+k1); code != 1 {
 		t.Fatalf("повреждён: %d\n%s", code, out)
 	}
+}
+
+// TestRestoreTestMedia — архив видео рядом с дампом (ADR 0011/0012): распаковка в новый каталог, сверка
+// sha256 с описью, исходник для каждого storage_key и полный HLS (master → плейлисты → init/сегменты) для hls_key.
+func TestRestoreTestMedia(t *testing.T) {
+	const src, hk = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+	keys := "s " + src + ";h " + hk
+	build := func(t *testing.T, e restoreEnv, skipSeg bool) {
+		t.Helper()
+		m := filepath.Join(e.dir, "m")
+		write(t, filepath.Join(m, "sources", src), "video")
+		write(t, filepath.Join(m, "hls", hk, "master.m3u8"), "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n480p/index.m3u8\n")
+		write(t, filepath.Join(m, "hls", hk, "480p/index.m3u8"), "#EXTM3U\n#EXT-X-MAP:URI=\"init_0.mp4\"\n#EXTINF:6.0,\nseg_00000.m4s\n#EXT-X-ENDLIST\n")
+		write(t, filepath.Join(m, "hls", hk, "480p/init_0.mp4"), "init")
+		if !skipSeg {
+			write(t, filepath.Join(m, "hls", hk, "480p/seg_00000.m4s"), "seg")
+		}
+		out, err := exec.Command("bash", "-c", "cd "+m+" && find hls sources -type f | sort | xargs sha256sum > ../x.media.sha256sums && tar -cf ../x.media.tar hls sources && cd .. && sha256sum x.media.tar x.media.sha256sums > x.media.tar.sha256").CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out))
+		}
+	}
+	t.Run("полный архив", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		build(t, e, false)
+		code, out := e.run(t, "FAKE_MEDIA_KEYS="+keys)
+		if code != 0 || !strings.Contains(out, "контрольные суммы OK") || !strings.Contains(out, "исходников 1, HLS 1 OK") {
+			t.Fatalf("%d\n%s", code, out)
+		}
+	})
+	t.Run("нет сегмента", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		build(t, e, true)
+		if code, out := e.run(t, "FAKE_MEDIA_KEYS="+keys); code == 0 || !strings.Contains(out, "нет 480p/seg_00000.m4s") {
+			t.Fatalf("%d\n%s", code, out)
+		}
+	})
+	t.Run("файл изменён после описи", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		build(t, e, false)
+		out, err := exec.Command("bash", "-c", "cd "+e.dir+" && sed 's/^[0-9a-f]*/0000000000000000000000000000000000000000000000000000000000000000/' x.media.sha256sums > x.media.sha256sums.new && mv x.media.sha256sums.new x.media.sha256sums && sha256sum x.media.tar x.media.sha256sums > x.media.tar.sha256").CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out))
+		}
+		if code, out := e.run(t, "FAKE_MEDIA_KEYS="+keys); code == 0 || !strings.Contains(out, "контрольные суммы различаются") {
+			t.Fatalf("%d\n%s", code, out)
+		}
+	})
+	t.Run("нет исходника в архиве", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		build(t, e, false)
+		if code, out := e.run(t, "FAKE_MEDIA_KEYS="+keys+";s 11111111111111111111111111111111"); code == 0 || !strings.Contains(out, "исходник 11111111111111111111111111111111 нет") {
+			t.Fatalf("%d\n%s", code, out)
+		}
+	})
+	t.Run("архива нет, а ссылки есть", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		if code, out := e.run(t, "FAKE_MEDIA_KEYS="+keys); code == 0 || !strings.Contains(out, "копия неполная") {
+			t.Fatalf("%d\n%s", code, out)
+		}
+	})
 }

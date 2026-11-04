@@ -68,12 +68,13 @@ SELECT COALESCE(media_enqueue_hls(sqlc.arg(source_id)::bigint), 0)::bigint AS id
 -- Просмотр (goanime_app, ADR 0013) -----------------------------------------
 
 -- name: PlayableHLS :one
--- Ключ готового HLS: эпизод и тайтл опубликованы, HLS собран. Иначе — нет строки (404).
+-- Ключ готового HLS: эпизод и тайтл опубликованы, HLS собран, права действуют. Иначе — нет строки (404).
 SELECT s.hls_key::text AS hls_key
 FROM episodes e
 JOIN anime a ON a.id = e.anime_id
 JOIN media_sources s ON s.episode_id = e.id
-WHERE e.id = $1 AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL;
+WHERE e.id = $1 AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL
+  AND episode_rights_ok(e.id); -- права подтверждены и не истекли (ADR 0015)
 
 -- name: AdminListMediaJobs :many
 SELECT j.id, j.kind, j.state, j.attempts, j.max_attempts, j.last_error, j.created_at, j.updated_at,
