@@ -230,7 +230,7 @@ func AccountRegister(p view.Page, f view.AccountForm) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" readonly> <label for=\"password\">Пароль</label> <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\" minlength=\"12\" maxlength=\"256\" required aria-describedby=\"pw-hint\"><p class=\"meta\" id=\"pw-hint\">Не короче 12 символов.</p><label class=\"account-check\"><input type=\"checkbox\" name=\"adult\" value=\"1\" required> Мне есть 18 лет, я принимаю <a href=\"/terms\">пользовательское соглашение</a> и <a href=\"/privacy\">политику конфиденциальности</a>.</label> <button type=\"submit\">Создать аккаунт</button></form>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" readonly> <label for=\"password\">Пароль</label> <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\" minlength=\"12\" maxlength=\"256\" required aria-describedby=\"pw-hint\"><p class=\"meta\" id=\"pw-hint\">Не короче 12 символов.</p><label class=\"account-check\"><input type=\"checkbox\" name=\"adult\" value=\"1\" required> <span>Мне есть 18 лет, я принимаю <a href=\"/terms\">пользовательское соглашение</a> и <a href=\"/privacy\">политику конфиденциальности</a>.</span></label> <button type=\"submit\">Создать аккаунт</button></form>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
