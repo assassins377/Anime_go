@@ -140,6 +140,9 @@ type AdminSource struct {
 	Size       string
 	Container  string
 	Uploaded   string
+	HLS        string // готовый HLS: профили и объём; пусто — нет
+	HLSAt      string
+	JobKind    string // вид последней задачи
 	JobID      int64
 	State      string // queued|processing|succeeded|failed|cancelled
 	StateLabel string
@@ -164,11 +167,13 @@ type AdminMediaJob struct {
 	EpisodeURL string
 	CanRetry   bool
 	CanCancel  bool
+	From       string // list | failed — куда вернуться после действия
 }
 
-// AdminMedia — страница задач media-worker.
+// AdminMedia — страница задач media-worker; Failed — раздел «Ошибки обработки».
 type AdminMedia struct {
 	Bar    AdminBar
+	Failed bool
 	Notice string
 	Error  string
 	Items  []AdminMediaJob

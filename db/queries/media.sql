@@ -49,10 +49,19 @@ SET state = 'failed', locked_by = NULL, locked_until = NULL, last_error = sqlc.a
 WHERE id = sqlc.arg(id) AND locked_by = sqlc.arg(worker) AND state = 'processing';
 
 -- name: WorkerGetSource :one
-SELECT id, storage_key, size_bytes, container FROM media_sources WHERE id = $1;
+SELECT id, storage_key, size_bytes, container, hls_key FROM media_sources WHERE id = $1;
 
 -- name: WorkerSetProbe :execrows
 UPDATE media_sources SET probe = sqlc.arg(probe) WHERE id = sqlc.arg(id);
+
+-- name: WorkerSetHLS :execrows
+-- Результат HLS (ADR 0012): прежний каталог удаляется воркером после фиксации.
+UPDATE media_sources SET hls_key = sqlc.arg(hls_key), hls_profiles = sqlc.arg(profiles), hls_bytes = sqlc.arg(bytes), hls_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: WorkerEnqueueHLS :one
+-- Постановка HLS после успешной проверки (функция владельца схемы; 0 — уже в очереди или проверка не прошла).
+SELECT COALESCE(media_enqueue_hls(sqlc.arg(source_id)::bigint), 0)::bigint AS id;
 
 -- Админка (goanime_app) -----------------------------------------------------
 
@@ -63,18 +72,19 @@ FROM media_jobs j
 JOIN media_sources s ON s.id = j.source_id
 JOIN episodes e ON e.id = s.episode_id
 JOIN anime a ON a.id = e.anime_id
+WHERE sqlc.arg(only_failed)::bool = false OR j.state = 'failed'
 ORDER BY j.updated_at DESC, j.id DESC
 LIMIT 100;
 
 -- name: AdminEpisodeSource :one
 -- Исходник эпизода и его последняя задача.
-SELECT s.id, s.size_bytes, s.container, s.probe, s.created_at,
-       COALESCE(j.id, 0)::bigint AS job_id, COALESCE(j.state::text, '')::text AS job_state,
+SELECT s.id, s.size_bytes, s.container, s.probe, s.created_at, s.hls_profiles, s.hls_bytes, s.hls_at,
+       COALESCE(j.id, 0)::bigint AS job_id, COALESCE(j.kind, '')::text AS job_kind, COALESCE(j.state::text, '')::text AS job_state,
        COALESCE(j.attempts, 0)::int AS job_attempts, COALESCE(j.max_attempts, 0)::int AS job_max_attempts,
        j.last_error AS job_error, j.updated_at AS job_updated_at
 FROM media_sources s
 LEFT JOIN LATERAL (
-  SELECT id, state, attempts, max_attempts, last_error, updated_at
+  SELECT id, kind, state, attempts, max_attempts, last_error, updated_at
   FROM media_jobs WHERE source_id = s.id ORDER BY id DESC LIMIT 1
 ) j ON true
 WHERE s.episode_id = $1;

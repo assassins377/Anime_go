@@ -1,5 +1,5 @@
 [Unit]
-Description=GO_anime_1 media-worker: проверка исходного видео (ADR 0011)
+Description=GO_anime_1 media-worker: проверка исходного видео и нарезка HLS (ADR 0011, 0012)
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
@@ -14,6 +14,8 @@ WorkingDirectory=/opt/anime_go
 EnvironmentFile=/opt/anime_go/.env.worker
 Environment=APP_ENV=production
 Environment=APP_MEDIA_DIR=/opt/anime_go/media
+# Потоки x264: сервер 1 CPU (ADR 0012). Переопределяется в .env.worker.
+Environment=MEDIA_THREADS=1
 # Выключатель обработки: MEDIA_PROCESSING=false в .env.worker (воркер работает вхолостую).
 ExecStart=/opt/anime_go/bin/media-worker
 SyslogIdentifier=goanime-media
@@ -29,7 +31,11 @@ TasksMax=32
 LimitNOFILE=1024
 Nice=10
 IOSchedulingClass=idle
-# Изоляция: только чтение всей ФС, исходники — только чтение; сеть — только localhost (PostgreSQL).
+# Изоляция: только чтение всей ФС, исходники — только чтение; запись — только каталог HLS;
+# сеть — только localhost (PostgreSQL).
+ReadOnlyPaths=/opt/anime_go/media/sources
+ReadWritePaths=/opt/anime_go/media/hls
+# Диск под временные файлы ffmpeg не нужен: HLS пишется сразу в media/hls/.tmp-<ключ>.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -53,7 +59,8 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 IPAddressDeny=any
 IPAddressAllow=localhost
 InaccessiblePaths=-/opt/anime_go/.env -/opt/anime_go/.env.migrate -/opt/anime_go/backups -/opt/anime_go/media/uploads
-UMask=0077
+# HLS: каталоги 0750, файлы 0640 (группа goanime-media; выдача HLS — этап 7).
+UMask=0027
 
 [Install]
 WantedBy=multi-user.target

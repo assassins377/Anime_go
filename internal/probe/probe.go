@@ -77,15 +77,7 @@ func bad(format string, a ...any) error { return mediajob.Permanent{Msg: fmt.Spr
 
 // Check проверяет файл: ffprobe, затем декодирование. Ошибки входных данных — mediajob.Permanent.
 func (t Tools) Check(ctx context.Context, path, container string) (Summary, error) {
-	if !filepath.IsAbs(path) {
-		return Summary{}, errors.New("probe: нужен абсолютный путь")
-	}
-	out, _, err := t.run(ctx, ProbeTimeout, t.FFprobe, "-v", "error", "-protocol_whitelist", "file",
-		"-print_format", "json", "-show_format", "-show_streams", "-i", "file:"+path)
-	if err != nil {
-		return Summary{}, procErr(ctx, err, "файл не распознан как видео")
-	}
-	s, err := Analyze(out, container)
+	s, err := t.Probe(ctx, path, container)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -102,6 +94,29 @@ func (t Tools) Check(ctx context.Context, path, container string) (Summary, erro
 	}
 	return s, nil
 }
+
+// Probe — только ffprobe и проверка пределов (без декодирования); нужен задаче HLS.
+func (t Tools) Probe(ctx context.Context, path, container string) (Summary, error) {
+	if !filepath.IsAbs(path) {
+		return Summary{}, errors.New("probe: нужен абсолютный путь")
+	}
+	out, _, err := t.run(ctx, ProbeTimeout, t.FFprobe, "-v", "error", "-protocol_whitelist", "file",
+		"-print_format", "json", "-show_format", "-show_streams", "-i", "file:"+path)
+	if err != nil {
+		return Summary{}, procErr(ctx, err, "файл не распознан как видео")
+	}
+	return Analyze(out, container)
+}
+
+// Run — внешний процесс с теми же ограничениями (пустое окружение, таймаут, SIGKILL при отмене);
+// stderr — хвост для журнала воркера.
+func (t Tools) Run(ctx context.Context, timeout time.Duration, bin string, args ...string) (string, error) {
+	_, e, err := t.run(ctx, timeout, bin, args...)
+	return e, err
+}
+
+// ProcErr — классификация ошибки процесса (см. procErr).
+func ProcErr(ctx context.Context, err error, msg string) error { return procErr(ctx, err, msg) }
 
 const decodeMsg = "видео не декодируется (файл повреждён)"
 

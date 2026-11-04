@@ -155,7 +155,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return err
 	}
 	redirect := func(c echo.Context, path, key, val string) error {
-		return c.Redirect(http.StatusSeeOther, path+"?"+url.Values{key: {val}}.Encode())
+		return c.Redirect(http.StatusSeeOther, path+sep(path)+url.Values{key: {val}}.Encode())
 	}
 	// reauth — повторная проверка кода; false — ответ уже отправлен.
 	reauth := func(c echo.Context, back string) (bool, error) {

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/hls"
 	"goanime/internal/mediajob"
 	"goanime/internal/mediasrc"
 	"goanime/internal/probe"
@@ -30,6 +31,7 @@ type Config struct {
 	Tools       probe.Tools
 	Processing  bool // MEDIA_PROCESSING=false — выключатель обработки
 	Poll        time.Duration
+	Threads     int // MEDIA_THREADS: потоки x264, 1–8 (по умолчанию 1)
 }
 
 // LoadConfig читает окружение. DSN в ошибки не попадает.
@@ -41,6 +43,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		Tools:       probe.Tools{FFprobe: getenv("FFPROBE"), FFmpeg: getenv("FFMPEG")},
 		Processing:  true,
 		Poll:        2 * time.Second,
+		Threads:     1,
 	}
 	if c.Env == "" {
 		c.Env = "dev"
@@ -76,6 +79,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		c.Poll = d
 	}
+	if v := getenv("MEDIA_THREADS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 8 {
+			return c, errors.New("MEDIA_THREADS: от 1 до 8")
+		}
+		c.Threads = n
+	}
 	return c, nil
 }
 
@@ -95,6 +105,11 @@ type Worker struct {
 	Log   *slog.Logger
 	// ExtendEvery — период продления аренды (0 — mediajob.ExtendEach).
 	ExtendEvery time.Duration
+	// HLS — каталог готового HLS (<APP_MEDIA_DIR>/hls); nil — задачи hls завершаются ошибкой,
+	// и после проверки HLS не ставится.
+	HLS *hls.Store
+	// Threads — потоки x264 (MEDIA_THREADS, по умолчанию 1: сервер 1 CPU).
+	Threads int
 	// Check — подмена проверки (тесты); nil — Tools.Check.
 	Check func(ctx context.Context, path, container string) (probe.Summary, error)
 }
@@ -143,14 +158,29 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// outcome — результат обработки: apply пишется в БД одной транзакцией с завершением задачи;
+// after — после фиксации (удаление прежнего HLS); undo — если результат не записан.
+type outcome struct {
+	apply func(ctx context.Context, q *db.Queries) error
+	after func()
+	undo  func()
+}
+
+func (o outcome) rollback() {
+	if o.undo != nil {
+		o.undo()
+	}
+}
+
 func (w *Worker) handle(ctx context.Context, j *mediajob.Job) {
 	jctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	done := make(chan struct{})
 	go w.heartbeat(jctx, cancel, j.ID, done)
-	sum, err := w.process(jctx, j)
+	out, err := w.process(jctx, j)
 	close(done)
 	if cause := context.Cause(jctx); errors.Is(cause, mediajob.ErrLost) {
+		out.rollback()
 		w.Log.Info("задача прервана: отменена, исходник заменён или аренда перехвачена", "job", j.ID)
 		return
 	}
@@ -158,24 +188,29 @@ func (w *Worker) handle(ctx context.Context, j *mediajob.Job) {
 	defer fcancel()
 	if err != nil && ctx.Err() != nil {
 		// Остановка воркера: задача возвращается в очередь сразу (попытка уже учтена).
+		out.rollback()
 		msg := "прервано остановкой воркера"
 		_, rerr := db.New(w.DB).WorkerRetryLater(fctx, db.WorkerRetryLaterParams{ID: j.ID, Worker: txt(w.Name), Error: txt(msg)})
 		w.Log.Info("задача возвращена в очередь при остановке", "job", j.ID, "err", rerr)
 		return
 	}
 	if err == nil {
-		err = w.succeed(fctx, j, sum)
+		err = w.succeed(fctx, j, out)
 		if err == nil {
-			w.Log.Info("задача выполнена", "job", j.ID)
+			if out.after != nil {
+				out.after()
+			}
+			w.Log.Info("задача выполнена", "job", j.ID, "kind", j.Kind)
 			return
 		}
+		out.rollback()
 		if errors.Is(err, mediajob.ErrLost) {
 			w.Log.Info("результат не записан: задача уже не наша", "job", j.ID)
 			return
 		}
 	}
 	retry, ferr := w.queue().Fail(fctx, j, err)
-	w.Log.Warn("задача не выполнена", "job", j.ID, "attempt", j.Attempt, "retry", retry, "err", err, "record_err", ferr)
+	w.Log.Warn("задача не выполнена", "job", j.ID, "kind", j.Kind, "attempt", j.Attempt, "retry", retry, "err", err, "record_err", ferr)
 }
 
 // heartbeat продлевает аренду; если задача уже не наша или продлить не удаётся дольше аренды — отмена.
@@ -214,43 +249,97 @@ func (w *Worker) heartbeat(ctx context.Context, cancel context.CancelCauseFunc, 
 	}
 }
 
-func (w *Worker) process(ctx context.Context, j *mediajob.Job) (probe.Summary, error) {
-	if j.Kind != "probe" {
-		return probe.Summary{}, mediajob.Permanent{Msg: "неизвестный вид задачи"}
+func (w *Worker) process(ctx context.Context, j *mediajob.Job) (outcome, error) {
+	if j.Kind != "probe" && j.Kind != "hls" {
+		return outcome{}, mediajob.Permanent{Msg: "неизвестный вид задачи"}
 	}
 	src, err := db.New(w.DB).WorkerGetSource(ctx, j.SourceID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return probe.Summary{}, mediajob.ErrLost
+		return outcome{}, mediajob.ErrLost
 	}
 	if err != nil {
-		return probe.Summary{}, err
+		return outcome{}, err
 	}
 	path, err := w.Store.Path(src.StorageKey)
 	if err != nil {
-		return probe.Summary{}, mediajob.Permanent{Msg: "неверный ключ исходника"}
+		return outcome{}, mediajob.Permanent{Msg: "неверный ключ исходника"}
 	}
 	fi, err := os.Stat(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return probe.Summary{}, mediajob.Permanent{Msg: "файл исходника не найден на диске"}
+		return outcome{}, mediajob.Permanent{Msg: "файл исходника не найден на диске"}
 	case err != nil:
-		return probe.Summary{}, err
+		return outcome{}, err
 	case fi.Size() != src.SizeBytes:
-		return probe.Summary{}, mediajob.Permanent{Msg: "размер файла исходника не совпадает с записью"}
+		return outcome{}, mediajob.Permanent{Msg: "размер файла исходника не совпадает с записью"}
+	}
+	if j.Kind == "hls" {
+		return w.processHLS(ctx, j, src, path)
 	}
 	check := w.Check
 	if check == nil {
 		check = w.Tools.Check
 	}
-	return check(ctx, path, src.Container)
-}
-
-// succeed — завершение (с проверкой, что задача наша) и сводка одной транзакцией.
-func (w *Worker) succeed(ctx context.Context, j *mediajob.Job, sum probe.Summary) error {
+	sum, err := check(ctx, path, src.Container)
+	if err != nil {
+		return outcome{}, err
+	}
 	b, err := json.Marshal(sum)
 	if err != nil {
-		return err
+		return outcome{}, err
 	}
+	return outcome{apply: func(ctx context.Context, q *db.Queries) error {
+		if _, err := q.WorkerSetProbe(ctx, db.WorkerSetProbeParams{ID: j.SourceID, Probe: b}); err != nil {
+			return err
+		}
+		if w.HLS == nil {
+			return nil
+		}
+		// Следующий шаг — HLS (ADR 0012); функция сама проверяет, что проверка succeeded,
+		// поэтому статус задачи обновляется раньше в той же транзакции.
+		_, err := q.WorkerEnqueueHLS(ctx, j.SourceID)
+		return err
+	}}, nil
+}
+
+// processHLS — нарезка в новый каталог; прежний удаляется только после фиксации нового ключа.
+func (w *Worker) processHLS(ctx context.Context, j *mediajob.Job, src db.WorkerGetSourceRow, path string) (outcome, error) {
+	if w.HLS == nil {
+		return outcome{}, mediajob.Permanent{Msg: "каталог HLS не настроен"}
+	}
+	sum, err := w.Tools.Probe(ctx, path, src.Container)
+	if err != nil {
+		return outcome{}, err
+	}
+	w.HLS.CleanTemp()
+	start := time.Now()
+	res, err := w.HLS.Build(ctx, w.Tools, path, sum, max(w.Threads, 1))
+	if err != nil {
+		return outcome{}, err
+	}
+	w.Log.Info("HLS собран", "job", j.ID, "profiles", res.ProfileNames(), "bytes", res.Bytes, "took", time.Since(start).Round(time.Second))
+	old := src.HlsKey.String
+	return outcome{
+		apply: func(ctx context.Context, q *db.Queries) error {
+			n, err := q.WorkerSetHLS(ctx, db.WorkerSetHLSParams{ID: j.SourceID, HlsKey: txt(res.Key), Profiles: txt(res.ProfileNames()), Bytes: pgtype.Int8{Int64: res.Bytes, Valid: true}})
+			if err == nil && n == 0 {
+				err = mediajob.ErrLost
+			}
+			return err
+		},
+		after: func() {
+			if old != "" && old != res.Key {
+				if err := w.HLS.Remove(old); err != nil {
+					w.Log.Warn("прежний HLS не удалён", "job", j.ID, "err", err)
+				}
+			}
+		},
+		undo: func() { _ = w.HLS.Remove(res.Key) },
+	}, nil
+}
+
+// succeed — завершение (с проверкой, что задача наша) и результат одной транзакцией.
+func (w *Worker) succeed(ctx context.Context, j *mediajob.Job, out outcome) error {
 	tx, err := w.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -260,8 +349,10 @@ func (w *Worker) succeed(ctx context.Context, j *mediajob.Job, sum probe.Summary
 	if err := (mediajob.Queue{Q: q, Worker: w.Name}).Succeed(ctx, j.ID); err != nil {
 		return err
 	}
-	if _, err := q.WorkerSetProbe(ctx, db.WorkerSetProbeParams{ID: j.SourceID, Probe: b}); err != nil {
-		return err
+	if out.apply != nil {
+		if err := out.apply(ctx, q); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

@@ -26,13 +26,13 @@ func (q *Queries) AdminCancelMediaJob(ctx context.Context, id int64) (int64, err
 }
 
 const adminEpisodeSource = `-- name: AdminEpisodeSource :one
-SELECT s.id, s.size_bytes, s.container, s.probe, s.created_at,
-       COALESCE(j.id, 0)::bigint AS job_id, COALESCE(j.state::text, '')::text AS job_state,
+SELECT s.id, s.size_bytes, s.container, s.probe, s.created_at, s.hls_profiles, s.hls_bytes, s.hls_at,
+       COALESCE(j.id, 0)::bigint AS job_id, COALESCE(j.kind, '')::text AS job_kind, COALESCE(j.state::text, '')::text AS job_state,
        COALESCE(j.attempts, 0)::int AS job_attempts, COALESCE(j.max_attempts, 0)::int AS job_max_attempts,
        j.last_error AS job_error, j.updated_at AS job_updated_at
 FROM media_sources s
 LEFT JOIN LATERAL (
-  SELECT id, state, attempts, max_attempts, last_error, updated_at
+  SELECT id, kind, state, attempts, max_attempts, last_error, updated_at
   FROM media_jobs WHERE source_id = s.id ORDER BY id DESC LIMIT 1
 ) j ON true
 WHERE s.episode_id = $1
@@ -44,7 +44,11 @@ type AdminEpisodeSourceRow struct {
 	Container      string
 	Probe          []byte
 	CreatedAt      pgtype.Timestamptz
+	HlsProfiles    pgtype.Text
+	HlsBytes       pgtype.Int8
+	HlsAt          pgtype.Timestamptz
 	JobID          int64
+	JobKind        string
 	JobState       string
 	JobAttempts    int32
 	JobMaxAttempts int32
@@ -62,7 +66,11 @@ func (q *Queries) AdminEpisodeSource(ctx context.Context, episodeID int64) (Admi
 		&i.Container,
 		&i.Probe,
 		&i.CreatedAt,
+		&i.HlsProfiles,
+		&i.HlsBytes,
+		&i.HlsAt,
 		&i.JobID,
+		&i.JobKind,
 		&i.JobState,
 		&i.JobAttempts,
 		&i.JobMaxAttempts,
@@ -106,6 +114,7 @@ FROM media_jobs j
 JOIN media_sources s ON s.id = j.source_id
 JOIN episodes e ON e.id = s.episode_id
 JOIN anime a ON a.id = e.anime_id
+WHERE $1::bool = false OR j.state = 'failed'
 ORDER BY j.updated_at DESC, j.id DESC
 LIMIT 100
 `
@@ -126,8 +135,8 @@ type AdminListMediaJobsRow struct {
 }
 
 // Админка (goanime_app) -----------------------------------------------------
-func (q *Queries) AdminListMediaJobs(ctx context.Context) ([]AdminListMediaJobsRow, error) {
-	rows, err := q.db.Query(ctx, adminListMediaJobs)
+func (q *Queries) AdminListMediaJobs(ctx context.Context, onlyFailed bool) ([]AdminListMediaJobsRow, error) {
+	rows, err := q.db.Query(ctx, adminListMediaJobs, onlyFailed)
 	if err != nil {
 		return nil, err
 	}
@@ -302,6 +311,18 @@ func (q *Queries) WorkerClaim(ctx context.Context, arg WorkerClaimParams) (Worke
 	return i, err
 }
 
+const workerEnqueueHLS = `-- name: WorkerEnqueueHLS :one
+SELECT COALESCE(media_enqueue_hls($1::bigint), 0)::bigint AS id
+`
+
+// Постановка HLS после успешной проверки (функция владельца схемы; 0 — уже в очереди или проверка не прошла).
+func (q *Queries) WorkerEnqueueHLS(ctx context.Context, sourceID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, workerEnqueueHLS, sourceID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const workerExtend = `-- name: WorkerExtend :execrows
 UPDATE media_jobs
 SET locked_until = now() + $1::int * interval '1 second', updated_at = now()
@@ -376,7 +397,7 @@ func (q *Queries) WorkerFailExpired(ctx context.Context) ([]int64, error) {
 }
 
 const workerGetSource = `-- name: WorkerGetSource :one
-SELECT id, storage_key, size_bytes, container FROM media_sources WHERE id = $1
+SELECT id, storage_key, size_bytes, container, hls_key FROM media_sources WHERE id = $1
 `
 
 type WorkerGetSourceRow struct {
@@ -384,6 +405,7 @@ type WorkerGetSourceRow struct {
 	StorageKey string
 	SizeBytes  int64
 	Container  string
+	HlsKey     pgtype.Text
 }
 
 func (q *Queries) WorkerGetSource(ctx context.Context, id int64) (WorkerGetSourceRow, error) {
@@ -394,6 +416,7 @@ func (q *Queries) WorkerGetSource(ctx context.Context, id int64) (WorkerGetSourc
 		&i.StorageKey,
 		&i.SizeBytes,
 		&i.Container,
+		&i.HlsKey,
 	)
 	return i, err
 }
@@ -418,6 +441,32 @@ func (q *Queries) WorkerRetryLater(ctx context.Context, arg WorkerRetryLaterPara
 		arg.DelaySeconds,
 		arg.ID,
 		arg.Worker,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const workerSetHLS = `-- name: WorkerSetHLS :execrows
+UPDATE media_sources SET hls_key = $1, hls_profiles = $2, hls_bytes = $3, hls_at = now()
+WHERE id = $4
+`
+
+type WorkerSetHLSParams struct {
+	HlsKey   pgtype.Text
+	Profiles pgtype.Text
+	Bytes    pgtype.Int8
+	ID       int64
+}
+
+// Результат HLS (ADR 0012): прежний каталог удаляется воркером после фиксации.
+func (q *Queries) WorkerSetHLS(ctx context.Context, arg WorkerSetHLSParams) (int64, error) {
+	result, err := q.db.Exec(ctx, workerSetHLS,
+		arg.HlsKey,
+		arg.Profiles,
+		arg.Bytes,
+		arg.ID,
 	)
 	if err != nil {
 		return 0, err

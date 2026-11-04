@@ -197,7 +197,7 @@ func TestMediaImportAndQueue(t *testing.T) {
 	if err != nil || es.JobState != "succeeded" || string(es.Probe) != `{"duration_s": 1}` {
 		t.Fatalf("исходник в админке: %+v %v", es, err)
 	}
-	jobs, err := m.app.MediaJobs(ctx)
+	jobs, err := m.app.MediaJobs(ctx, false)
 	if err != nil || len(jobs) != 1 || jobs[0].EpisodeID != m.episode {
 		t.Fatalf("список задач: %+v %v", jobs, err)
 	}

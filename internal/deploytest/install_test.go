@@ -267,6 +267,9 @@ func TestInstallMediaWorker(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(e.app, "media/sources")); err != nil || !fi.IsDir() {
 		t.Fatalf("каталог исходников: %v", err)
 	}
+	if fi, err := os.Stat(filepath.Join(e.app, "media/hls")); err != nil || !fi.IsDir() {
+		t.Fatalf("media/hls не создан: %v", err)
+	}
 	write(t, filepath.Join(e.app, ".env.worker"), "WORKER_DATABASE_URL=x\n")
 	_ = os.Remove(e.log)
 	if code, out := e.install(t, src); code != 0 {

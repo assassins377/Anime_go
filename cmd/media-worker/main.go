@@ -1,5 +1,5 @@
 // Command media-worker обрабатывает очередь media_jobs (ADR 0011): проверяет исходное видео
-// (ffprobe + декодирование). Отдельный процесс и пользователь ОС, своя роль БД goanime_worker.
+// (ffprobe + декодирование) и готовит HLS в двух профилях (ADR 0012). Отдельный процесс и пользователь ОС, своя роль БД goanime_worker.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"goanime/internal/dbrole"
+	"goanime/internal/hls"
 	"goanime/internal/mediasrc"
 	"goanime/internal/worker"
 )
@@ -47,6 +48,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	hlsStore, err := hls.Open(filepath.Join(cfg.MediaDir, "hls"))
+	if err != nil {
+		return err
+	}
 	pcfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
 		return errors.New("invalid WORKER_DATABASE_URL") // DSN не печатается
@@ -66,8 +71,8 @@ func run() error {
 			return err
 		}
 	}
-	w := &worker.Worker{DB: pool, Name: worker.Name(), Store: store, Tools: cfg.Tools, Poll: cfg.Poll, Log: log}
-	log.Info("media-worker запущен", "name", w.Name, "sources", store.Dir)
+	w := &worker.Worker{DB: pool, Name: worker.Name(), Store: store, Tools: cfg.Tools, Poll: cfg.Poll, Log: log, HLS: hlsStore, Threads: cfg.Threads}
+	log.Info("media-worker запущен", "name", w.Name, "sources", store.Dir, "hls", hlsStore.Dir, "threads", cfg.Threads)
 	err = w.Run(ctx)
 	log.Info("media-worker остановлен")
 	return err

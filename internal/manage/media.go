@@ -95,9 +95,9 @@ func (s Service) EpisodeSource(ctx context.Context, episodeID int64) (db.AdminEp
 	return r, mapErr(err)
 }
 
-// MediaJobs — последние задачи (до 100).
-func (s Service) MediaJobs(ctx context.Context) ([]db.AdminListMediaJobsRow, error) {
-	return db.New(s.DB).AdminListMediaJobs(ctx)
+// MediaJobs — последние задачи (до 100); onlyFailed — раздел «Ошибки обработки».
+func (s Service) MediaJobs(ctx context.Context, onlyFailed bool) ([]db.AdminListMediaJobsRow, error) {
+	return db.New(s.DB).AdminListMediaJobs(ctx, onlyFailed)
 }
 
 // RetryJob — «Повторить» (failed/cancelled → queued, попытки заново). ErrNoChange — состояние не то,

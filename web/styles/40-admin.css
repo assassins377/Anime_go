@@ -73,3 +73,6 @@
 .admin .job-succeeded{background:var(--status-completed);border-color:var(--status-completed);color:#fff}
 .admin .job-failed{background:var(--status-cancelled);border-color:var(--status-cancelled);color:#fff}
 .admin .job-processing{background:var(--status-ongoing);border-color:var(--status-ongoing);color:#fff}
+.admin-tabs{display:flex;gap:var(--space-3);margin:0 0 var(--space-3);flex-wrap:wrap}
+.admin-tabs a{padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);border:1px solid var(--color-line);text-decoration:none;color:inherit}
+.admin-tabs a[aria-current]{background:var(--color-text);color:var(--color-bg);border-color:var(--color-text)}

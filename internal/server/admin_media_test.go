@@ -34,7 +34,10 @@ func (f *fakeAdminMedia) EpisodeSource(_ context.Context, ep int64) (db.AdminEpi
 		Probe: []byte(`{"format":"mp4","duration_s":1420.5,"width":1280,"height":720,"video_codec":"h264","fps":23.976,"audio_tracks":2,"audio_codecs":["aac"]}`)}, nil
 }
 
-func (f *fakeAdminMedia) MediaJobs(context.Context) ([]db.AdminListMediaJobsRow, error) {
+func (f *fakeAdminMedia) MediaJobs(_ context.Context, onlyFailed bool) ([]db.AdminListMediaJobsRow, error) {
+	if onlyFailed && f.jobs[7] != "failed" {
+		return nil, nil
+	}
 	return []db.AdminListMediaJobsRow{{ID: 7, Kind: "probe", State: db.MediaJobState(f.jobs[7]), Attempts: 1, MaxAttempts: 3, EpisodeID: 1, EpisodeNumber: 2,
 		AnimeID: 1, AnimeTitle: "Тайтл <b>", LastError: pgtype.Text{String: "ошибка", Valid: true}}}, nil
 }
@@ -111,6 +114,24 @@ func TestAdminMediaPages(t *testing.T) {
 	}
 	if got := strings.Join(c.media.log, "|"); got != "owner media.job_retry 7|owner media.job_cancel 7" {
 		t.Fatalf("журнал: %s", got)
+	}
+
+	// «Ошибки обработки» (L2): фильтр failed, повтор возвращает в раздел, CSRF обязателен.
+	c.media.jobs[7] = "failed"
+	r = c.get("/admin/media?state=failed")
+	b = r.Body.String()
+	if r.Code != 200 || !strings.Contains(b, "<h1>Ошибки обработки</h1>") || !strings.Contains(b, `href="/admin/media?state=failed" aria-current`) ||
+		!strings.Contains(b, `name="from" value="failed"`) || !strings.Contains(b, `action="/admin/media/jobs/7/retry"`) {
+		t.Fatalf("ошибки обработки: %d\n%s", r.Code, b)
+	}
+	if r := c.post("/admin/media/jobs/7/retry", url.Values{"from": {"failed"}}, nil); r.Code != http.StatusForbidden || c.media.jobs[7] != "failed" {
+		t.Fatalf("повтор без CSRF: %d %s", r.Code, c.media.jobs[7])
+	}
+	if r := c.post("/admin/media/jobs/7/retry", url.Values{"_csrf": {tok}, "from": {"failed"}}, nil); r.Header().Get("Location") != "/admin/media?state=failed&ok=job_retry" || c.media.jobs[7] != "queued" {
+		t.Fatalf("повтор из ошибок: %s %s", r.Header().Get("Location"), c.media.jobs[7])
+	}
+	if b := c.get("/admin/media?state=failed").Body.String(); !strings.Contains(b, "Ошибок нет.") {
+		t.Fatalf("после повтора ошибки остались:\n%s", b)
 	}
 }
 

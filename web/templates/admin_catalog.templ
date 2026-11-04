@@ -509,8 +509,11 @@ templ episodeSource(src view.AdminSource, csrf string) {
 			<dl class="media-facts">
 				<dt>Файл</dt>
 				<dd>{ src.Container }, { src.Size }, загружен { src.Uploaded } UTC</dd>
-				<dt>Проверка</dt>
+				<dt>Обработка</dt>
 				<dd>
+					if src.JobKind != "" {
+						<span>{ src.JobKind }:</span>
+					}
 					@jobState(src.State, src.StateLabel)
 					if src.Attempts != "" {
 						<span class="meta">попытка { src.Attempts }</span>
@@ -519,6 +522,12 @@ templ episodeSource(src view.AdminSource, csrf string) {
 				if src.Summary != "" {
 					<dt>Видео</dt>
 					<dd>{ src.Summary }</dd>
+				}
+				<dt>HLS</dt>
+				if src.HLS != "" {
+					<dd>{ src.HLS }, готово { src.HLSAt } UTC</dd>
+				} else {
+					<dd class="meta">ещё не готов</dd>
 				}
 				if src.Error != "" {
 					<dt>Ошибка</dt>
@@ -562,11 +571,23 @@ templ jobActions(id int64, canRetry, canCancel bool, csrf, from string) {
 // AdminMedia — задачи media-worker (последние 100).
 templ AdminMedia(p view.Page, m view.AdminMedia) {
 	@adminShell("Видео", m.Bar) {
-		<h1>Обработка видео</h1>
+		if m.Failed {
+			<h1>Ошибки обработки</h1>
+		} else {
+			<h1>Обработка видео</h1>
+		}
+		<nav class="admin-tabs" aria-label="Задачи">
+			<a href="/admin/media" aria-current?={ !m.Failed }>Все задачи</a>
+			<a href="/admin/media?state=failed" aria-current?={ m.Failed }>Ошибки обработки</a>
+		</nav>
 		@adminNotice(m.Notice, m.Error)
-		<p class="meta">Задачи media-worker, новые сверху. Время — UTC. Ошибки входных данных не повторяются автоматически.</p>
+		<p class="meta">Задачи media-worker, новые сверху. Время — UTC. Ошибки входных данных не повторяются автоматически; «Повторить» ставит задачу заново с полным числом попыток и пишется в журнал.</p>
 		if len(m.Items) == 0 {
-			<p class="meta">Задач нет.</p>
+			if m.Failed {
+				<p class="meta">Ошибок нет.</p>
+			} else {
+				<p class="meta">Задач нет.</p>
+			}
 		} else {
 			<ol class="admin-list job-list">
 				for _, it := range m.Items {
@@ -581,7 +602,7 @@ templ AdminMedia(p view.Page, m view.AdminMedia) {
 						if it.Error != "" {
 							<div class="media-error">{ it.Error }</div>
 						}
-						@jobActions(it.ID, it.CanRetry, it.CanCancel, m.Bar.CSRF, "list")
+						@jobActions(it.ID, it.CanRetry, it.CanCancel, m.Bar.CSRF, it.From)
 					</li>
 				}
 			</ol>

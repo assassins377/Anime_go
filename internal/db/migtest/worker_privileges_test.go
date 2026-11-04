@@ -69,7 +69,8 @@ WHERE n.nspname = 'public' AND CASE WHEN c.relkind = 'S' THEN has_sequence_privi
 	want := map[string]string{
 		"media_jobs": "SELECT,UPDATE(attempts),UPDATE(finished_at),UPDATE(last_error),UPDATE(locked_by)," +
 			"UPDATE(locked_until),UPDATE(run_after),UPDATE(state),UPDATE(updated_at)",
-		"media_sources": "SELECT(container),SELECT(id),SELECT(size_bytes),SELECT(storage_key),UPDATE(probe)",
+		"media_sources": "SELECT(container),SELECT(hls_key),SELECT(id),SELECT(size_bytes),SELECT(storage_key)," +
+			"UPDATE(hls_at),UPDATE(hls_bytes),UPDATE(hls_key),UPDATE(hls_profiles),UPDATE(probe)",
 	}
 	keys := map[string]bool{}
 	for k := range got {
@@ -103,6 +104,8 @@ func TestWorkerRoleRuntime(t *testing.T) {
 		`SELECT id FROM media_jobs WHERE state = 'queued' FOR UPDATE SKIP LOCKED`,
 		`UPDATE media_jobs SET locked_until = now() WHERE false`,
 		`UPDATE media_sources SET probe = NULL WHERE id = 0`,
+		`UPDATE media_sources SET hls_key = NULL, hls_profiles = NULL, hls_bytes = NULL, hls_at = NULL WHERE id = 0`,
+		`SELECT media_enqueue_hls(0)`, // ставит только hls и только после успешной проверки (00014)
 	} {
 		if _, err := pool.Exec(ctx, sql); err != nil {
 			t.Errorf("под %s не выполнилось нужное: %s: %v", workerRole, sql, err)

@@ -67,8 +67,8 @@
 | `/admin/studios/{id}` | POST | сессия с подтверждённым TOTP; переименование + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/studios/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; только неиспользуемая + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/audit` | GET | сессия с подтверждённым TOTP; журнал только для чтения | — | `APP_ADMIN` | L2 | staging |
-| `/admin/media` | GET | сессия с подтверждённым TOTP; задачи media-worker, последние 100 (ADR 0011) | — | `APP_ADMIN` | L2 | staging |
-| `/admin/media/jobs/{id}/retry` | POST | сессия с подтверждённым TOTP; failed/cancelled → queued + журнал; `from=episode` — возврат на эпизод | да | `APP_ADMIN` | L2 | staging |
+| `/admin/media` | GET | сессия с подтверждённым TOTP; задачи media-worker, последние 100 (ADR 0011); `?state=failed` — раздел «Ошибки обработки» (ADR 0012) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/media/jobs/{id}/retry` | POST | сессия с подтверждённым TOTP; failed/cancelled → queued + журнал; `from=episode` — возврат на эпизод, `from=failed` — в «Ошибки обработки» | да | `APP_ADMIN` | L2 | staging |
 | `/admin/media/jobs/{id}/cancel` | POST | сессия с подтверждённым TOTP; queued/processing → cancelled + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |

@@ -351,13 +351,17 @@ type MediaJob struct {
 }
 
 type MediaSource struct {
-	ID         int64
-	EpisodeID  int64
-	StorageKey string
-	SizeBytes  int64
-	Container  string
-	Probe      []byte
-	CreatedAt  pgtype.Timestamptz
+	ID          int64
+	EpisodeID   int64
+	StorageKey  string
+	SizeBytes   int64
+	Container   string
+	Probe       []byte
+	CreatedAt   pgtype.Timestamptz
+	HlsKey      pgtype.Text
+	HlsProfiles pgtype.Text
+	HlsBytes    pgtype.Int8
+	HlsAt       pgtype.Timestamptz
 }
 
 type Studio struct {

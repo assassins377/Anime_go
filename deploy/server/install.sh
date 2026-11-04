@@ -107,6 +107,11 @@ setup_media_worker() {
     id -u "$MEDIA_GROUP" >/dev/null 2>&1 || useradd --system --gid "$MEDIA_GROUP" --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$MEDIA_GROUP"
     chown root:"$MEDIA_GROUP" media/sources && chmod 750 media/sources
   fi
+  # Готовый HLS (ADR 0012): пишет только воркер.
+  mkdir -p media/hls
+  if [ -n "$MEDIA_GROUP" ]; then
+    chown "$MEDIA_GROUP:$MEDIA_GROUP" media/hls && chmod 750 media/hls
+  fi
   [ -f deploy/server/goanime-media-worker.service ] && install -m 644 deploy/server/goanime-media-worker.service "$WORKER_UNIT"
   command -v ffprobe >/dev/null 2>&1 && command -v ffmpeg >/dev/null 2>&1 ||
     echo "предупреждение: ffmpeg/ffprobe не установлены (apt install ffmpeg) — media-worker не запустится" >&2

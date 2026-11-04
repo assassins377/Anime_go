@@ -246,7 +246,9 @@ func TestAppRoleRuntime(t *testing.T) {
 		// Медиа (00013): только просмотр и «Повторить»/«Отменить».
 		`INSERT INTO media_sources (episode_id, storage_key, size_bytes, container) VALUES (1, repeat('a', 32), 1, 'mp4')`,
 		`DELETE FROM media_sources`, `UPDATE media_sources SET probe = NULL`, `UPDATE media_jobs SET locked_by = 'x'`,
-		`INSERT INTO media_jobs (kind, source_id) VALUES ('probe', 1)`, `DELETE FROM media_jobs`, `TRUNCATE media_jobs`)
+		`INSERT INTO media_jobs (kind, source_id) VALUES ('probe', 1)`, `DELETE FROM media_jobs`, `TRUNCATE media_jobs`,
+		// HLS (00014): результат пишет только воркер, постановка — только воркер.
+		`UPDATE media_sources SET hls_key = NULL`, `SELECT media_enqueue_hls(1)`)
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {
