@@ -33,14 +33,17 @@ ORDER BY i.id DESC
 LIMIT 200;
 
 -- name: CreateViewerUser :one
-INSERT INTO viewer_users (email, password_hash) VALUES ($1, $2)
+INSERT INTO viewer_users (email, password_hash, email_confirmed_at)
+VALUES ($1, $2, sqlc.narg(email_confirmed_at))
 RETURNING id;
 
 -- name: GetViewerByEmail :one
-SELECT id, email, password_hash, disabled FROM viewer_users WHERE email = $1;
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+FROM viewer_users WHERE email = $1;
 
 -- name: GetViewerByID :one
-SELECT id, email, password_hash, disabled FROM viewer_users WHERE id = $1;
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+FROM viewer_users WHERE id = $1;
 
 -- Никнейм (L3): NULL — убрать. Уникальность без учёта регистра — индекс viewer_users_nickname_key.
 -- name: SetViewerNickname :execrows
@@ -53,7 +56,8 @@ UPDATE viewer_users SET password_hash = $2, password_changed_at = now() WHERE id
 UPDATE viewer_users SET disabled = $2 WHERE id = $1 AND disabled <> $2;
 
 -- name: ListViewers :many
-SELECT u.id, u.email, coalesce(u.nickname, '')::text AS nickname, u.disabled, u.created_at,
+SELECT u.id, u.email, coalesce(u.nickname, '')::text AS nickname, u.disabled,
+       (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed, u.created_at,
        (SELECT count(*) FROM viewer_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
 FROM viewer_users u ORDER BY u.id DESC
 LIMIT 200;
@@ -63,7 +67,9 @@ INSERT INTO viewer_sessions (token_hash, user_id, expires_at, device) VALUES ($1
 
 -- Действующая сессия: не отозвана, учётка не заблокирована (сроки проверяет код).
 -- name: GetViewerSession :one
-SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname, s.created_at, s.last_seen_at, s.expires_at
+SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname,
+       (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed,
+       s.created_at, s.last_seen_at, s.expires_at
 FROM viewer_sessions s JOIN viewer_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled;
 
@@ -111,9 +117,41 @@ RETURNING user_id;
 SELECT r.user_id FROM viewer_password_resets r JOIN viewer_users u ON u.id = r.user_id
 WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND NOT u.disabled;
 
+
+-- Подтверждение email (L3, ADR 0018).
+-- name: CreateViewerEmailConfirm :exec
+INSERT INTO viewer_email_confirmations (token_hash, user_id, expires_at) VALUES ($1, $2, $3);
+
+-- Прежние неиспользованные ссылки гасятся при выдаче новой и после успешного подтверждения.
+-- name: ExpireViewerEmailConfirms :exec
+UPDATE viewer_email_confirmations SET used_at = now() WHERE user_id = $1 AND used_at IS NULL;
+
+-- Погашение ссылки: один оператор, повтор и гонка дают «нет строк».
+-- name: UseViewerEmailConfirm :one
+UPDATE viewer_email_confirmations SET used_at = now()
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+RETURNING user_id;
+
+-- name: CheckViewerEmailConfirm :one
+SELECT r.user_id FROM viewer_email_confirmations r JOIN viewer_users u ON u.id = r.user_id
+WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND NOT u.disabled;
+
+-- Идемпотентно: повторное подтверждение уже подтверждённого — 0 строк, не ошибка.
+-- name: ConfirmViewerEmail :execrows
+UPDATE viewer_users SET email_confirmed_at = now()
+WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled;
+
+-- Смена пароля неподтверждённого при повторной открытой регистрации.
+-- name: SetViewerPasswordIfUnconfirmed :execrows
+UPDATE viewer_users SET password_hash = $2, password_changed_at = now()
+WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled;
+
 -- CLI: уборка истёкших сессий, ссылок сброса и приглашений.
 -- name: DeleteStaleViewerSessions :execrows
 DELETE FROM viewer_sessions WHERE expires_at < now() - interval '1 day' OR revoked_at < now() - interval '1 day';
 
 -- name: DeleteStaleViewerResets :execrows
 DELETE FROM viewer_password_resets WHERE expires_at < now() - interval '1 day';
+
+-- name: DeleteStaleViewerEmailConfirms :execrows
+DELETE FROM viewer_email_confirmations WHERE expires_at < now() - interval '1 day';

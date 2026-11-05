@@ -14,6 +14,10 @@ type AccountForm struct {
 	Next   string // куда вернуться после входа (локальный путь)
 	// Invalid — ссылка недействительна: форма не показывается.
 	Invalid bool
+	// Open — открытая регистрация (email редактируемый); иначе — по приглашению.
+	Open bool
+	// OpenReg — на странице входа показать ссылку «Создать аккаунт».
+	OpenReg bool
 }
 
 // AccountHome — страница аккаунта: адрес, смена пароля, выход.
@@ -26,6 +30,7 @@ type AccountHome struct {
 	Sessions  []AccountSession
 	Notice    string
 	Error     string
+	Confirmed bool // false — баннер «подтвердите почту» и кнопка resend
 }
 
 // AccountSession — строка списка своих сеансов (L3, ADR 0016).
@@ -64,12 +69,13 @@ type AdminInvite struct {
 
 // AdminViewer — строка списка зрителей.
 type AdminViewer struct {
-	ID       int64
-	Email    string
-	Nickname string
-	Created  string
-	Disabled bool
-	Sessions int32
+	ID        int64
+	Email     string
+	Nickname  string
+	Created   string
+	Disabled  bool
+	Confirmed bool
+	Sessions  int32
 }
 
 type viewerNameKey struct{}

@@ -24,7 +24,7 @@ const (
 // Пути вне барьера: служебные, статика, сама форма и юридические страницы.
 var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/help", "/privacy", "/terms", "/robots.txt", "/sitemap.xml",
 	// Ссылки из писем: только переносят токен в cookie и отправляют на форму (она уже за барьером).
-	"/account/invite", "/account/reset"}
+	"/account/invite", "/account/reset", "/account/confirm"}
 
 func ageExemptPath(p string) bool {
 	for _, x := range ageExempt {

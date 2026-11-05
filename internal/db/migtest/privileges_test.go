@@ -43,14 +43,15 @@ var expectedAppPrivs = map[string]string{
 	"sequence:media_sources_id_seq":    "",
 	"sequence:media_jobs_id_seq":       "",
 	// Аккаунты зрителей (00015, ADR 0014): UPDATE только по колонкам, DELETE — только CLI-уборка под мигратором.
-	"table:viewer_users":              "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017)
-	"table:viewer_sessions":           "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at)
-	"table:viewer_invites":            "SELECT,INSERT", // + UPDATE (used_at, revoked_at, user_id)
-	"table:viewer_password_resets":    "SELECT,INSERT", // + UPDATE (used_at)
-	"sequence:viewer_users_id_seq":    "",
-	"sequence:viewer_invites_id_seq":  "",
-	"sequence:viewer_sessions_id_seq": "",                     // L3 (00017): identity, INSERT не требует USAGE
-	"table:viewer_watch_progress":     "SELECT,INSERT,DELETE", // L3 (00018, ADR 0017): + UPDATE (position_sec, duration_sec, updated_at)
+	"table:viewer_users":               "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017; email_confirmed_at — 00019)
+	"table:viewer_sessions":            "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at)
+	"table:viewer_invites":             "SELECT,INSERT", // + UPDATE (used_at, revoked_at, user_id)
+	"table:viewer_password_resets":     "SELECT,INSERT", // + UPDATE (used_at)
+	"table:viewer_email_confirmations": "SELECT,INSERT", // + UPDATE (used_at); L3 (00019, ADR 0018)
+	"sequence:viewer_users_id_seq":     "",
+	"sequence:viewer_invites_id_seq":   "",
+	"sequence:viewer_sessions_id_seq":  "",                     // L3 (00017): identity, INSERT не требует USAGE
+	"table:viewer_watch_progress":      "SELECT,INSERT,DELETE", // L3 (00018, ADR 0017): + UPDATE (position_sec, duration_sec, updated_at)
 	// Права на материал (00016, ADR 0015): не удаляются рантаймом; UPDATE только (state, state_reason, updated_at).
 	"table:content_rights":           "SELECT,INSERT",
 	"sequence:content_rights_id_seq": "",

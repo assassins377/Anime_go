@@ -32,7 +32,11 @@ templ AccountLogin(p view.Page, f view.AccountForm) {
 				<button type="submit">Войти</button>
 			</form>
 			<p class="account-links"><a href="/account/password/forgot">Забыли пароль?</a></p>
-			<p class="meta">Регистрация — только по приглашению.</p>
+			if f.OpenReg {
+				<p class="account-links"><a href="/account/register">Создать аккаунт</a></p>
+			} else {
+				<p class="meta">Регистрация — только по приглашению.</p>
+			}
 		</div>
 	}
 }
@@ -49,13 +53,21 @@ templ AccountRegister(p view.Page, f view.AccountForm) {
 				<form method="post" action="/account/register" class="auth-form">
 					<input type="hidden" name="_csrf" value={ f.CSRF }/>
 					<label for="email">Электронная почта</label>
-					<input id="email" type="email" autocomplete="username" value={ f.Email } readonly/>
+					if f.Open {
+						<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required value={ f.Email }/>
+					} else {
+						<input id="email" type="email" autocomplete="username" value={ f.Email } readonly/>
+					}
 					<label for="password">Пароль</label>
 					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="pw-hint"/>
 					<p class="meta" id="pw-hint">Не короче 12 символов.</p>
+					if f.Open {
+						<p class="meta">На адрес придёт письмо со ссылкой. Пока адрес не подтверждён, смотреть видео нельзя.</p>
+					}
 					<label class="account-check"><input type="checkbox" name="adult" value="1" required/> <span>Мне есть 18 лет, я принимаю <a href="/terms">пользовательское соглашение</a> и <a href="/privacy">политику конфиденциальности</a>.</span></label>
 					<button type="submit">Создать аккаунт</button>
 				</form>
+				<p class="account-links"><a href="/account/login">Уже есть аккаунт? Войти</a></p>
 			}
 		</div>
 	}
@@ -109,6 +121,15 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<p class="auth-error" role="alert">{ h.Error }</p>
 			}
 			<p class="account-email">Электронная почта: <strong>{ h.Email }</strong></p>
+			if !h.Confirmed {
+				<div class="admin-notice" role="status">
+					<p>Адрес ещё не подтверждён — смотреть видео нельзя. Проверьте почту или запросите письмо снова.</p>
+					<form method="post" action="/account/confirm/resend" class="auth-form">
+						<input type="hidden" name="_csrf" value={ h.CSRF }/>
+						<button type="submit" class="auth-secondary">Отправить письмо снова</button>
+					</form>
+				</div>
+			}
 			<h2>Никнейм</h2>
 			<form method="post" action="/account/nickname" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
@@ -203,6 +224,34 @@ templ HistoryPage(p view.Page, h view.HistoryPage) {
 			}
 			<p class="fine">История приватна: её видите только вы.</p>
 			<p><a href="/account">← Аккаунт</a></p>
+		</div>
+	}
+}
+
+templ AccountConfirm(p view.Page, f view.AccountForm) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>Подтверждение почты</h1>
+			if f.Invalid {
+				<p class="auth-error" role="alert">Ссылка подтверждения недействительна, истекла или уже использована.</p>
+				<p class="account-links"><a href="/account/confirm/resend">Запросить новую ссылку</a> · <a href="/account/login">Войти</a></p>
+			}
+		</div>
+	}
+}
+
+templ AccountConfirmResend(p view.Page, f view.AccountForm) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>Подтверждение почты</h1>
+			@accountMsg(f)
+			<form method="post" action="/account/confirm/resend" class="auth-form">
+				<input type="hidden" name="_csrf" value={ f.CSRF }/>
+				<label for="email">Электронная почта аккаунта</label>
+				<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required/>
+				<button type="submit">Отправить ссылку</button>
+			</form>
+			<p class="account-links"><a href="/account/login">Вход</a></p>
 		</div>
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -250,5 +251,153 @@ func TestViewerHeaderAuthUI(t *testing.T) {
 	}
 	if !strings.Contains(r.Header().Get("Cache-Control"), "no-store") || !strings.Contains(r.Header().Get("Vary"), "Cookie") {
 		t.Fatalf("кэш: %v", r.Header())
+	}
+}
+
+// L3, этап 3 (ADR 0018): открытая регистрация за флагом, подтверждение email, HLS только подтверждённым.
+
+func TestViewerOpenRegistrationFlag(t *testing.T) {
+	// Без флага — без приглашения 404.
+	c, _ := viewerClient(t, nil)
+	r := c.get("/account/register")
+	if r.Code != http.StatusNotFound || !strings.Contains(r.Body.String(), "недействительна") {
+		t.Fatalf("без флага: %d", r.Code)
+	}
+	if b := c.get("/account/login").Body.String(); strings.Contains(b, `href="/account/register"`) || !strings.Contains(b, "только по приглашению") {
+		t.Fatal("на входе не должно быть открытой регистрации")
+	}
+	// С флагом — форма с редактируемым email.
+	c2, fv := viewerClient(t, func(d *Deps) {
+		d.Flags = flags.File{Flags: map[string]flags.Flag{"open_registration": {Default: true}}}
+	})
+	g := c2.get("/account/register")
+	if g.Code != 200 || !strings.Contains(g.Body.String(), `name="email"`) {
+		t.Fatalf("открытая форма: %d", g.Code)
+	}
+	r = c2.post("/account/register", url.Values{
+		"_csrf": {csrfFrom(c2.t, g.Body.String())}, "email": {"new@example.com"}, "password": {"correct horse battery"}, "adult": {"1"},
+	}, nil)
+	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account?ok=checkmail" {
+		t.Fatalf("регистрация: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	if !fv.unconf["new@example.com"] {
+		t.Fatal("аккаунт должен быть неподтверждённым")
+	}
+	// Занятый подтверждённый — тот же редирект на login без сессии нового входа как checkmail.
+	fv.add("taken@example.com", "correct horse battery")
+	g = c2.get("/account/register")
+	r = c2.post("/account/register", url.Values{
+		"_csrf": {csrfFrom(c2.t, g.Body.String())}, "email": {"taken@example.com"}, "password": {"correct horse battery"}, "adult": {"1"},
+	}, nil)
+	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account/login?ok=checkmail" {
+		t.Fatalf("занятый: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	// Без почты — 503.
+	c3, fv3 := viewerClient(t, func(d *Deps) {
+		d.Flags = flags.File{Flags: map[string]flags.Flag{"open_registration": {Default: true}}}
+	})
+	fv3.mailOff = true
+	g = c3.get("/account/register")
+	r = c3.post("/account/register", url.Values{
+		"_csrf": {csrfFrom(c3.t, g.Body.String())}, "email": {"x@example.com"}, "password": {"correct horse battery"}, "adult": {"1"},
+	}, nil)
+	if r.Code != http.StatusServiceUnavailable {
+		t.Fatalf("без почты: %d", r.Code)
+	}
+}
+
+func TestViewerEmailConfirmAndHLS(t *testing.T) {
+	c, fv := viewerClient(t, func(d *Deps) {
+		d.Flags = flags.File{Flags: map[string]flags.Flag{"open_registration": {Default: true}}}
+	})
+	g := c.get("/account/register")
+	c.post("/account/register", url.Values{
+		"_csrf": {csrfFrom(c.t, g.Body.String())}, "email": {"u@example.com"}, "password": {"correct horse battery"}, "adult": {"1"},
+	}, nil)
+	// Неподтверждённый: страница аккаунта с баннером, HLS 403.
+	acc := c.get("/account")
+	if acc.Code != 200 || !strings.Contains(acc.Body.String(), "ещё не подтверждён") {
+		t.Fatalf("баннер: %d", acc.Code)
+	}
+	if r := c.get("/media/hls/1/master.m3u8"); r.Code != http.StatusForbidden {
+		t.Fatalf("HLS неподтверждённого: %d", r.Code)
+	}
+	// Resend с аккаунта.
+	n0 := len(fv.confirms)
+	r := c.post("/account/confirm/resend", url.Values{"_csrf": {csrfFrom(c.t, acc.Body.String())}}, nil)
+	if r.Code != http.StatusSeeOther || !strings.Contains(r.Header().Get("Location"), "ok=resent") {
+		t.Fatalf("resend: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	var ctok string
+	for tkn, e := range fv.confirms {
+		if e == "u@example.com" {
+			ctok = tkn
+		}
+	}
+	if ctok == "" || len(fv.confirms) < n0 {
+		t.Fatal("нет токена подтверждения")
+	}
+	// Подтверждение по ссылке.
+	c.get("/account/confirm?t=" + ctok)
+	r = c.get("/account/email/confirm")
+	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account?ok=confirmed" {
+		t.Fatalf("confirm: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	if fv.unconf["u@example.com"] {
+		t.Fatal("всё ещё неподтверждён")
+	}
+	acc = c.get("/account")
+	if strings.Contains(acc.Body.String(), "ещё не подтверждён") {
+		t.Fatal("баннер после подтверждения")
+	}
+	// Повтор ссылки — 404.
+	c.get("/account/confirm?t=" + ctok)
+	if r := c.get("/account/email/confirm"); r.Code != http.StatusNotFound {
+		t.Fatalf("повтор: %d", r.Code)
+	}
+}
+
+func TestViewerConfirmResendNoEnumeration(t *testing.T) {
+	c, fv := viewerClient(t, nil)
+	fv.add("a@example.com", "correct horse battery")
+	fv.unconf["b@example.com"] = true
+	fv.pass["b@example.com"] = "correct horse battery"
+	fv.ids["b@example.com"] = 99
+	g := c.get("/account/confirm/resend")
+	csrf := csrfFrom(c.t, g.Body.String())
+	r1 := c.post("/account/confirm/resend", url.Values{"_csrf": {csrf}, "email": {"nobody@example.com"}}, nil)
+	r2 := c.post("/account/confirm/resend", url.Values{"_csrf": {csrfFrom(c.t, c.get("/account/confirm/resend").Body.String())}, "email": {"a@example.com"}}, nil)
+	r3 := c.post("/account/confirm/resend", url.Values{"_csrf": {csrfFrom(c.t, c.get("/account/confirm/resend").Body.String())}, "email": {"b@example.com"}}, nil)
+	for i, r := range []*httptest.ResponseRecorder{r1, r2, r3} {
+		if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account/confirm/resend?ok=sent" {
+			t.Fatalf("%d: %d %s", i, r.Code, r.Header().Get("Location"))
+		}
+	}
+	// Письмо только неподтверждённому.
+	if len(fv.confReqs) != 3 {
+		t.Fatalf("запросы: %v", fv.confReqs)
+	}
+	found := false
+	for _, tkn := range fv.confirms {
+		if tkn == "b@example.com" {
+			found = true
+		}
+	}
+	// confirms maps token→email
+	for _, e := range fv.confirms {
+		if e == "b@example.com" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("неотправка неподтверждённому")
+	}
+}
+
+func TestViewerConfirmCSRF(t *testing.T) {
+	c, _ := viewerClient(t, nil)
+	r := c.post("/account/confirm/resend", url.Values{"email": {"a@example.com"}}, nil)
+	if r.Code != http.StatusForbidden {
+		t.Fatalf("без CSRF: %d", r.Code)
 	}
 }

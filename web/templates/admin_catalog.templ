@@ -688,6 +688,9 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 							if v.Disabled {
 								<span>заблокирован</span>
 							}
+							if !v.Confirmed {
+								<span>не подтверждён</span>
+							}
 						</div>
 						<div class="meta">с <time>{ v.Created }</time> · активных сессий: { fmt.Sprint(v.Sessions) }</div>
 						<div class="job-actions">

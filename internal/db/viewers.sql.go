@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const checkViewerEmailConfirm = `-- name: CheckViewerEmailConfirm :one
+SELECT r.user_id FROM viewer_email_confirmations r JOIN viewer_users u ON u.id = r.user_id
+WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND NOT u.disabled
+`
+
+func (q *Queries) CheckViewerEmailConfirm(ctx context.Context, tokenHash []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, checkViewerEmailConfirm, tokenHash)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const checkViewerReset = `-- name: CheckViewerReset :one
 SELECT r.user_id FROM viewer_password_resets r JOIN viewer_users u ON u.id = r.user_id
 WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND NOT u.disabled
@@ -21,6 +33,36 @@ func (q *Queries) CheckViewerReset(ctx context.Context, tokenHash []byte) (int64
 	var user_id int64
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const confirmViewerEmail = `-- name: ConfirmViewerEmail :execrows
+UPDATE viewer_users SET email_confirmed_at = now()
+WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled
+`
+
+// Идемпотентно: повторное подтверждение уже подтверждённого — 0 строк, не ошибка.
+func (q *Queries) ConfirmViewerEmail(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmViewerEmail, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createViewerEmailConfirm = `-- name: CreateViewerEmailConfirm :exec
+INSERT INTO viewer_email_confirmations (token_hash, user_id, expires_at) VALUES ($1, $2, $3)
+`
+
+type CreateViewerEmailConfirmParams struct {
+	TokenHash []byte
+	UserID    int64
+	ExpiresAt pgtype.Timestamptz
+}
+
+// Подтверждение email (L3, ADR 0018).
+func (q *Queries) CreateViewerEmailConfirm(ctx context.Context, arg CreateViewerEmailConfirmParams) error {
+	_, err := q.db.Exec(ctx, createViewerEmailConfirm, arg.TokenHash, arg.UserID, arg.ExpiresAt)
+	return err
 }
 
 const createViewerInvite = `-- name: CreateViewerInvite :one
@@ -88,20 +130,34 @@ func (q *Queries) CreateViewerSession(ctx context.Context, arg CreateViewerSessi
 }
 
 const createViewerUser = `-- name: CreateViewerUser :one
-INSERT INTO viewer_users (email, password_hash) VALUES ($1, $2)
+INSERT INTO viewer_users (email, password_hash, email_confirmed_at)
+VALUES ($1, $2, $3)
 RETURNING id
 `
 
 type CreateViewerUserParams struct {
-	Email        string
-	PasswordHash string
+	Email            string
+	PasswordHash     string
+	EmailConfirmedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateViewerUser(ctx context.Context, arg CreateViewerUserParams) (int64, error) {
-	row := q.db.QueryRow(ctx, createViewerUser, arg.Email, arg.PasswordHash)
+	row := q.db.QueryRow(ctx, createViewerUser, arg.Email, arg.PasswordHash, arg.EmailConfirmedAt)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteStaleViewerEmailConfirms = `-- name: DeleteStaleViewerEmailConfirms :execrows
+DELETE FROM viewer_email_confirmations WHERE expires_at < now() - interval '1 day'
+`
+
+func (q *Queries) DeleteStaleViewerEmailConfirms(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStaleViewerEmailConfirms)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteStaleViewerResets = `-- name: DeleteStaleViewerResets :execrows
@@ -129,6 +185,16 @@ func (q *Queries) DeleteStaleViewerSessions(ctx context.Context) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const expireViewerEmailConfirms = `-- name: ExpireViewerEmailConfirms :exec
+UPDATE viewer_email_confirmations SET used_at = now() WHERE user_id = $1 AND used_at IS NULL
+`
+
+// Прежние неиспользованные ссылки гасятся при выдаче новой и после успешного подтверждения.
+func (q *Queries) ExpireViewerEmailConfirms(ctx context.Context, userID int64) error {
+	_, err := q.db.Exec(ctx, expireViewerEmailConfirms, userID)
+	return err
+}
+
 const expireViewerResets = `-- name: ExpireViewerResets :exec
 UPDATE viewer_password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL
 `
@@ -140,14 +206,16 @@ func (q *Queries) ExpireViewerResets(ctx context.Context, userID int64) error {
 }
 
 const getViewerByEmail = `-- name: GetViewerByEmail :one
-SELECT id, email, password_hash, disabled FROM viewer_users WHERE email = $1
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+FROM viewer_users WHERE email = $1
 `
 
 type GetViewerByEmailRow struct {
-	ID           int64
-	Email        string
-	PasswordHash string
-	Disabled     bool
+	ID             int64
+	Email          string
+	PasswordHash   string
+	Disabled       bool
+	EmailConfirmed bool
 }
 
 func (q *Queries) GetViewerByEmail(ctx context.Context, email string) (GetViewerByEmailRow, error) {
@@ -158,19 +226,22 @@ func (q *Queries) GetViewerByEmail(ctx context.Context, email string) (GetViewer
 		&i.Email,
 		&i.PasswordHash,
 		&i.Disabled,
+		&i.EmailConfirmed,
 	)
 	return i, err
 }
 
 const getViewerByID = `-- name: GetViewerByID :one
-SELECT id, email, password_hash, disabled FROM viewer_users WHERE id = $1
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+FROM viewer_users WHERE id = $1
 `
 
 type GetViewerByIDRow struct {
-	ID           int64
-	Email        string
-	PasswordHash string
-	Disabled     bool
+	ID             int64
+	Email          string
+	PasswordHash   string
+	Disabled       bool
+	EmailConfirmed bool
 }
 
 func (q *Queries) GetViewerByID(ctx context.Context, id int64) (GetViewerByIDRow, error) {
@@ -181,6 +252,7 @@ func (q *Queries) GetViewerByID(ctx context.Context, id int64) (GetViewerByIDRow
 		&i.Email,
 		&i.PasswordHash,
 		&i.Disabled,
+		&i.EmailConfirmed,
 	)
 	return i, err
 }
@@ -205,19 +277,22 @@ func (q *Queries) GetViewerInvite(ctx context.Context, tokenHash []byte) (GetVie
 }
 
 const getViewerSession = `-- name: GetViewerSession :one
-SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname, s.created_at, s.last_seen_at, s.expires_at
+SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname,
+       (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed,
+       s.created_at, s.last_seen_at, s.expires_at
 FROM viewer_sessions s JOIN viewer_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled
 `
 
 type GetViewerSessionRow struct {
-	ID         int64
-	UserID     int64
-	Email      string
-	Nickname   string
-	CreatedAt  pgtype.Timestamptz
-	LastSeenAt pgtype.Timestamptz
-	ExpiresAt  pgtype.Timestamptz
+	ID             int64
+	UserID         int64
+	Email          string
+	Nickname       string
+	EmailConfirmed bool
+	CreatedAt      pgtype.Timestamptz
+	LastSeenAt     pgtype.Timestamptz
+	ExpiresAt      pgtype.Timestamptz
 }
 
 // Действующая сессия: не отозвана, учётка не заблокирована (сроки проверяет код).
@@ -229,6 +304,7 @@ func (q *Queries) GetViewerSession(ctx context.Context, tokenHash []byte) (GetVi
 		&i.UserID,
 		&i.Email,
 		&i.Nickname,
+		&i.EmailConfirmed,
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
@@ -329,7 +405,8 @@ func (q *Queries) ListViewerSessions(ctx context.Context, arg ListViewerSessions
 }
 
 const listViewers = `-- name: ListViewers :many
-SELECT u.id, u.email, coalesce(u.nickname, '')::text AS nickname, u.disabled, u.created_at,
+SELECT u.id, u.email, coalesce(u.nickname, '')::text AS nickname, u.disabled,
+       (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed, u.created_at,
        (SELECT count(*) FROM viewer_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
 FROM viewer_users u ORDER BY u.id DESC
 LIMIT 200
@@ -340,6 +417,7 @@ type ListViewersRow struct {
 	Email          string
 	Nickname       string
 	Disabled       bool
+	EmailConfirmed bool
 	CreatedAt      pgtype.Timestamptz
 	ActiveSessions int32
 }
@@ -358,6 +436,7 @@ func (q *Queries) ListViewers(ctx context.Context) ([]ListViewersRow, error) {
 			&i.Email,
 			&i.Nickname,
 			&i.Disabled,
+			&i.EmailConfirmed,
 			&i.CreatedAt,
 			&i.ActiveSessions,
 		); err != nil {
@@ -510,6 +589,25 @@ func (q *Queries) SetViewerPassword(ctx context.Context, arg SetViewerPasswordPa
 	return result.RowsAffected(), nil
 }
 
+const setViewerPasswordIfUnconfirmed = `-- name: SetViewerPasswordIfUnconfirmed :execrows
+UPDATE viewer_users SET password_hash = $2, password_changed_at = now()
+WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled
+`
+
+type SetViewerPasswordIfUnconfirmedParams struct {
+	ID           int64
+	PasswordHash string
+}
+
+// Смена пароля неподтверждённого при повторной открытой регистрации.
+func (q *Queries) SetViewerPasswordIfUnconfirmed(ctx context.Context, arg SetViewerPasswordIfUnconfirmedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setViewerPasswordIfUnconfirmed, arg.ID, arg.PasswordHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const touchViewerSession = `-- name: TouchViewerSession :exec
 UPDATE viewer_sessions SET last_seen_at = now() WHERE token_hash = $1 AND revoked_at IS NULL
 `
@@ -517,6 +615,20 @@ UPDATE viewer_sessions SET last_seen_at = now() WHERE token_hash = $1 AND revoke
 func (q *Queries) TouchViewerSession(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, touchViewerSession, tokenHash)
 	return err
+}
+
+const useViewerEmailConfirm = `-- name: UseViewerEmailConfirm :one
+UPDATE viewer_email_confirmations SET used_at = now()
+WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+RETURNING user_id
+`
+
+// Погашение ссылки: один оператор, повтор и гонка дают «нет строк».
+func (q *Queries) UseViewerEmailConfirm(ctx context.Context, tokenHash []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, useViewerEmailConfirm, tokenHash)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
 }
 
 const useViewerInvite = `-- name: UseViewerInvite :execrows

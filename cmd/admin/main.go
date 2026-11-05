@@ -255,7 +255,11 @@ func run(args []string) error {
 			if err != nil {
 				return 0, 0, nil, err
 			}
-			s += vs + vr
+			vc, err := qt.DeleteStaleViewerEmailConfirms(ctx)
+			if err != nil {
+				return 0, 0, nil, err
+			}
+			s += vs + vr + vc
 			if s+t == 0 {
 				return 0, 0, nil, nil // нечего убирать — без записи в журнал
 			}

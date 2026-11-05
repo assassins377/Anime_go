@@ -28,10 +28,15 @@ type ViewerAuth interface {
 	Logout(ctx context.Context, tok string) error
 	InviteEmail(ctx context.Context, tok string) (string, error)
 	Register(ctx context.Context, tok, password, ip string) (string, error)
+	RegisterOpen(ctx context.Context, email, password, ip string) (string, error)
 	RequestReset(ctx context.Context, email, ip string) error
 	CheckReset(ctx context.Context, tok string) error
 	ResetPassword(ctx context.Context, tok, password, ip string) error
 	ChangePassword(ctx context.Context, tok, current, next string) (string, error)
+	ConfirmEmail(ctx context.Context, tok string) (string, error)
+	CheckConfirm(ctx context.Context, tok string) error
+	RequestConfirm(ctx context.Context, email, ip string) error
+	RequestConfirmSession(ctx context.Context, tok string) error
 	// L3, этап 1 (ADR 0016): никнейм и свои сессии; владелец — только из токена сессии.
 	SetNickname(ctx context.Context, tok, nickname string) (string, error)
 	Sessions(ctx context.Context, tok string) ([]viewer.SessionInfo, error)
@@ -119,7 +124,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return ""
 	}
-	// link: kind i — приглашение, r — сброс. Cookie живёт час и только для /account.
+	// link: kind i — приглашение, r — сброс, c — подтверждение email. Cookie на час.
 	setLink := func(c echo.Context, kind, tok string, maxAge int) {
 		val := ""
 		if tok != "" {
@@ -163,13 +168,14 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 
 	showLogin := func(c echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
+		f.OpenReg = vf.OpenRegistration
 		return render(c, code, templates.AccountLogin(page("Вход"), f))
 	}
 	e.GET("/account/login", func(c echo.Context) error {
 		if _, ok := viewerSession(c, d); ok {
 			return c.Redirect(http.StatusSeeOther, "/account")
 		}
-		f := view.AccountForm{Next: nextOf(c)}
+		f := view.AccountForm{Next: nextOf(c), OpenReg: vf.OpenRegistration}
 		switch c.QueryParam("ok") {
 		case "reset":
 			f.Notice = "Пароль изменён. Войдите с новым паролем."
@@ -177,6 +183,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			f.Notice = "Вы вышли."
 		case "outall":
 			f.Notice = "Вы вышли на всех устройствах."
+		case "checkmail":
+			f.Notice = "Если этот адрес ещё не занят, мы отправили письмо со ссылкой подтверждения."
 		}
 		return showLogin(c, http.StatusOK, f)
 	}, mw...)
@@ -235,6 +243,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	}
 	e.GET(viewer.InvitePath, linkHandler("i", "/account/register"), noStore)
 	e.GET(viewer.ResetPath, linkHandler("r", "/account/password/reset"), noStore)
+	e.GET(viewer.ConfirmPath, linkHandler("c", "/account/email/confirm"), noStore)
 
 	showRegister := func(c echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
@@ -244,31 +253,67 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		email, err := v.InviteEmail(ctx, link(c, "i"))
-		if errors.Is(err, viewer.ErrToken) {
+		switch {
+		case err == nil:
+			return showRegister(c, http.StatusOK, view.AccountForm{Email: email})
+		case errors.Is(err, viewer.ErrToken) && vf.OpenRegistration:
+			return showRegister(c, http.StatusOK, view.AccountForm{Open: true})
+		case errors.Is(err, viewer.ErrToken):
 			return showRegister(c, http.StatusNotFound, view.AccountForm{Invalid: true})
-		}
-		if err != nil {
+		default:
 			return err
 		}
-		return showRegister(c, http.StatusOK, view.AccountForm{Email: email})
 	}, mw...)
 	e.POST("/account/register", func(c echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		tok := link(c, "i")
 		email, err := v.InviteEmail(ctx, tok)
-		if errors.Is(err, viewer.ErrToken) {
+		inviteOK := err == nil
+		if errors.Is(err, viewer.ErrToken) && !vf.OpenRegistration {
 			return showRegister(c, http.StatusNotFound, view.AccountForm{Invalid: true})
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, viewer.ErrToken) {
 			return err
 		}
-		f := view.AccountForm{Email: email}
+		if inviteOK {
+			f := view.AccountForm{Email: email}
+			if c.FormValue("adult") != "1" {
+				f.Error = "Подтвердите возраст и согласие с условиями."
+				return showRegister(c, http.StatusUnprocessableEntity, f)
+			}
+			stok, err := v.Register(ctx, tok, c.FormValue("password"), ip(c))
+			switch {
+			case errors.Is(err, viewer.ErrThrottled):
+				throttled(c)
+				f.Error = "Слишком много попыток. Попробуйте позже."
+				return showRegister(c, http.StatusTooManyRequests, f)
+			case errors.Is(err, viewer.ErrPassword):
+				f.Error = passwordLenMsg
+				return showRegister(c, http.StatusUnprocessableEntity, f)
+			case errors.Is(err, viewer.ErrToken):
+				return showRegister(c, http.StatusNotFound, view.AccountForm{Invalid: true})
+			case err != nil:
+				return err
+			}
+			setLink(c, "", "", -1)
+			if old := token(c); old != "" {
+				_ = v.Logout(ctx, old)
+			}
+			setCookie(c, stok, 0)
+			slog.Info("viewer registered", "ip", ip(c))
+			return c.Redirect(http.StatusSeeOther, "/account?ok=welcome")
+		}
+		// Открытая регистрация (флаг open_registration).
+		f := view.AccountForm{Open: true, Email: c.FormValue("email")}
+		if len(f.Email) > 254 {
+			f.Email = f.Email[:254]
+		}
 		if c.FormValue("adult") != "1" {
 			f.Error = "Подтвердите возраст и согласие с условиями."
 			return showRegister(c, http.StatusUnprocessableEntity, f)
 		}
-		stok, err := v.Register(ctx, tok, c.FormValue("password"), ip(c))
+		stok, err := v.RegisterOpen(ctx, f.Email, c.FormValue("password"), ip(c))
 		switch {
 		case errors.Is(err, viewer.ErrThrottled):
 			throttled(c)
@@ -277,18 +322,81 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		case errors.Is(err, viewer.ErrPassword):
 			f.Error = passwordLenMsg
 			return showRegister(c, http.StatusUnprocessableEntity, f)
-		case errors.Is(err, viewer.ErrToken):
-			return showRegister(c, http.StatusNotFound, view.AccountForm{Invalid: true})
+		case errors.Is(err, viewer.ErrEmail):
+			f.Error = "Неверный адрес электронной почты."
+			return showRegister(c, http.StatusUnprocessableEntity, f)
+		case errors.Is(err, viewer.ErrMail):
+			f.Error = "Регистрация временно недоступна. Попробуйте позже или попросите приглашение."
+			return showRegister(c, http.StatusServiceUnavailable, f)
 		case err != nil:
 			return err
 		}
+		if old := token(c); old != "" {
+			_ = v.Logout(ctx, old)
+		}
+		if stok != "" {
+			setCookie(c, stok, 0)
+			slog.Info("viewer open registered", "ip", ip(c))
+			return c.Redirect(http.StatusSeeOther, "/account?ok=checkmail")
+		}
+		// Занятый подтверждённый адрес — тот же ответ, без сессии.
+		return c.Redirect(http.StatusSeeOther, "/account/login?ok=checkmail")
+	}, mw...)
+
+	// Подтверждение email (ADR 0018).
+	e.GET("/account/email/confirm", func(c echo.Context) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		tok := link(c, "c")
+		stok, err := v.ConfirmEmail(ctx, tok)
 		setLink(c, "", "", -1)
+		if errors.Is(err, viewer.ErrToken) {
+			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true, CSRF: csrfTok(c)}))
+		}
+		if err != nil {
+			return err
+		}
 		if old := token(c); old != "" {
 			_ = v.Logout(ctx, old)
 		}
 		setCookie(c, stok, 0)
-		slog.Info("viewer registered", "ip", ip(c))
-		return c.Redirect(http.StatusSeeOther, "/account?ok=welcome")
+		return c.Redirect(http.StatusSeeOther, "/account?ok=confirmed")
+	}, mw...)
+	showResend := func(c echo.Context, code int, f view.AccountForm) error {
+		f.CSRF = csrfTok(c)
+		return render(c, code, templates.AccountConfirmResend(page("Подтверждение почты"), f))
+	}
+	e.GET("/account/confirm/resend", func(c echo.Context) error {
+		f := view.AccountForm{}
+		if c.QueryParam("ok") == "sent" {
+			f.Notice = "Если аккаунт ждёт подтверждения, мы отправили письмо со ссылкой."
+		}
+		return showResend(c, http.StatusOK, f)
+	}, mw...)
+	e.POST("/account/confirm/resend", func(c echo.Context) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		// Вошедший неподтверждённый — resend по сессии (без поля email).
+		if s, ok := viewerSession(c, d); ok && !s.Confirmed {
+			err := v.RequestConfirmSession(ctx, token(c))
+			if errors.Is(err, viewer.ErrThrottled) {
+				throttled(c)
+				return c.Redirect(http.StatusSeeOther, "/account?e=throttle")
+			}
+			if err != nil && !errors.Is(err, viewer.ErrNoSession) {
+				return err
+			}
+			return c.Redirect(http.StatusSeeOther, "/account?ok=resent")
+		}
+		err := v.RequestConfirm(ctx, c.FormValue("email"), ip(c))
+		if errors.Is(err, viewer.ErrThrottled) {
+			throttled(c)
+			return showResend(c, http.StatusTooManyRequests, view.AccountForm{Error: "Слишком много попыток. Попробуйте позже."})
+		}
+		if err != nil {
+			return err
+		}
+		return c.Redirect(http.StatusSeeOther, "/account/confirm/resend?ok=sent")
 	}, mw...)
 
 	showForgot := func(c echo.Context, code int, f view.AccountForm) error {
@@ -349,7 +457,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	}, mw...)
 
 	showHome := func(c echo.Context, code int, s viewer.Session, h view.AccountHome) error {
-		h.CSRF, h.Email, h.Nickname = csrfTok(c), s.Email, s.Nickname
+		h.CSRF, h.Email, h.Nickname, h.Confirmed = csrfTok(c), s.Email, s.Nickname, s.Confirmed
 		if h.NickInput == "" && code == http.StatusOK {
 			h.NickInput = s.Nickname
 		}
@@ -379,6 +487,12 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		switch c.QueryParam("ok") {
 		case "welcome":
 			h.Notice = "Аккаунт создан. Можно смотреть видео."
+		case "checkmail":
+			h.Notice = "Аккаунт создан. Подтвердите адрес по ссылке из письма — без этого видео недоступно."
+		case "confirmed":
+			h.Notice = "Адрес подтверждён. Можно смотреть видео."
+		case "resent":
+			h.Notice = "Если нужно, мы отправили письмо со ссылкой подтверждения ещё раз."
 		case "password":
 			h.Notice = "Пароль изменён. Другие входы завершены."
 		case "nick":
@@ -388,8 +502,11 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		case "others":
 			h.Notice = "Остальные сеансы завершены."
 		}
-		if c.QueryParam("e") == "session" {
+		switch c.QueryParam("e") {
+		case "session":
 			h.Error = "Такого сеанса нет или он уже завершён."
+		case "throttle":
+			h.Error = "Слишком много попыток. Попробуйте позже."
 		}
 		return showHome(c, http.StatusOK, s, h)
 	}, mw...)
@@ -555,7 +672,7 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 				By: r.CreatedBy, StateLabel: inviteStates[st], CanRevoke: st == "open"})
 		}
 		for _, r := range vs {
-			m.Viewers = append(m.Viewers, view.AdminViewer{ID: r.ID, Email: r.Email, Nickname: r.Nickname, Created: fmtTime(r.CreatedAt.Time), Disabled: r.Disabled, Sessions: r.ActiveSessions})
+			m.Viewers = append(m.Viewers, view.AdminViewer{ID: r.ID, Email: r.Email, Nickname: r.Nickname, Created: fmtTime(r.CreatedAt.Time), Disabled: r.Disabled, Confirmed: r.EmailConfirmed, Sessions: r.ActiveSessions})
 		}
 		return render(c, code, templates.AdminViewersPage(page("Зрители"), m))
 	}

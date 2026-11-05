@@ -12,12 +12,13 @@ import (
 
 // Flags — видимость элементов матрицы 1.3 (только то, что нужно шаблонам).
 type Flags struct {
-	SiteNotice bool
-	AuthUI     bool
-	Feedback   bool
-	I18nEN     bool
-	Articles   bool
-	Ratings    bool
+	SiteNotice       bool
+	AuthUI           bool
+	Feedback         bool
+	I18nEN           bool
+	Articles         bool
+	Ratings          bool
+	OpenRegistration bool // L3: форма регистрации без приглашения (ADR 0018)
 }
 
 // Card — карточка тайтла.

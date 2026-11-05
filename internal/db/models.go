@@ -390,6 +390,14 @@ type Studio struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ViewerEmailConfirmation struct {
+	TokenHash []byte
+	UserID    int64
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+}
+
 type ViewerInvite struct {
 	ID        int64
 	Email     string
@@ -429,6 +437,7 @@ type ViewerUser struct {
 	CreatedAt         pgtype.Timestamptz
 	PasswordChangedAt pgtype.Timestamptz
 	Nickname          pgtype.Text
+	EmailConfirmedAt  pgtype.Timestamptz
 }
 
 type ViewerWatchProgress struct {

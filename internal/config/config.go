@@ -63,7 +63,7 @@ type Config struct {
 	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, необязательно;
 	// пусто — строка контакта не выводится). Приёмка L1 требует его до публичного запуска.
 	ContactEmail string
-	// Почта для приглашений и сброса пароля (ADR 0014): APP_MAIL = "" (выключена) | smtp | outbox
+	// Почта для приглашений, подтверждения email и сброса пароля (ADR 0014/0018): APP_MAIL = "" (выключена) | smtp | outbox
 	// (только dev: письма файлами в APP_MAIL_OUTBOX). APP_MAIL_FROM — адрес отправителя.
 	Mail         string
 	MailFrom     string

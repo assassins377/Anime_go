@@ -44,6 +44,9 @@ func viewerOK(c echo.Context, d Deps) (who string, ok bool) {
 		return "", false
 	}
 	if s, ok := viewerSession(c, d); ok {
+		if !s.Confirmed {
+			return "", false
+		}
 		return fmt.Sprintf("v:%d", s.UserID), true
 	}
 	ck, err := c.Cookie(adminCookieName(d.SecureCookies))

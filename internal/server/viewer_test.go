@@ -28,10 +28,14 @@ type fakeViewers struct {
 	sessions  map[string]string // токен → email
 	invites   map[string]string // токен → email
 	resets    map[string]string
+	confirms  map[string]string // токен подтверждения → email
+	unconf    map[string]bool   // email → не подтверждён
 	throttle  bool
+	mailOff   bool
 	n         int
 	log       []string
 	resetReqs []string
+	confReqs  []string
 	sessIDs   map[string]int64           // токен → номер сессии (L3)
 	nicks     map[string]string          // email → никнейм (L3)
 	progress  map[int64]map[int64][2]int // зритель → серия → {позиция, длительность} (ADR 0017)
@@ -39,7 +43,7 @@ type fakeViewers struct {
 
 func newFakeViewers() *fakeViewers {
 	return &fakeViewers{pass: map[string]string{}, ids: map[string]int64{}, disabled: map[string]bool{}, sessions: map[string]string{},
-		invites: map[string]string{}, resets: map[string]string{}}
+		invites: map[string]string{}, resets: map[string]string{}, confirms: map[string]string{}, unconf: map[string]bool{}}
 }
 
 func (f *fakeViewers) tok() string {
@@ -75,7 +79,7 @@ func (f *fakeViewers) Session(_ context.Context, tok string) (viewer.Session, er
 	if !ok || f.disabled[e] {
 		return viewer.Session{}, viewer.ErrNoSession
 	}
-	return viewer.Session{ID: f.sid(tok), UserID: f.ids[e], Email: e, Nickname: f.nicks[e]}, nil
+	return viewer.Session{ID: f.sid(tok), UserID: f.ids[e], Email: e, Nickname: f.nicks[e], Confirmed: !f.unconf[e]}, nil
 }
 
 func (f *fakeViewers) Logout(_ context.Context, tok string) error {
@@ -110,6 +114,84 @@ func (f *fakeViewers) Register(_ context.Context, tok, pw, _ string) (string, er
 	t := f.tok()
 	f.sessions[t] = e
 	return t, nil
+}
+
+func (f *fakeViewers) RegisterOpen(_ context.Context, email, pw, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.mailOff {
+		return "", viewer.ErrMail
+	}
+	if len(pw) < 12 {
+		return "", viewer.ErrPassword
+	}
+	e := strings.ToLower(strings.TrimSpace(email))
+	if !strings.Contains(e, "@") {
+		return "", viewer.ErrEmail
+	}
+	if _, ok := f.pass[e]; ok {
+		if !f.unconf[e] {
+			return "", nil // confirmed exists — no session
+		}
+		f.pass[e] = pw
+	} else {
+		f.pass[e] = pw
+		f.ids[e] = int64(len(f.ids) + 1)
+		f.unconf[e] = true
+	}
+	ct := f.tok()
+	f.confirms[ct] = e
+	t := f.tok()
+	f.sessions[t] = e
+	return t, nil
+}
+
+func (f *fakeViewers) ConfirmEmail(_ context.Context, tok string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e, ok := f.confirms[tok]
+	if !ok {
+		return "", viewer.ErrToken
+	}
+	delete(f.confirms, tok)
+	delete(f.unconf, e)
+	t := f.tok()
+	f.sessions[t] = e
+	return t, nil
+}
+
+func (f *fakeViewers) CheckConfirm(_ context.Context, tok string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.confirms[tok]; !ok {
+		return viewer.ErrToken
+	}
+	return nil
+}
+
+func (f *fakeViewers) RequestConfirm(_ context.Context, email, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.confReqs = append(f.confReqs, email)
+	e := strings.ToLower(strings.TrimSpace(email))
+	if f.unconf[e] {
+		f.confirms[f.tok()] = e
+	}
+	return nil
+}
+
+func (f *fakeViewers) RequestConfirmSession(_ context.Context, tok string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e, ok := f.sessions[tok]
+	if !ok {
+		return viewer.ErrNoSession
+	}
+	if f.unconf[e] {
+		f.confirms[f.tok()] = e
+		f.confReqs = append(f.confReqs, e)
+	}
+	return nil
 }
 
 func (f *fakeViewers) RequestReset(_ context.Context, email, _ string) error {
@@ -214,7 +296,7 @@ func (f *fakeViewers) Viewers(context.Context) ([]db.ListViewersRow, error) {
 	defer f.mu.Unlock()
 	var out []db.ListViewersRow
 	for e, id := range f.ids {
-		out = append(out, db.ListViewersRow{ID: id, Email: e, Disabled: f.disabled[e], CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
+		out = append(out, db.ListViewersRow{ID: id, Email: e, Disabled: f.disabled[e], EmailConfirmed: !f.unconf[e], CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
 	}
 	return out, nil
 }

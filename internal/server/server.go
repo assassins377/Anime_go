@@ -101,12 +101,13 @@ type Deps struct {
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
 func ViewFlags(f flags.File) view.Flags {
 	return view.Flags{
-		SiteNotice: f.Enabled("site_notice"),
-		AuthUI:     f.Enabled("auth_ui"),
-		Feedback:   f.Enabled("feedback"),
-		I18nEN:     f.Enabled("i18n_en"),
-		Articles:   f.Enabled("articles"),
-		Ratings:    f.Enabled("ratings"),
+		SiteNotice:       f.Enabled("site_notice"),
+		AuthUI:           f.Enabled("auth_ui"),
+		Feedback:         f.Enabled("feedback"),
+		I18nEN:           f.Enabled("i18n_en"),
+		Articles:         f.Enabled("articles"),
+		Ratings:          f.Enabled("ratings"),
+		OpenRegistration: f.Enabled("open_registration"),
 	}
 }
 

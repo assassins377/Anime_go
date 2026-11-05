@@ -31,3 +31,8 @@ flags:
     level: L4
     default: false
     element: "Оценки ★ на карточках и блок «Топ по оценкам»"
+  open_registration:
+    level: L3
+    default: false
+    element: "Открытая регистрация (без приглашения); до включения — только invite"
+

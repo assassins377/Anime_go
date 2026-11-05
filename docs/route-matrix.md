@@ -89,8 +89,12 @@
 | `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса и неверного пароля | да | `APP_ADMIN` | L2 | staging |
 | `/account/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
 | `/account/invite` | GET | ссылка из письма (вне age gate): `?t=` переносится в HttpOnly cookie на час, 303 `/account/register` | — | `APP_ADMIN` | L2 | staging |
-| `/account/register` | GET | age gate; действующее приглашение из cookie, иначе 404 «ссылка недействительна» | — | `APP_ADMIN` | L2 | staging |
-| `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение гасится атомарно; согласие 18+ | да | `APP_ADMIN` | L2 | staging |
+| `/account/register` | GET | age gate; приглашение из cookie или (флаг `open_registration`) открытая форма; иначе 404 | — | `APP_ADMIN` | L2 | staging |
+| `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение или открытая регистрация (флаг); согласие 18+; без перечисления адресов | да | `APP_ADMIN` | L2 | staging |
+| `/account/confirm` | GET | ссылка из письма (вне age gate): `?t=` → cookie, 303 `/account/email/confirm` (ADR 0018) | — | `APP_ADMIN` | L3 | staging |
+| `/account/email/confirm` | GET | age gate; подтверждение из cookie, новая сессия, 303 `/account?ok=confirmed`; иначе 404 | — | `APP_ADMIN` | L3 | staging |
+| `/account/confirm/resend` | GET | age gate; форма повторной отправки письма подтверждения | — | `APP_ADMIN` | L3 | staging |
+| `/account/confirm/resend` | POST | age gate, Origin/Fetch Metadata, CSRF; один ответ для любого адреса; для вошедшего неподтверждённого — по сессии | да | `APP_ADMIN` | L3 | staging |
 | `/account/password/forgot` | GET | age gate | — | `APP_ADMIN` | L2 | staging |
 | `/account/password/forgot` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; один ответ для любого адреса | да | `APP_ADMIN` | L2 | staging |
 | `/account/reset` | GET | ссылка из письма (вне age gate): `?t=` переносится в HttpOnly cookie на час, 303 `/account/password/reset` | — | `APP_ADMIN` | L2 | staging |

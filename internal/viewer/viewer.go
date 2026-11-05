@@ -1,7 +1,7 @@
-// Package viewer — аккаунты зрителей по приглашению (L2, ADR 0014): приглашения, регистрация, вход,
-// сессии, сброс и смена пароля. Отдельно от администраторов (своя таблица, сессии и cookie).
-// Токены (сессии, приглашения, сброса) — 32 случайных байта; в БД только sha256. Ответы входа и
-// сброса не выдают, есть ли адрес; попытки резервируются атомарно в login_throttle до Argon2id.
+// Package viewer — аккаунты зрителей (L2 ADR 0014, L3 ADR 0016/0018): приглашения, открытая
+// регистрация за флагом, подтверждение email, вход, сессии, сброс и смена пароля.
+// Отдельно от администраторов. Токены — 32 случайных байта; в БД только sha256. Ответы входа,
+// сброса и resend не выдают, есть ли адрес; попытки — в login_throttle до Argon2id.
 package viewer
 
 import (
@@ -44,6 +44,8 @@ var (
 	ErrExists = errors.New("viewer: адрес уже зарегистрирован")
 	// ErrNotFound — нет такого приглашения/зрителя или действие уже выполнено.
 	ErrNotFound = errors.New("viewer: не найдено")
+	// ErrMail — почта не настроена (открытая регистрация без APP_MAIL).
+	ErrMail = errors.New("viewer: почта не настроена")
 )
 
 // DB — пул или соединение с транзакциями.
@@ -54,15 +56,17 @@ type DB interface {
 
 // Policy — сроки и лимиты; нули — значения по умолчанию.
 type Policy struct {
-	SessionTTL  time.Duration // абсолютный срок сессии (30 дней)
-	IdleTimeout time.Duration // простой (7 дней)
-	InviteTTL   time.Duration // срок приглашения (7 дней)
-	ResetTTL    time.Duration // срок ссылки сброса (1 час)
-	Window      time.Duration // окно счётчиков (15 минут)
-	IPLimit     int           // попыток входа с адреса за окно (20)
-	EmailLimit  int           // неудачных входов на адрес за окно (5)
-	FormLimit   int           // регистраций, запросов и применений сброса с адреса за окно (10)
-	ResetLimit  int           // писем сброса на адрес за окно (3); сверх — молча не отправляется
+	SessionTTL   time.Duration // абсолютный срок сессии (30 дней)
+	IdleTimeout  time.Duration // простой (7 дней)
+	InviteTTL    time.Duration // срок приглашения (7 дней)
+	ResetTTL     time.Duration // срок ссылки сброса (1 час)
+	Window       time.Duration // окно счётчиков (15 минут)
+	IPLimit      int           // попыток входа с адреса за окно (20)
+	EmailLimit   int           // неудачных входов на адрес за окно (5)
+	FormLimit    int           // регистраций, запросов и применений сброса/подтверждения с адреса за окно (10)
+	ResetLimit   int           // писем сброса на адрес за окно (3); сверх — молча не отправляется
+	ConfirmTTL   time.Duration // срок ссылки подтверждения email (48 часов)
+	ConfirmLimit int           // писем подтверждения на адрес за окно (3); сверх — молча
 }
 
 func (p Policy) withDefaults() Policy {
@@ -80,11 +84,13 @@ func (p Policy) withDefaults() Policy {
 	def(&p.IdleTimeout, 7*24*time.Hour)
 	def(&p.InviteTTL, 7*24*time.Hour)
 	def(&p.ResetTTL, time.Hour)
+	def(&p.ConfirmTTL, 48*time.Hour)
 	def(&p.Window, 15*time.Minute)
 	defi(&p.IPLimit, 20)
 	defi(&p.EmailLimit, 5)
 	defi(&p.FormLimit, 10)
 	defi(&p.ResetLimit, 3)
+	defi(&p.ConfirmLimit, 3)
 	return p
 }
 
@@ -113,10 +119,11 @@ type Service struct {
 
 // Session — действующая сессия зрителя.
 type Session struct {
-	ID       int64 // viewer_sessions.id — номер текущей сессии
-	UserID   int64
-	Email    string
-	Nickname string // пусто — не задан
+	ID        int64 // viewer_sessions.id — номер текущей сессии
+	UserID    int64
+	Email     string
+	Nickname  string // пусто — не задан
+	Confirmed bool   // email подтверждён (приглашение или ссылка); иначе HLS закрыт
 }
 
 // Invite — созданное приглашение.
@@ -136,8 +143,9 @@ func NormalizeEmail(s string) (string, bool) {
 
 // Paths — адреса страниц для ссылок в письмах.
 const (
-	InvitePath = "/account/invite"
-	ResetPath  = "/account/reset"
+	InvitePath  = "/account/invite"
+	ResetPath   = "/account/reset"
+	ConfirmPath = "/account/confirm"
 )
 
 func (s Service) now() time.Time {
@@ -362,7 +370,7 @@ func (s Service) Register(ctx context.Context, tok, password, ip string) (string
 		if err != nil {
 			return err
 		}
-		uid, err := q.CreateViewerUser(ctx, db.CreateViewerUserParams{Email: inv.Email, PasswordHash: hash})
+		uid, err := q.CreateViewerUser(ctx, db.CreateViewerUserParams{Email: inv.Email, PasswordHash: hash, EmailConfirmedAt: ts(s.now())})
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" {
 			return ErrToken
@@ -473,7 +481,7 @@ func (s Service) Session(ctx context.Context, tok string) (Session, error) {
 			return Session{}, fmt.Errorf("viewer: touch: %w", err)
 		}
 	}
-	return Session{ID: r.ID, UserID: r.UserID, Email: r.Email, Nickname: r.Nickname}, nil
+	return Session{ID: r.ID, UserID: r.UserID, Email: r.Email, Nickname: r.Nickname, Confirmed: r.EmailConfirmed}, nil
 }
 
 // Logout отзывает сессию (идемпотентно).
