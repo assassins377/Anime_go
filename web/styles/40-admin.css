@@ -93,3 +93,13 @@
 .account-current{margin-left:var(--space-2);font-size:.85em;color:var(--color-accent,#c2185b)}
 .account-link{max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:480px){.account-session{flex-direction:column;align-items:stretch}.account-session .inline-form button{width:100%}}
+/* История просмотра (ADR 0017; макет preview/history.html) */
+.history-list{list-style:none;margin:var(--space-3) 0;padding:0;display:grid;gap:var(--space-2)}
+.history-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1) var(--space-3);align-items:center;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-md)}
+.history-item a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.history-meta{font-size:var(--fs-sm);color:var(--color-muted);white-space:nowrap}
+.history-bar{grid-column:1/-1;width:100%;height:4px;border:0;border-radius:var(--radius-pill);background:var(--color-line);appearance:none;-webkit-appearance:none}
+.history-bar::-webkit-progress-bar{background:var(--color-line);border-radius:var(--radius-pill)}
+.history-bar::-webkit-progress-value{background:var(--color-accent);border-radius:var(--radius-pill)}
+.history-bar::-moz-progress-bar{background:var(--color-accent);border-radius:var(--radius-pill)}
+.history-item .meta{grid-column:1/-1;font-size:var(--fs-sm)}

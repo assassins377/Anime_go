@@ -17,6 +17,7 @@ import (
 
 	dbfiles "goanime/db"
 	"goanime/internal/auth"
+	"goanime/internal/catalog"
 	"goanime/internal/db"
 	"goanime/internal/manage"
 	"goanime/internal/server"
@@ -128,7 +129,7 @@ func TestIDORRealStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := server.New(server.Deps{DB: app, Admin: authSvc, AdminCatalog: manage.Service{DB: app}, AdminRights: ms, AdminMedia: ms,
+	h := server.New(server.Deps{DB: app, Pages: catalog.Service{Q: db.New(app)}, Admin: authSvc, AdminCatalog: manage.Service{DB: app}, AdminRights: ms, AdminMedia: ms,
 		Viewers: vs, AdminViewers: vs, Playback: ms, HLS: root, BaseURL: "http://example.com"})
 
 	// Два зрителя по приглашениям, каждый входит в своём «браузере».
@@ -226,6 +227,64 @@ func TestIDORRealStack(t *testing.T) {
 		if r := a.do(http.MethodGet, p, nil); r.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, r.Code)
 		}
+	}
+	// 3а. Прогресс и история (ADR 0017): только свои; черновик и чужие id — 404; без заголовка — 403.
+	save := func(br *browser, epID int64, pos string, hdr bool) int {
+		r := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/account/progress/%d", epID), strings.NewReader(url.Values{"pos": {pos}, "dur": {"1440"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", "http://example.com")
+		if hdr {
+			r.Header.Set("X-HP-Progress", "1")
+		}
+		server.Adult(r)
+		for _, c := range br.cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := save(a, ep, "300", false); c != http.StatusForbidden {
+		t.Fatalf("прогресс без заголовка: %d", c)
+	}
+	if c := save(guest, ep, "300", true); c != http.StatusForbidden {
+		t.Fatalf("прогресс гостя: %d", c)
+	}
+	if c := save(a, draft, "300", true); c != http.StatusNotFound {
+		t.Fatalf("прогресс черновика: %d", c)
+	}
+	if c := save(a, ep, "300", true); c != http.StatusNoContent {
+		t.Fatalf("прогресс A: %d", c)
+	}
+	if c := save(b, ep, "45", true); c != http.StatusNoContent {
+		t.Fatalf("прогресс B: %d", c)
+	}
+	var posA, posB int
+	_ = owner.QueryRow(ctx, `SELECT position_sec FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&posA)
+	_ = owner.QueryRow(ctx, `SELECT position_sec FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["b@example.com"], ep).Scan(&posB)
+	if posA != 300 || posB != 45 {
+		t.Fatalf("прогресс смешался: A=%d B=%d", posA, posB)
+	}
+	epPath := ""
+	_ = owner.QueryRow(ctx, `SELECT '/anime/' || a.slug || '/episodes/' || e.number FROM episodes e JOIN anime a ON a.id = e.anime_id WHERE e.id = $1`, ep).Scan(&epPath)
+	if body := a.do(http.MethodGet, epPath, nil).Body.String(); !strings.Contains(body, `data-resume="300"`) {
+		t.Fatalf("A: нет продолжения с 300 на %s", epPath)
+	}
+	if body := b.do(http.MethodGet, fmt.Sprintf("/account/history?user_id=%d", ids["a@example.com"]), nil).Body.String(); !strings.Contains(body, "0:45") || strings.Contains(body, "5:00") {
+		t.Fatal("B видит историю A")
+	}
+	tok = b.csrf("/account/history")
+	if r := b.do(http.MethodPost, "/account/history/clear", url.Values{"_csrf": {tok}, "user_id": {fmt.Sprint(ids["a@example.com"])}}); r.Code != http.StatusSeeOther {
+		t.Fatalf("очистка B: %d", r.Code)
+	}
+	var left int
+	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["a@example.com"]).Scan(&left)
+	if left != 1 {
+		t.Fatalf("очистка B задела A: %d", left)
+	}
+	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["b@example.com"]).Scan(&left)
+	if left != 0 {
+		t.Fatalf("очистка B: осталось %d", left)
 	}
 	// Отзыв сессий B администратором: B — 403 сразу, A — без изменений.
 	if _, err := vs.RevokeSessions(ctx, viewer.Actor{Name: "owner"}, ids["b@example.com"]); err != nil {

@@ -90,6 +90,8 @@ type Deps struct {
 	Viewers      ViewerAuth
 	AdminViewers AdminViewers
 	MailOn       bool
+	// Watch — прогресс и история просмотра (ADR 0017); nil — берётся из Viewers, если он умеет.
+	Watch WatchHistory
 	// HLSLimiter — лимит запросов HLS на сессию/IP (nil — без лимита).
 	HLSLimiter *ratelimit.Limiter
 	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, проверен config); пусто — не выводится.
@@ -126,6 +128,11 @@ func New(d Deps) *echo.Echo {
 	}
 	if d.QueryTimeout <= 0 {
 		d.QueryTimeout = 3 * time.Second
+	}
+	if d.Watch == nil {
+		if w, ok := d.Viewers.(WatchHistory); ok {
+			d.Watch = w
+		}
 	}
 	vf := ViewFlags(d.Flags)
 	e := echo.New()

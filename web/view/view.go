@@ -363,6 +363,10 @@ type Player struct {
 	State string
 	Src   string
 	Login string // вход зрителя с возвратом на серию (гость; ADR 0014)
+	// Resume — с какой секунды продолжить (0 — с начала); SaveURL — куда player.js сохраняет
+	// позицию (только зритель; ADR 0017).
+	Resume  int
+	SaveURL string
 }
 
 // SplitAltTitles — строки поля alt_titles (по одной на строку) без пустых.

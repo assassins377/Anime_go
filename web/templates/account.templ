@@ -2,6 +2,7 @@ package templates
 
 import (
 	"fmt"
+	"strconv"
 
 	"goanime/web/view"
 )
@@ -128,6 +129,8 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required/>
 				<button type="submit">Сменить пароль</button>
 			</form>
+			<h2>История просмотра</h2>
+			<p><a href="/account/history">Открыть историю</a> — серии, которые вы смотрели, и где остановились. Видна только вам.</p>
 			<h2>Где выполнен вход</h2>
 			<ul class="account-sessions">
 				for _, s := range h.Sessions {
@@ -162,6 +165,44 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
 				<button type="submit" class="auth-secondary">Выйти на всех устройствах</button>
 			</form>
+		</div>
+	}
+}
+
+// HistoryPage — история просмотра (L3, ADR 0017; макет preview/history.html). Приватна.
+templ HistoryPage(p view.Page, h view.HistoryPage) {
+	@Layout(p) {
+		<div class="auth-box account-box history-box">
+			<h1>История просмотра</h1>
+			if h.Notice != "" {
+				<p class="admin-notice" role="status">{ h.Notice }</p>
+			}
+			if len(h.Items) == 0 {
+				<p class="meta">История пуста.</p>
+			} else {
+				<ul class="notes history-list">
+					for _, it := range h.Items {
+						<li class="history-item">
+							<a href={ templ.SafeURL(it.URL) }>{ it.Title } · серия { strconv.Itoa(it.Number) }</a>
+							<span class="history-meta">
+								if it.Done {
+									просмотрено
+								} else {
+									{ it.At } · { strconv.Itoa(it.Percent) }%
+								}
+							</span>
+							<progress class="history-bar" max="100" value={ strconv.Itoa(it.Percent) } aria-hidden="true"></progress>
+							<span class="meta"><time>{ it.When }</time> UTC</span>
+						</li>
+					}
+				</ul>
+				<form method="post" action="/account/history/clear" class="auth-form">
+					<input type="hidden" name="_csrf" value={ h.CSRF }/>
+					<button type="submit" class="auth-secondary">Очистить всю историю</button>
+				</form>
+			}
+			<p class="fine">История приватна: её видите только вы.</p>
+			<p><a href="/account">← Аккаунт</a></p>
 		</div>
 	}
 }

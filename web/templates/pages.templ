@@ -103,7 +103,16 @@ templ Episode(p view.Page, e view.EpisodePage) {
 templ player(pl view.Player) {
 	switch pl.State {
 		case view.PlayerReady:
-			<section class="player" data-hls-player data-src={ pl.Src } aria-label="Видео">
+			<section
+				class="player"
+				data-hls-player
+				data-src={ pl.Src }
+				if pl.SaveURL != "" {
+					data-save={ pl.SaveURL }
+					data-resume={ strconv.Itoa(pl.Resume) }
+				}
+				aria-label="Видео"
+			>
 				<video controls playsinline preload="metadata" width="1280" height="720"></video>
 				<div class="player-bar">
 					<label for="player-q">Качество</label>
@@ -111,6 +120,9 @@ templ player(pl view.Player) {
 						<option>Авто</option>
 					</select>
 					<p class="player-status" data-status role="status">Для просмотра нужен JavaScript.</p>
+					if pl.Resume > 0 {
+						<button type="button" class="player-restart" data-restart hidden>С начала</button>
+					}
 				</div>
 			</section>
 			<script src={ view.HLSJS } integrity={ view.HLSJSIntegrity } crossorigin="anonymous" defer></script>

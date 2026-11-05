@@ -101,6 +101,9 @@
 | `/account/sessions/{id}/revoke` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; только своя сессия (`id` + `user_id` в одном UPDATE), чужой/неверный номер — как несуществующий | да | `APP_ADMIN` | L3 | staging |
 | `/account/sessions/revoke-others` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; завершить все свои сессии, кроме текущей | да | `APP_ADMIN` | L3 | staging |
 | `/account/logout-all` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; выход на всех устройствах, включая текущее | да | `APP_ADMIN` | L3 | staging |
+| `/account/history` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); свои последние просмотры (до 50, только опубликованное), `no-store`, noindex (ADR 0017) | — | `APP_ADMIN` | L3 | staging |
+| `/account/history/clear` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия зрителя; удаляет только свой прогресс | да | `APP_ADMIN` | L3 | staging |
+| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия зрителя (нет → 403); лимит частоты; только серия, которую можно смотреть (иначе 404); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
 | `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |

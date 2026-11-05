@@ -1,6 +1,9 @@
 package view
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // AccountForm — формы аккаунта зрителя: вход, регистрация, сброс (ADR 0014).
 type AccountForm struct {
@@ -80,4 +83,34 @@ func WithViewerName(ctx context.Context, name string) context.Context {
 func ViewerName(ctx context.Context) string {
 	n, _ := ctx.Value(viewerNameKey{}).(string)
 	return n
+}
+
+// HistoryPage — /account/history (L3, ADR 0017).
+type HistoryPage struct {
+	CSRF   string
+	Notice string
+	Items  []HistoryItem
+}
+
+// HistoryItem — строка истории: серия, доля просмотренного, позиция, время (UTC).
+type HistoryItem struct {
+	URL     string
+	Title   string
+	Number  int
+	Percent int
+	At      string
+	Done    bool
+	When    string
+}
+
+// Clock — секунды как «м:сс» или «ч:мм:сс».
+func Clock(sec int) string {
+	if sec < 0 {
+		sec = 0
+	}
+	h, m, s := sec/3600, sec/60%60, sec%60
+	if h > 0 {
+		return fmt.Sprintf("%d:%02d:%02d", h, m, s)
+	}
+	return fmt.Sprintf("%d:%02d", m, s)
 }

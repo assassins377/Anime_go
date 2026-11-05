@@ -1,0 +1,119 @@
+package viewer
+
+// Продолжение просмотра и история (L3, этап 2; ADR 0017). Владелец — только из токена сессии:
+// номер серии из запроса используется вместе с user_id сессии, чужой прогресс прочитать или
+// переписать нельзя. Сохраняется только прогресс серии, которую сейчас можно смотреть.
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"goanime/internal/db"
+)
+
+// MaxMediaSec — верхняя граница позиции и длительности (сутки), как CHECK в миграции 00018.
+const MaxMediaSec = 86400
+
+// HistoryLimit — сколько последних просмотров показывать.
+const HistoryLimit = 50
+
+// ErrProgress — позиция или длительность вне допустимого диапазона.
+var ErrProgress = errors.New("viewer: неверный прогресс")
+
+// HistoryItem — строка истории просмотра.
+type HistoryItem struct {
+	EpisodeID  int64
+	AnimeSlug  string
+	AnimeTitle string
+	Number     int
+	Position   int
+	Duration   int
+	Updated    time.Time
+}
+
+// SaveProgress — запомнить позицию серии. ErrNotFound — серию сейчас нельзя смотреть
+// (не опубликована, нет HLS или прав), ErrProgress — значения вне диапазона.
+func (s Service) SaveProgress(ctx context.Context, tok string, episodeID int64, pos, dur int) error {
+	if episodeID <= 0 || pos < 0 || dur < 0 || pos > MaxMediaSec || dur > MaxMediaSec {
+		return ErrProgress
+	}
+	if dur > 0 && pos > dur {
+		pos = dur
+	}
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return err
+	}
+	n, err := db.New(s.DB).UpsertWatchProgress(ctx, db.UpsertWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID, PositionSec: int32(pos), DurationSec: int32(dur)})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Progress — сохранённая позиция серии; нет записи — 0, 0, nil.
+func (s Service) Progress(ctx context.Context, tok string, episodeID int64) (pos, dur int, err error) {
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return 0, 0, err
+	}
+	r, err := db.New(s.DB).GetWatchProgress(ctx, db.GetWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, nil
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	return int(r.PositionSec), int(r.DurationSec), nil
+}
+
+// History — последние просмотры (до HistoryLimit), новые первыми; снятые с публикации не показываются.
+func (s Service) History(ctx context.Context, tok string) ([]HistoryItem, error) {
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.New(s.DB).ListWatchHistory(ctx, db.ListWatchHistoryParams{UserID: se.UserID, Lim: HistoryLimit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]HistoryItem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, HistoryItem{EpisodeID: r.EpisodeID, AnimeSlug: r.AnimeSlug, AnimeTitle: r.AnimeTitle, Number: int(r.EpisodeNumber),
+			Position: int(r.PositionSec), Duration: int(r.DurationSec), Updated: r.UpdatedAt.Time})
+	}
+	return out, nil
+}
+
+// ClearHistory — удалить весь свой прогресс и историю.
+func (s Service) ClearHistory(ctx context.Context, tok string) (int64, error) {
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return 0, err
+	}
+	return db.New(s.DB).ClearWatchHistory(ctx, se.UserID)
+}
+
+// ResumeAt — с какой секунды продолжить: только если просмотрено хотя бы 10 с и до конца
+// осталось больше 30 с (досмотренная серия начинается сначала).
+func ResumeAt(pos, dur int) int {
+	if pos < 10 || (dur > 0 && pos > dur-30) {
+		return 0
+	}
+	return pos
+}
+
+// Percent — доля просмотренного, 0–100 (длительность неизвестна — 0).
+func Percent(pos, dur int) int {
+	if dur <= 0 {
+		return 0
+	}
+	p := pos * 100 / dur
+	return min(max(p, 0), 100)
+}

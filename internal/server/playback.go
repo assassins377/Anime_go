@@ -147,7 +147,9 @@ func playerFor(c echo.Context, d Deps, episodeID int64) view.Player {
 	if _, err := d.Playback.PlayableHLS(ctx, episodeID); err != nil {
 		return view.Player{State: view.PlayerNotReady}
 	}
-	return view.Player{State: view.PlayerReady, Src: fmt.Sprintf("%s%d/master.m3u8", HLSPrefix, episodeID)}
+	pl := view.Player{State: view.PlayerReady, Src: fmt.Sprintf("%s%d/master.m3u8", HLSPrefix, episodeID)}
+	pl.Resume, pl.SaveURL = resumeFor(c, d, episodeID)
+	return pl
 }
 
 // OpenHLS — каталог HLS для чтения (APP_HLS_DIR); пустой путь — nil.

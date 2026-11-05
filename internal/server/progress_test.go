@@ -1,0 +1,199 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"goanime/internal/viewer"
+)
+
+// Fake прогресса (ADR 0017): по зрителю и серии; смотреть можно только серию 1 (как fakePlayback).
+func (f *fakeViewers) uid(tok string) (int64, bool) {
+	e, ok := f.sessions[tok]
+	if !ok || f.disabled[e] {
+		return 0, false
+	}
+	return f.ids[e], true
+}
+
+func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos, dur int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if pos < 0 || dur < 0 || pos > viewer.MaxMediaSec || dur > viewer.MaxMediaSec {
+		return viewer.ErrProgress
+	}
+	u, ok := f.uid(tok)
+	if !ok {
+		return viewer.ErrNoSession
+	}
+	if ep != 1 {
+		return viewer.ErrNotFound
+	}
+	if f.progress == nil {
+		f.progress = map[int64]map[int64][2]int{}
+	}
+	if f.progress[u] == nil {
+		f.progress[u] = map[int64][2]int{}
+	}
+	f.progress[u][ep] = [2]int{pos, dur}
+	return nil
+}
+
+func (f *fakeViewers) Progress(_ context.Context, tok string, ep int64) (int, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.uid(tok)
+	if !ok {
+		return 0, 0, viewer.ErrNoSession
+	}
+	p := f.progress[u][ep]
+	return p[0], p[1], nil
+}
+
+func (f *fakeViewers) History(_ context.Context, tok string) ([]viewer.HistoryItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.uid(tok)
+	if !ok {
+		return nil, viewer.ErrNoSession
+	}
+	var out []viewer.HistoryItem
+	for ep, p := range f.progress[u] {
+		out = append(out, viewer.HistoryItem{EpisodeID: ep, AnimeSlug: "lantern", AnimeTitle: "Фонарь <b>", Number: int(ep), Position: p[0], Duration: p[1], Updated: time.Unix(0, 0)})
+	}
+	return out, nil
+}
+
+func (f *fakeViewers) ClearHistory(_ context.Context, tok string) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.uid(tok)
+	if !ok {
+		return 0, viewer.ErrNoSession
+	}
+	n := int64(len(f.progress[u]))
+	delete(f.progress, u)
+	return n, nil
+}
+
+var progressHdr = map[string]string{"Origin": "http://example.com", "Sec-Fetch-Site": "same-origin", progressHeader: "1"}
+
+func TestWatchProgressSaveGuards(t *testing.T) {
+	c, fv := viewerClient(t, nil)
+	fv.add("a@example.com", "correct horse battery")
+	form := url.Values{"pos": {"120"}, "dur": {"1440"}}
+	if r := c.post("/account/progress/1", form, progressHdr); r.Code != http.StatusForbidden {
+		t.Fatalf("гость: %d", r.Code)
+	}
+	c.viewerLogin("a@example.com", "correct horse battery", "")
+	for name, h := range map[string]map[string]string{
+		"без заголовка":  {"Origin": "http://example.com"},
+		"без Origin":     {progressHeader: "1"},
+		"чужой Origin":   {"Origin": "https://evil.example", progressHeader: "1"},
+		"cross-site":     {"Origin": "http://example.com", "Sec-Fetch-Site": "cross-site", progressHeader: "1"},
+		"same-site":      {"Origin": "http://example.com", "Sec-Fetch-Site": "same-site", progressHeader: "1"},
+		"Origin null":    {"Origin": "null", progressHeader: "1"},
+		"заголовок не 1": {"Origin": "http://example.com", progressHeader: "yes"},
+	} {
+		if r := c.post("/account/progress/1", form, h); r.Code != http.StatusForbidden {
+			t.Errorf("%s: %d", name, r.Code)
+		}
+	}
+	if len(fv.progress) != 0 {
+		t.Fatal("сохранено в обход проверок")
+	}
+	for _, bad := range []url.Values{{"pos": {"-1"}, "dur": {"10"}}, {"pos": {"x"}, "dur": {"10"}}, {"pos": {"10"}}, {"pos": {"99999999"}, "dur": {"1"}}} {
+		if r := c.post("/account/progress/1", bad, progressHdr); r.Code != http.StatusBadRequest {
+			t.Errorf("%v: %d", bad, r.Code)
+		}
+	}
+	for _, p := range []string{"/account/progress/2", "/account/progress/01", "/account/progress/0", "/account/progress/abc"} {
+		if r := c.post(p, form, progressHdr); r.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, r.Code)
+		}
+	}
+	r := c.post("/account/progress/1", form, progressHdr)
+	if r.Code != http.StatusNoContent || r.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("сохранение: %d %q", r.Code, r.Header().Get("Cache-Control"))
+	}
+	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{120, 1440} {
+		t.Fatalf("%v", fv.progress)
+	}
+}
+
+func TestWatchProgressResumeAndHistory(t *testing.T) {
+	c, fv := viewerClient(t, nil)
+	fv.add("a@example.com", "correct horse battery")
+	fv.add("b@example.com", "correct horse battery")
+	c.viewerLogin("a@example.com", "correct horse battery", "")
+	b := c.get("/anime/lantern/episodes/1").Body.String()
+	if !strings.Contains(b, `data-save="/account/progress/1"`) || !strings.Contains(b, `data-resume="0"`) || strings.Contains(b, "data-restart") {
+		t.Fatalf("без прогресса:\n%s", b)
+	}
+	if r := c.post("/account/progress/1", url.Values{"pos": {"754"}, "dur": {"1440"}}, progressHdr); r.Code != http.StatusNoContent {
+		t.Fatal(r.Code)
+	}
+	r := c.get("/anime/lantern/episodes/1")
+	if b := r.Body.String(); !strings.Contains(b, `data-resume="754"`) || !strings.Contains(b, "data-restart") || r.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("продолжение:\n%s", b)
+	}
+	h := c.get("/account/history")
+	hb := h.Body.String()
+	if h.Code != 200 || h.Header().Get("Cache-Control") != "no-store" || !strings.Contains(hb, "12:34 · 52%") ||
+		!strings.Contains(hb, `href="/anime/lantern/episodes/1"`) || strings.Contains(hb, "<b>") || !strings.Contains(hb, "noindex") {
+		t.Fatalf("история: %d\n%s", h.Code, hb)
+	}
+	if !strings.Contains(c.get("/account").Body.String(), `href="/account/history"`) {
+		t.Error("нет ссылки на историю")
+	}
+
+	// Зритель B: своя пустая история, чужой прогресс не виден и не переписывается.
+	tb := fv.loginOther("b@example.com")
+	ca := c.cookies[viewerCookieSecure]
+	c.cookies[viewerCookieSecure] = &http.Cookie{Name: viewerCookieSecure, Value: tb}
+	if b := c.get("/account/history").Body.String(); strings.Contains(b, "/anime/lantern/episodes/1") {
+		t.Fatal("B видит историю A")
+	}
+	if b := c.get("/anime/lantern/episodes/1").Body.String(); !strings.Contains(b, `data-resume="0"`) {
+		t.Fatal("B получил позицию A")
+	}
+	_ = c.post("/account/progress/1", url.Values{"pos": {"30"}, "dur": {"1440"}}, progressHdr)
+	csrfB := csrfFrom(t, c.get("/account/history").Body.String())
+	_ = c.post("/account/history/clear", url.Values{"_csrf": {csrfB}}, nil)
+	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{754, 1440} {
+		t.Fatalf("B изменил прогресс A: %v", fv.progress)
+	}
+	c.cookies[viewerCookieSecure] = ca
+
+	// Очистка: без CSRF — 403, с CSRF — пусто.
+	if r := c.post("/account/history/clear", url.Values{}, nil); r.Code != http.StatusForbidden {
+		t.Fatalf("очистка без CSRF: %d", r.Code)
+	}
+	csrf := csrfFrom(t, c.get("/account/history").Body.String())
+	if r := c.post("/account/history/clear", url.Values{"_csrf": {csrf}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account/history?ok=cleared" {
+		t.Fatalf("очистка: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	if b := c.get("/account/history?ok=cleared").Body.String(); !strings.Contains(b, "История очищена.") || !strings.Contains(b, "История пуста.") {
+		t.Fatal("после очистки")
+	}
+	// Гость — на вход.
+	delete(c.cookies, viewerCookieSecure)
+	if r := c.get("/account/history"); r.Code != http.StatusSeeOther || !strings.HasPrefix(r.Header().Get("Location"), "/account/login") {
+		t.Fatalf("гость: %d", r.Code)
+	}
+}
+
+func TestResumeAtAndClock(t *testing.T) {
+	for _, tc := range [][3]int{{0, 100, 0}, {9, 100, 0}, {10, 100, 10}, {70, 100, 70}, {71, 100, 0}, {500, 0, 500}} {
+		if got := viewer.ResumeAt(tc[0], tc[1]); got != tc[2] {
+			t.Errorf("ResumeAt(%d,%d)=%d", tc[0], tc[1], got)
+		}
+	}
+	if viewer.Percent(754, 1440) != 52 || viewer.Percent(5, 0) != 0 || viewer.Percent(2000, 1000) != 100 {
+		t.Error("Percent")
+	}
+}

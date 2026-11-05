@@ -1,0 +1,31 @@
+-- Прогресс просмотра и история (L3, этап 2; ADR 0017). Владелец (user_id) всегда из сессии.
+
+-- Сохранение: только для серии, которую сейчас можно смотреть (как PlayableHLS). 0 строк — нельзя.
+-- name: UpsertWatchProgress :execrows
+INSERT INTO viewer_watch_progress (user_id, episode_id, position_sec, duration_sec)
+SELECT sqlc.arg(user_id), e.id, sqlc.arg(position_sec), sqlc.arg(duration_sec)
+FROM episodes e
+JOIN anime a ON a.id = e.anime_id
+JOIN media_sources s ON s.episode_id = e.id
+WHERE e.id = sqlc.arg(episode_id) AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL
+  AND episode_rights_ok(e.id)
+ON CONFLICT (user_id, episode_id) DO UPDATE
+  SET position_sec = EXCLUDED.position_sec, duration_sec = EXCLUDED.duration_sec, updated_at = now();
+
+-- name: GetWatchProgress :one
+SELECT position_sec, duration_sec FROM viewer_watch_progress
+WHERE user_id = sqlc.arg(user_id) AND episode_id = sqlc.arg(episode_id);
+
+-- Последние просмотры: только опубликованные серии опубликованных тайтлов (снятое не всплывает).
+-- name: ListWatchHistory :many
+SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
+       e.number AS episode_number, a.slug AS anime_slug, a.title AS anime_title
+FROM viewer_watch_progress p
+JOIN episodes e ON e.id = p.episode_id
+JOIN anime a ON a.id = e.anime_id
+WHERE p.user_id = sqlc.arg(user_id) AND e.status = 'published' AND a.status = 'published'
+ORDER BY p.updated_at DESC, p.episode_id DESC
+LIMIT sqlc.arg(lim);
+
+-- name: ClearWatchHistory :execrows
+DELETE FROM viewer_watch_progress WHERE user_id = sqlc.arg(user_id);

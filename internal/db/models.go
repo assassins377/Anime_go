@@ -430,3 +430,11 @@ type ViewerUser struct {
 	PasswordChangedAt pgtype.Timestamptz
 	Nickname          pgtype.Text
 }
+
+type ViewerWatchProgress struct {
+	UserID      int64
+	EpisodeID   int64
+	PositionSec int32
+	DurationSec int32
+	UpdatedAt   pgtype.Timestamptz
+}

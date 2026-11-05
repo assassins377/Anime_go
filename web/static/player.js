@@ -17,6 +17,44 @@
     o.textContent = label;
     quality.appendChild(o);
   }
+  // Продолжение просмотра (ADR 0017): позиция сохраняется на сервере только для вошедшего зрителя.
+  var save = box.getAttribute('data-save');
+  var resume = parseInt(box.getAttribute('data-resume') || '0', 10) || 0;
+  var restart = box.querySelector('[data-restart]');
+  if (save && (save.indexOf('/account/progress/') !== 0)) save = null;
+  function clock(t) {
+    t = Math.floor(t); var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  if (resume > 0) {
+    video.addEventListener('loadedmetadata', function once() {
+      video.removeEventListener('loadedmetadata', once);
+      if (!video.duration || resume < video.duration - 5) {
+        video.currentTime = resume;
+        say('Продолжаем с ' + clock(resume) + '.');
+        if (restart) {
+          restart.hidden = false;
+          restart.addEventListener('click', function () { video.currentTime = 0; restart.hidden = true; say(''); });
+        }
+      }
+    });
+  }
+  if (save) {
+    var last = -1, lastAt = 0;
+    var send = function (keep) {
+      var pos = Math.floor(video.currentTime || 0), dur = Math.floor(isFinite(video.duration) ? video.duration : 0);
+      if (pos === last || (pos < 5 && last < 0)) return;
+      last = pos; lastAt = Date.now();
+      try {
+        fetch(save, { method: 'POST', credentials: 'same-origin', keepalive: !!keep,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-HP-Progress': '1' },
+          body: 'pos=' + pos + '&dur=' + dur }).catch(function () {});
+      } catch (e) { /* без сохранения */ }
+    };
+    video.addEventListener('timeupdate', function () { if (!video.paused && Date.now() - lastAt > 15000) send(false); });
+    video.addEventListener('pause', function () { send(false); }); // в конце серии браузер тоже ставит паузу
+    window.addEventListener('pagehide', function () { send(true); });
+  }
   if (window.Hls && window.Hls.isSupported()) {
     var Hls = window.Hls;
     var hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 30 });

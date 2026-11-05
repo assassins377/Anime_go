@@ -430,6 +430,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			return f(c, s)
 		}
 	}
+	registerProgress(e, vf, d, mw, csrfTok)
 	e.POST("/account/nickname", withSession(func(c echo.Context, s viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()

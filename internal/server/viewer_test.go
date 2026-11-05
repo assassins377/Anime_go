@@ -32,8 +32,9 @@ type fakeViewers struct {
 	n         int
 	log       []string
 	resetReqs []string
-	sessIDs   map[string]int64  // токен → номер сессии (L3)
-	nicks     map[string]string // email → никнейм (L3)
+	sessIDs   map[string]int64           // токен → номер сессии (L3)
+	nicks     map[string]string          // email → никнейм (L3)
+	progress  map[int64]map[int64][2]int // зритель → серия → {позиция, длительность} (ADR 0017)
 }
 
 func newFakeViewers() *fakeViewers {

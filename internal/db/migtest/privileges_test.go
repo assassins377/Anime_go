@@ -49,7 +49,8 @@ var expectedAppPrivs = map[string]string{
 	"table:viewer_password_resets":    "SELECT,INSERT", // + UPDATE (used_at)
 	"sequence:viewer_users_id_seq":    "",
 	"sequence:viewer_invites_id_seq":  "",
-	"sequence:viewer_sessions_id_seq": "", // L3 (00017): identity, INSERT не требует USAGE
+	"sequence:viewer_sessions_id_seq": "",                     // L3 (00017): identity, INSERT не требует USAGE
+	"table:viewer_watch_progress":     "SELECT,INSERT,DELETE", // L3 (00018, ADR 0017): + UPDATE (position_sec, duration_sec, updated_at)
 	// Права на материал (00016, ADR 0015): не удаляются рантаймом; UPDATE только (state, state_reason, updated_at).
 	"table:content_rights":           "SELECT,INSERT",
 	"sequence:content_rights_id_seq": "",
