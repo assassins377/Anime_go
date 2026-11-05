@@ -67,17 +67,23 @@ func (q *Queries) CreateViewerReset(ctx context.Context, arg CreateViewerResetPa
 }
 
 const createViewerSession = `-- name: CreateViewerSession :exec
-INSERT INTO viewer_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)
+INSERT INTO viewer_sessions (token_hash, user_id, expires_at, device) VALUES ($1, $2, $3, $4)
 `
 
 type CreateViewerSessionParams struct {
 	TokenHash []byte
 	UserID    int64
 	ExpiresAt pgtype.Timestamptz
+	Device    string
 }
 
 func (q *Queries) CreateViewerSession(ctx context.Context, arg CreateViewerSessionParams) error {
-	_, err := q.db.Exec(ctx, createViewerSession, arg.TokenHash, arg.UserID, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, createViewerSession,
+		arg.TokenHash,
+		arg.UserID,
+		arg.ExpiresAt,
+		arg.Device,
+	)
 	return err
 }
 
@@ -199,14 +205,16 @@ func (q *Queries) GetViewerInvite(ctx context.Context, tokenHash []byte) (GetVie
 }
 
 const getViewerSession = `-- name: GetViewerSession :one
-SELECT s.user_id, u.email, s.created_at, s.last_seen_at, s.expires_at
+SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname, s.created_at, s.last_seen_at, s.expires_at
 FROM viewer_sessions s JOIN viewer_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled
 `
 
 type GetViewerSessionRow struct {
+	ID         int64
 	UserID     int64
 	Email      string
+	Nickname   string
 	CreatedAt  pgtype.Timestamptz
 	LastSeenAt pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
@@ -217,8 +225,10 @@ func (q *Queries) GetViewerSession(ctx context.Context, tokenHash []byte) (GetVi
 	row := q.db.QueryRow(ctx, getViewerSession, tokenHash)
 	var i GetViewerSessionRow
 	err := row.Scan(
+		&i.ID,
 		&i.UserID,
 		&i.Email,
+		&i.Nickname,
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
@@ -271,8 +281,55 @@ func (q *Queries) ListViewerInvites(ctx context.Context) ([]ListViewerInvitesRow
 	return items, nil
 }
 
+const listViewerSessions = `-- name: ListViewerSessions :many
+SELECT id, device, created_at, last_seen_at, expires_at FROM viewer_sessions
+WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() AND last_seen_at > $2
+ORDER BY last_seen_at DESC, id DESC
+LIMIT 50
+`
+
+type ListViewerSessionsParams struct {
+	UserID    int64
+	IdleAfter pgtype.Timestamptz
+}
+
+type ListViewerSessionsRow struct {
+	ID         int64
+	Device     string
+	CreatedAt  pgtype.Timestamptz
+	LastSeenAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+}
+
+// Свои действующие сессии (L3): владелец задаётся только сессией, а не формой.
+func (q *Queries) ListViewerSessions(ctx context.Context, arg ListViewerSessionsParams) ([]ListViewerSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listViewerSessions, arg.UserID, arg.IdleAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListViewerSessionsRow{}
+	for rows.Next() {
+		var i ListViewerSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Device,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listViewers = `-- name: ListViewers :many
-SELECT u.id, u.email, u.disabled, u.created_at,
+SELECT u.id, u.email, coalesce(u.nickname, '')::text AS nickname, u.disabled, u.created_at,
        (SELECT count(*) FROM viewer_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
 FROM viewer_users u ORDER BY u.id DESC
 LIMIT 200
@@ -281,6 +338,7 @@ LIMIT 200
 type ListViewersRow struct {
 	ID             int64
 	Email          string
+	Nickname       string
 	Disabled       bool
 	CreatedAt      pgtype.Timestamptz
 	ActiveSessions int32
@@ -298,6 +356,7 @@ func (q *Queries) ListViewers(ctx context.Context) ([]ListViewersRow, error) {
 		if err := rows.Scan(
 			&i.ID,
 			&i.Email,
+			&i.Nickname,
 			&i.Disabled,
 			&i.CreatedAt,
 			&i.ActiveSessions,
@@ -320,6 +379,44 @@ WHERE email = $1 AND used_at IS NULL AND revoked_at IS NULL
 // Отзыв прежних неиспользованных приглашений адреса при выдаче нового (действует только последнее).
 func (q *Queries) RevokeOpenViewerInvites(ctx context.Context, email string) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeOpenViewerInvites, email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeOtherViewerSessions = `-- name: RevokeOtherViewerSessions :execrows
+UPDATE viewer_sessions SET revoked_at = now()
+WHERE user_id = $1 AND token_hash <> $2 AND revoked_at IS NULL
+`
+
+type RevokeOtherViewerSessionsParams struct {
+	UserID int64
+	Keep   []byte
+}
+
+// Завершить все свои сессии, кроме текущей.
+func (q *Queries) RevokeOtherViewerSessions(ctx context.Context, arg RevokeOtherViewerSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOtherViewerSessions, arg.UserID, arg.Keep)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeOwnViewerSession = `-- name: RevokeOwnViewerSession :execrows
+UPDATE viewer_sessions SET revoked_at = now()
+WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
+`
+
+type RevokeOwnViewerSessionParams struct {
+	ID     int64
+	UserID int64
+}
+
+// Завершить одну свою сессию: чужой номер даёт 0 строк (как несуществующий).
+func (q *Queries) RevokeOwnViewerSession(ctx context.Context, arg RevokeOwnViewerSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOwnViewerSession, arg.ID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}
@@ -372,6 +469,24 @@ type SetViewerDisabledParams struct {
 
 func (q *Queries) SetViewerDisabled(ctx context.Context, arg SetViewerDisabledParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setViewerDisabled, arg.ID, arg.Disabled)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setViewerNickname = `-- name: SetViewerNickname :execrows
+UPDATE viewer_users SET nickname = $1 WHERE id = $2 AND NOT disabled
+`
+
+type SetViewerNicknameParams struct {
+	Nickname pgtype.Text
+	ID       int64
+}
+
+// Никнейм (L3): NULL — убрать. Уникальность без учёта регистра — индекс viewer_users_nickname_key.
+func (q *Queries) SetViewerNickname(ctx context.Context, arg SetViewerNicknameParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setViewerNickname, arg.Nickname, arg.ID)
 	if err != nil {
 		return 0, err
 	}

@@ -34,7 +34,11 @@ templ Layout(p view.Page) {
 							<a class="lang" href="/en">EN</a>
 						}
 						if p.Flags.AuthUI {
-							<a class="login" href="/account/login">Войти</a>
+							if name := headerViewer(ctx, p); name != "" {
+								<a class="login account-link" href="/account" title={ name }>{ name }</a>
+							} else {
+								<a class="login" href="/account/login">Войти</a>
+							}
 						}
 					</div>
 				</div>

@@ -138,6 +138,9 @@ func New(d Deps) *echo.Echo {
 	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{Limit: d.BodyLimit, Skipper: isPosterUpload}))
 	e.Use(securityHeaders(d.HSTS))
 	e.Use(ageGate)
+	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
+		e.Use(headerViewer(d))
+	}
 	e.HTTPErrorHandler = errorHandler(vf)
 
 	e.GET("/livez", func(c echo.Context) error {

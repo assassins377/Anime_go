@@ -1,6 +1,10 @@
 package templates
 
-import "goanime/web/view"
+import (
+	"fmt"
+
+	"goanime/web/view"
+)
 
 // Аккаунт зрителя (ADR 0014): страницы в общем макете, noindex, без кэша.
 templ accountMsg(f view.AccountForm) {
@@ -103,7 +107,18 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 			if h.Error != "" {
 				<p class="auth-error" role="alert">{ h.Error }</p>
 			}
-			<p>Электронная почта: <strong>{ h.Email }</strong></p>
+			<p class="account-email">Электронная почта: <strong>{ h.Email }</strong></p>
+			<h2>Никнейм</h2>
+			<form method="post" action="/account/nickname" class="auth-form">
+				<input type="hidden" name="_csrf" value={ h.CSRF }/>
+				if h.NickError != "" {
+					<p class="auth-error" role="alert" id="nick-error">{ h.NickError }</p>
+				}
+				<label for="nickname">Как вас называть на сайте</label>
+				<input id="nickname" name="nickname" type="text" autocomplete="nickname" autocapitalize="none" spellcheck="false" maxlength="24" value={ h.NickInput } aria-describedby="nick-hint"/>
+				<p class="meta" id="nick-hint">3–24 символа: буквы, цифры, «_», «-», «.». Виден только вам. Пустое поле — убрать никнейм.</p>
+				<button type="submit">Сохранить никнейм</button>
+			</form>
 			<h2>Смена пароля</h2>
 			<form method="post" action="/account/password" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
@@ -113,9 +128,39 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required/>
 				<button type="submit">Сменить пароль</button>
 			</form>
+			<h2>Где выполнен вход</h2>
+			<ul class="account-sessions">
+				for _, s := range h.Sessions {
+					<li class="account-session">
+						<div class="account-session-main">
+							<strong>{ s.Device }</strong>
+							if s.Current {
+								<span class="account-current">это устройство</span>
+							}
+							<div class="meta">вход <time>{ s.Created }</time> UTC · активность <time>{ s.LastSeen }</time> UTC</div>
+						</div>
+						if !s.Current {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/account/sessions/%d/revoke", s.ID)) } class="inline-form">
+								<input type="hidden" name="_csrf" value={ h.CSRF }/>
+								<button type="submit" class="auth-secondary">Завершить</button>
+							</form>
+						}
+					</li>
+				}
+			</ul>
+			if len(h.Sessions) > 1 {
+				<form method="post" action="/account/sessions/revoke-others" class="auth-form">
+					<input type="hidden" name="_csrf" value={ h.CSRF }/>
+					<button type="submit" class="auth-secondary">Завершить все другие сеансы</button>
+				</form>
+			}
 			<form method="post" action="/account/logout" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
 				<button type="submit" class="auth-secondary">Выйти</button>
+			</form>
+			<form method="post" action="/account/logout-all" class="auth-form">
+				<input type="hidden" name="_csrf" value={ h.CSRF }/>
+				<button type="submit" class="auth-secondary">Выйти на всех устройствах</button>
 			</form>
 		</div>
 	}

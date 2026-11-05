@@ -77,6 +77,8 @@ type Page struct {
 	Section string
 	// Description — meta description; пусто — по заголовку (Desc).
 	Description string
+	// Viewer — имя вошедшего зрителя для шапки (никнейм или «Аккаунт»); пусто — гость. Только при auth_ui.
+	Viewer string
 }
 
 // Desc — meta description страницы: Description (обрезанный до 160 символов) или описание по заголовку.

@@ -1,5 +1,7 @@
 package view
 
+import "context"
+
 // AccountForm — формы аккаунта зрителя: вход, регистрация, сброс (ADR 0014).
 type AccountForm struct {
 	CSRF   string
@@ -13,10 +15,23 @@ type AccountForm struct {
 
 // AccountHome — страница аккаунта: адрес, смена пароля, выход.
 type AccountHome struct {
-	CSRF   string
-	Email  string
-	Notice string
-	Error  string
+	CSRF      string
+	Email     string
+	Nickname  string // сохранённый никнейм
+	NickInput string // значение поля (после ошибки — введённое)
+	NickError string
+	Sessions  []AccountSession
+	Notice    string
+	Error     string
+}
+
+// AccountSession — строка списка своих сеансов (L3, ADR 0016).
+type AccountSession struct {
+	ID       int64
+	Device   string
+	Created  string
+	LastSeen string
+	Current  bool
 }
 
 // AdminViewers — раздел «Зрители»: приглашения и аккаунты.
@@ -48,7 +63,21 @@ type AdminInvite struct {
 type AdminViewer struct {
 	ID       int64
 	Email    string
+	Nickname string
 	Created  string
 	Disabled bool
 	Sessions int32
+}
+
+type viewerNameKey struct{}
+
+// WithViewerName — имя вошедшего зрителя для шапки (ставит middleware только при auth_ui).
+func WithViewerName(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, viewerNameKey{}, name)
+}
+
+// ViewerName — имя зрителя из контекста запроса; пусто — гость.
+func ViewerName(ctx context.Context) string {
+	n, _ := ctx.Value(viewerNameKey{}).(string)
+	return n
 }

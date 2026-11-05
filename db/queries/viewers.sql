@@ -42,6 +42,10 @@ SELECT id, email, password_hash, disabled FROM viewer_users WHERE email = $1;
 -- name: GetViewerByID :one
 SELECT id, email, password_hash, disabled FROM viewer_users WHERE id = $1;
 
+-- Никнейм (L3): NULL — убрать. Уникальность без учёта регистра — индекс viewer_users_nickname_key.
+-- name: SetViewerNickname :execrows
+UPDATE viewer_users SET nickname = sqlc.narg(nickname) WHERE id = sqlc.arg(id) AND NOT disabled;
+
 -- name: SetViewerPassword :execrows
 UPDATE viewer_users SET password_hash = $2, password_changed_at = now() WHERE id = $1;
 
@@ -49,17 +53,17 @@ UPDATE viewer_users SET password_hash = $2, password_changed_at = now() WHERE id
 UPDATE viewer_users SET disabled = $2 WHERE id = $1 AND disabled <> $2;
 
 -- name: ListViewers :many
-SELECT u.id, u.email, u.disabled, u.created_at,
+SELECT u.id, u.email, coalesce(u.nickname, '')::text AS nickname, u.disabled, u.created_at,
        (SELECT count(*) FROM viewer_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
 FROM viewer_users u ORDER BY u.id DESC
 LIMIT 200;
 
 -- name: CreateViewerSession :exec
-INSERT INTO viewer_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3);
+INSERT INTO viewer_sessions (token_hash, user_id, expires_at, device) VALUES ($1, $2, $3, $4);
 
 -- Действующая сессия: не отозвана, учётка не заблокирована (сроки проверяет код).
 -- name: GetViewerSession :one
-SELECT s.user_id, u.email, s.created_at, s.last_seen_at, s.expires_at
+SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname, s.created_at, s.last_seen_at, s.expires_at
 FROM viewer_sessions s JOIN viewer_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled;
 
@@ -68,6 +72,23 @@ UPDATE viewer_sessions SET last_seen_at = now() WHERE token_hash = $1 AND revoke
 
 -- name: RevokeViewerSession :exec
 UPDATE viewer_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;
+
+-- Свои действующие сессии (L3): владелец задаётся только сессией, а не формой.
+-- name: ListViewerSessions :many
+SELECT id, device, created_at, last_seen_at, expires_at FROM viewer_sessions
+WHERE user_id = sqlc.arg(user_id) AND revoked_at IS NULL AND expires_at > now() AND last_seen_at > sqlc.arg(idle_after)
+ORDER BY last_seen_at DESC, id DESC
+LIMIT 50;
+
+-- Завершить одну свою сессию: чужой номер даёт 0 строк (как несуществующий).
+-- name: RevokeOwnViewerSession :execrows
+UPDATE viewer_sessions SET revoked_at = now()
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND revoked_at IS NULL;
+
+-- Завершить все свои сессии, кроме текущей.
+-- name: RevokeOtherViewerSessions :execrows
+UPDATE viewer_sessions SET revoked_at = now()
+WHERE user_id = sqlc.arg(user_id) AND token_hash <> sqlc.arg(keep) AND revoked_at IS NULL;
 
 -- Отзыв всех сессий зрителя (смена/сброс пароля, блокировка, решение администратора).
 -- name: RevokeViewerSessions :execrows

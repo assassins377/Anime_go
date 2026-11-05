@@ -32,6 +32,8 @@ type fakeViewers struct {
 	n         int
 	log       []string
 	resetReqs []string
+	sessIDs   map[string]int64  // токен → номер сессии (L3)
+	nicks     map[string]string // email → никнейм (L3)
 }
 
 func newFakeViewers() *fakeViewers {
@@ -72,7 +74,7 @@ func (f *fakeViewers) Session(_ context.Context, tok string) (viewer.Session, er
 	if !ok || f.disabled[e] {
 		return viewer.Session{}, viewer.ErrNoSession
 	}
-	return viewer.Session{UserID: f.ids[e], Email: e}, nil
+	return viewer.Session{ID: f.sid(tok), UserID: f.ids[e], Email: e, Nickname: f.nicks[e]}, nil
 }
 
 func (f *fakeViewers) Logout(_ context.Context, tok string) error {

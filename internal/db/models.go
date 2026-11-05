@@ -417,6 +417,8 @@ type ViewerSession struct {
 	LastSeenAt pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+	ID         int64
+	Device     string
 }
 
 type ViewerUser struct {
@@ -426,4 +428,5 @@ type ViewerUser struct {
 	Disabled          bool
 	CreatedAt         pgtype.Timestamptz
 	PasswordChangedAt pgtype.Timestamptz
+	Nickname          pgtype.Text
 }

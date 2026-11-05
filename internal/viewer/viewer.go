@@ -113,8 +113,10 @@ type Service struct {
 
 // Session — действующая сессия зрителя.
 type Session struct {
-	UserID int64
-	Email  string
+	ID       int64 // viewer_sessions.id — номер текущей сессии
+	UserID   int64
+	Email    string
+	Nickname string // пусто — не задан
 }
 
 // Invite — созданное приглашение.
@@ -375,7 +377,7 @@ func (s Service) Register(ctx context.Context, tok, password, ip string) (string
 		if n != 1 {
 			return ErrToken
 		}
-		return q.CreateViewerSession(ctx, db.CreateViewerSessionParams{TokenHash: auth.HashToken(stok), UserID: uid, ExpiresAt: ts(s.now().Add(p.SessionTTL))})
+		return q.CreateViewerSession(ctx, db.CreateViewerSessionParams{TokenHash: auth.HashToken(stok), UserID: uid, ExpiresAt: ts(s.now().Add(p.SessionTTL)), Device: deviceFrom(ctx)})
 	})
 	if err != nil {
 		var pe *pgconn.PgError
@@ -440,7 +442,7 @@ func (s Service) newSession(ctx context.Context, q *db.Queries, uid int64) (stri
 		return "", err
 	}
 	if err := q.CreateViewerSession(ctx, db.CreateViewerSessionParams{TokenHash: auth.HashToken(tok), UserID: uid,
-		ExpiresAt: ts(s.now().Add(s.Policy.withDefaults().SessionTTL))}); err != nil {
+		ExpiresAt: ts(s.now().Add(s.Policy.withDefaults().SessionTTL)), Device: deviceFrom(ctx)}); err != nil {
 		return "", fmt.Errorf("viewer: session: %w", err)
 	}
 	return tok, nil
@@ -471,7 +473,7 @@ func (s Service) Session(ctx context.Context, tok string) (Session, error) {
 			return Session{}, fmt.Errorf("viewer: touch: %w", err)
 		}
 	}
-	return Session{UserID: r.UserID, Email: r.Email}, nil
+	return Session{ID: r.ID, UserID: r.UserID, Email: r.Email, Nickname: r.Nickname}, nil
 }
 
 // Logout отзывает сессию (идемпотентно).

@@ -84,7 +84,7 @@
 | `/admin/viewers/{id}/disable` | POST | сессия с подтверждённым TOTP; блокировка зрителя, все его сессии отзываются + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/viewers/{id}/enable` | POST | сессия с подтверждённым TOTP; разблокировка + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/viewers/{id}/sessions/revoke` | POST | сессия с подтверждённым TOTP; отзыв всех сессий зрителя + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/account` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); адрес, смена пароля, выход (ADR 0014) | — | `APP_ADMIN` | L2 | staging |
+| `/account` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); адрес, никнейм, смена пароля, свои сессии, выход (ADR 0014, 0016) | — | `APP_ADMIN` | L2 | staging |
 | `/account/login` | GET | age gate; с сессией → 303 `/account`; `?next=` — только локальный путь | — | `APP_ADMIN` | L2 | staging |
 | `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса и неверного пароля | да | `APP_ADMIN` | L2 | staging |
 | `/account/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
@@ -97,6 +97,10 @@
 | `/account/password/reset` | GET | age gate; действующая ссылка сброса из cookie, иначе 404 | — | `APP_ADMIN` | L2 | staging |
 | `/account/password/reset` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; ссылка одноразовая, все сессии отзываются | да | `APP_ADMIN` | L2 | staging |
 | `/account/password` | POST | age gate, Origin/Fetch Metadata; сессия зрителя и текущий пароль, лимит; все сессии отзываются, выдаётся новая | да | `APP_ADMIN` | L2 | staging |
+| `/account/nickname` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; никнейм 3–24 символа по правилам ADR 0016, уникален без регистра, пусто — убрать | да | `APP_ADMIN` | L3 | staging |
+| `/account/sessions/{id}/revoke` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; только своя сессия (`id` + `user_id` в одном UPDATE), чужой/неверный номер — как несуществующий | да | `APP_ADMIN` | L3 | staging |
+| `/account/sessions/revoke-others` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; завершить все свои сессии, кроме текущей | да | `APP_ADMIN` | L3 | staging |
+| `/account/logout-all` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; выход на всех устройствах, включая текущее | да | `APP_ADMIN` | L3 | staging |
 | `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |

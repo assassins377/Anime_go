@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -30,6 +32,12 @@ type ViewerAuth interface {
 	CheckReset(ctx context.Context, tok string) error
 	ResetPassword(ctx context.Context, tok, password, ip string) error
 	ChangePassword(ctx context.Context, tok, current, next string) (string, error)
+	// L3, этап 1 (ADR 0016): никнейм и свои сессии; владелец — только из токена сессии.
+	SetNickname(ctx context.Context, tok, nickname string) (string, error)
+	Sessions(ctx context.Context, tok string) ([]viewer.SessionInfo, error)
+	RevokeSession(ctx context.Context, tok string, id int64) (bool, error)
+	RevokeOtherSessions(ctx context.Context, tok string) (int64, error)
+	LogoutAll(ctx context.Context, tok string) (int64, error)
 }
 
 // AdminViewers — приглашения и управление зрителями из админки.
@@ -131,7 +139,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		return t
 	}
 	timeout := func(c echo.Context) (context.Context, context.CancelFunc) {
-		return context.WithTimeout(c.Request().Context(), 10*time.Second)
+		// Метка устройства для новой сессии (вход, регистрация, смена пароля); полный UA не хранится.
+		return context.WithTimeout(viewer.WithDevice(c.Request().Context(), c.Request().UserAgent()), 10*time.Second)
 	}
 	ip := func(c echo.Context) string { return ipKey(c.Request(), d.TrustLoopbackProxy) }
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: vf} }
@@ -166,6 +175,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			f.Notice = "Пароль изменён. Войдите с новым паролем."
 		case "out":
 			f.Notice = "Вы вышли."
+		case "outall":
+			f.Notice = "Вы вышли на всех устройствах."
 		}
 		return showLogin(c, http.StatusOK, f)
 	}, mw...)
@@ -338,8 +349,26 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	}, mw...)
 
 	showHome := func(c echo.Context, code int, s viewer.Session, h view.AccountHome) error {
-		h.CSRF, h.Email = csrfTok(c), s.Email
-		return render(c, code, templates.AccountHomePage(page("Аккаунт"), h))
+		h.CSRF, h.Email, h.Nickname = csrfTok(c), s.Email, s.Nickname
+		if h.NickInput == "" && code == http.StatusOK {
+			h.NickInput = s.Nickname
+		}
+		ctx, cancel := timeout(c)
+		defer cancel()
+		list, err := v.Sessions(ctx, token(c))
+		if err != nil && !errors.Is(err, viewer.ErrNoSession) {
+			return err
+		}
+		for _, r := range list {
+			dev := r.Device
+			if dev == "" {
+				dev = "Неизвестное устройство"
+			}
+			h.Sessions = append(h.Sessions, view.AccountSession{ID: r.ID, Device: dev, Created: fmtTime(r.Created), LastSeen: fmtTime(r.LastSeen), Current: r.Current})
+		}
+		pg := page("Аккаунт")
+		pg.Viewer = displayName(s)
+		return render(c, code, templates.AccountHomePage(pg, h))
 	}
 	e.GET("/account", func(c echo.Context) error {
 		s, ok := viewerSession(c, d)
@@ -352,6 +381,15 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			h.Notice = "Аккаунт создан. Можно смотреть видео."
 		case "password":
 			h.Notice = "Пароль изменён. Другие входы завершены."
+		case "nick":
+			h.Notice = "Никнейм сохранён."
+		case "session":
+			h.Notice = "Сеанс завершён."
+		case "others":
+			h.Notice = "Остальные сеансы завершены."
+		}
+		if c.QueryParam("e") == "session" {
+			h.Error = "Такого сеанса нет или он уже завершён."
 		}
 		return showHome(c, http.StatusOK, s, h)
 	}, mw...)
@@ -380,6 +418,89 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		setCookie(c, ntok, 0)
 		return c.Redirect(http.StatusSeeOther, "/account?ok=password")
 	}, mw...)
+
+	// L3, этап 1 (ADR 0016): никнейм и свои сессии. Без сессии — на вход; владелец только из cookie.
+	withSession := func(f func(c echo.Context, s viewer.Session) error) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			s, ok := viewerSession(c, d)
+			if !ok {
+				setCookie(c, "", -1)
+				return c.Redirect(http.StatusSeeOther, "/account/login")
+			}
+			return f(c, s)
+		}
+	}
+	e.POST("/account/nickname", withSession(func(c echo.Context, s viewer.Session) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		in := c.FormValue("nickname")
+		if len(in) > 200 {
+			in = in[:200]
+		}
+		_, err := v.SetNickname(ctx, token(c), in)
+		switch {
+		case errors.Is(err, viewer.ErrNickname):
+			return showHome(c, http.StatusUnprocessableEntity, s, view.AccountHome{NickInput: in, NickError: nicknameRulesMsg})
+		case errors.Is(err, viewer.ErrNicknameTaken):
+			return showHome(c, http.StatusConflict, s, view.AccountHome{NickInput: in, NickError: "Этот никнейм уже занят."})
+		case errors.Is(err, viewer.ErrNoSession):
+			setCookie(c, "", -1)
+			return c.Redirect(http.StatusSeeOther, "/account/login")
+		case err != nil:
+			return err
+		}
+		return c.Redirect(http.StatusSeeOther, "/account?ok=nick")
+	}), mw...)
+	e.POST("/account/sessions/:id/revoke", withSession(func(c echo.Context, _ viewer.Session) error {
+		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || id <= 0 {
+			return c.Redirect(http.StatusSeeOther, "/account?e=session")
+		}
+		ctx, cancel := timeout(c)
+		defer cancel()
+		cur, err := v.RevokeSession(ctx, token(c), id)
+		switch {
+		case errors.Is(err, viewer.ErrNotFound):
+			return c.Redirect(http.StatusSeeOther, "/account?e=session")
+		case errors.Is(err, viewer.ErrNoSession):
+			setCookie(c, "", -1)
+			return c.Redirect(http.StatusSeeOther, "/account/login")
+		case err != nil:
+			return err
+		}
+		if cur {
+			setCookie(c, "", -1)
+			return c.Redirect(http.StatusSeeOther, "/account/login?ok=out")
+		}
+		return c.Redirect(http.StatusSeeOther, "/account?ok=session")
+	}), mw...)
+	e.POST("/account/sessions/revoke-others", withSession(func(c echo.Context, _ viewer.Session) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		if _, err := v.RevokeOtherSessions(ctx, token(c)); err != nil && !errors.Is(err, viewer.ErrNoSession) {
+			return err
+		}
+		return c.Redirect(http.StatusSeeOther, "/account?ok=others")
+	}), mw...)
+	e.POST("/account/logout-all", withSession(func(c echo.Context, _ viewer.Session) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		if _, err := v.LogoutAll(ctx, token(c)); err != nil && !errors.Is(err, viewer.ErrNoSession) {
+			return err
+		}
+		setCookie(c, "", -1)
+		return c.Redirect(http.StatusSeeOther, "/account/login?ok=outall")
+	}), mw...)
+}
+
+const nicknameRulesMsg = "Никнейм: 3–24 символа — буквы (только латиница или только кириллица), цифры, «_», «-», «.»; начинается с буквы или цифры."
+
+// displayName — как показать зрителя в шапке: никнейм или «Аккаунт».
+func displayName(s viewer.Session) string {
+	if s.Nickname != "" {
+		return s.Nickname
+	}
+	return "Аккаунт"
 }
 
 var inviteStates = map[string]string{"open": "ждёт регистрации", "used": "использовано", "revoked": "отозвано", "expired": "истекло"}
@@ -433,7 +554,7 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 				By: r.CreatedBy, StateLabel: inviteStates[st], CanRevoke: st == "open"})
 		}
 		for _, r := range vs {
-			m.Viewers = append(m.Viewers, view.AdminViewer{ID: r.ID, Email: r.Email, Created: fmtTime(r.CreatedAt.Time), Disabled: r.Disabled, Sessions: r.ActiveSessions})
+			m.Viewers = append(m.Viewers, view.AdminViewer{ID: r.ID, Email: r.Email, Nickname: r.Nickname, Created: fmtTime(r.CreatedAt.Time), Disabled: r.Disabled, Sessions: r.ActiveSessions})
 		}
 		return render(c, code, templates.AdminViewersPage(page("Зрители"), m))
 	}
@@ -489,4 +610,29 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 // loginURL — вход зрителя с возвратом на текущую страницу.
 func loginURL(c echo.Context) string {
 	return "/account/login?" + url.Values{"next": {SafeNext(c.Request().URL.RequestURI())}}.Encode()
+}
+
+// headerViewer — при включённом auth_ui кладёт имя вошедшего зрителя в контекст запроса, чтобы шапка
+// показала «Аккаунт»/никнейм вместо «Войти» (ADR 0016). Персональная страница не кэшируется общими кэшами.
+func headerViewer(d Deps) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			p := c.Request().URL.Path
+			if c.Request().Method != http.MethodGet || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/admin") {
+				return next(c)
+			}
+			if ck, err := c.Cookie(viewerCookieName(d.SecureCookies)); err != nil || ck.Value == "" {
+				return next(c)
+			}
+			if s, ok := viewerSession(c, d); ok {
+				h := c.Response().Header()
+				h.Add("Vary", "Cookie")
+				if h.Get("Cache-Control") == "" {
+					h.Set("Cache-Control", "private, no-store")
+				}
+				c.SetRequest(c.Request().WithContext(view.WithViewerName(c.Request().Context(), displayName(s))))
+			}
+			return next(c)
+		}
+	}
 }

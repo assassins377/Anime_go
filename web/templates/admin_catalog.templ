@@ -682,6 +682,9 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 					<li>
 						<div class="job-main">
 							<strong>{ v.Email }</strong>
+							if v.Nickname != "" {
+								<span>{ v.Nickname }</span>
+							}
 							if v.Disabled {
 								<span>заблокирован</span>
 							}
