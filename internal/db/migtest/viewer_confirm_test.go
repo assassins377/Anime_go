@@ -60,7 +60,6 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	if err := s.CheckConfirm(ctx, ctok); !errors.Is(err, viewer.ErrToken) {
 		t.Fatalf("старая ссылка жива: %v", err)
 	}
-	ctok = e.mail.last(t, "confirm")
 
 	// Занятый подтверждённый — «успех» без сессии и без письма.
 	nMail = len(e.mail.msgs)
