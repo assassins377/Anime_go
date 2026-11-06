@@ -1,0 +1,153 @@
+package templates
+
+import (
+	"fmt"
+
+	"goanime/web/view"
+)
+
+// Обратная связь (L3, ADR 0019): публичная форма за флагом feedback, noindex, без кэша.
+templ fieldError(errs map[string]string, name string) {
+	if errs[name] != "" {
+		<p class="auth-error" id={ "err-" + name } role="alert">{ errs[name] }</p>
+	}
+}
+
+templ Feedback(p view.Page, f view.FeedbackForm) {
+	@Layout(p) {
+		<div class="auth-box feedback-box">
+			<h1>Обратная связь</h1>
+			if f.Ref != "" {
+				<div class="admin-notice" role="status">
+					<p>Обращение принято. Номер обращения:</p>
+					<p class="feedback-ref"><strong>{ f.Ref }</strong></p>
+					<p class="meta">Сохраните номер и укажите его, если будете писать ещё раз по этому вопросу.</p>
+				</div>
+				<p class="account-links"><a href="/">На главную</a></p>
+			} else {
+				<p class="meta">Вопрос, предложение или сообщение об ошибке.</p>
+				if f.Error != "" {
+					<p class="auth-error" role="alert">{ f.Error }</p>
+				}
+				<form method="post" action="/feedback" class="auth-form" novalidate>
+					<input type="hidden" name="_csrf" value={ f.CSRF }/>
+					<label for="category">Категория</label>
+					<select id="category" name="category" required>
+						for _, o := range f.Categories {
+							<option value={ o.Value } selected?={ o.Value == f.Category }>{ o.Label }</option>
+						}
+					</select>
+					@fieldError(f.Errors, "category")
+					<label for="subject">Тема</label>
+					<input id="subject" name="subject" type="text" minlength="3" maxlength="120" required value={ f.Subject }/>
+					@fieldError(f.Errors, "subject")
+					<label for="body">Сообщение</label>
+					<textarea id="body" name="body" rows="8" minlength="10" maxlength="5000" required>{ f.Body }</textarea>
+					@fieldError(f.Errors, "body")
+					<label for="email">Почта для ответа, необязательно</label>
+					<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value={ f.Email } aria-describedby="email-hint"/>
+					<p class="meta" id="email-hint">
+						if f.SignedIn {
+							Обращение будет связано с вашим аккаунтом. Адрес нигде не публикуется.
+						} else {
+							Оставьте почту, только если ждёте ответ. Адрес нигде не публикуется.
+						}
+					</p>
+					@fieldError(f.Errors, "email")
+					<button type="submit">Отправить</button>
+				</form>
+			}
+		</div>
+	}
+}
+
+templ AdminFeedbackPage(p view.Page, m view.AdminFeedback) {
+	@adminShell("Обратная связь", m.Bar) {
+		<h1>Обратная связь</h1>
+		<form method="get" action="/admin/feedback" class="admin-search feedback-filter">
+			<label for="fcat">Категория</label>
+			<select id="fcat" name="category">
+				<option value="">Все</option>
+				for _, o := range m.Categories {
+					<option value={ o.Value } selected?={ o.Value == m.Category }>{ o.Label }</option>
+				}
+			</select>
+			<label for="fstate">Состояние</label>
+			<select id="fstate" name="state">
+				<option value="">Все</option>
+				for _, o := range m.States {
+					<option value={ o.Value } selected?={ o.Value == m.State }>{ o.Label }</option>
+				}
+			</select>
+			<button type="submit" class="btn btn-ghost">Показать</button>
+		</form>
+		if len(m.Items) == 0 {
+			<p class="meta">Обращений нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<a href={ templ.SafeURL(fmt.Sprintf("/admin/feedback/%d", it.ID)) }><strong>{ it.Ref }</strong></a>
+							<span>{ it.Subject }</span>
+						</div>
+						<div class="meta">{ it.Category } · { it.State } · <time>{ it.Created }</time></div>
+					</li>
+				}
+			</ol>
+		}
+		if m.Next != "" {
+			<p><a href={ templ.SafeURL(m.Next) }>Дальше</a></p>
+		}
+	}
+}
+
+templ AdminFeedbackItemPage(p view.Page, m view.AdminFeedbackItem) {
+	@adminShell("Обращение "+m.Ref, m.Bar) {
+		<p class="meta"><a href="/admin/feedback">Обратная связь</a> / { m.Ref }</p>
+		<h1>{ m.Ref }</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">{ m.Category } · { m.State } · создано <time>{ m.Created }</time> · изменено <time>{ m.Updated }</time></p>
+		<dl class="feedback-item">
+			<dt>Тема</dt>
+			<dd>{ m.Subject }</dd>
+			<dt>Текст</dt>
+			<dd class="feedback-body">{ m.Body }</dd>
+			<dt>Почта для ответа</dt>
+			<dd>
+				if m.Email != "" {
+					{ m.Email }
+				} else {
+					не указана
+				}
+			</dd>
+			if m.Account != "" {
+				<dt>Аккаунт</dt>
+				<dd>{ m.Account }</dd>
+			}
+		</dl>
+		<h2>Внутренняя заметка</h2>
+		<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/feedback/%d/note", m.ID)) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+			<label for="note" class="visually-hidden">Заметка</label>
+			<textarea id="note" name="note" rows="4" maxlength="2000">{ m.Note }</textarea>
+			if m.NoteError != "" {
+				<p class="auth-error" role="alert">{ m.NoteError }</p>
+			}
+			<button type="submit" class="btn">Сохранить заметку</button>
+		</form>
+		<h2>Состояние</h2>
+		<div class="feedback-actions">
+			for _, st := range []struct{ Code, Label string }{{"open", "Открыть снова"}, {"closed", "Закрыть"}, {"spam", "Спам"}} {
+				if st.Code != m.StateCode {
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/feedback/%d/state", m.ID)) } class="inline-form">
+						<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+						<input type="hidden" name="state" value={ st.Code }/>
+						<button type="submit" class="btn btn-ghost">{ st.Label }</button>
+					</form>
+				}
+			}
+		</div>
+		<p><a href="/admin/feedback">К очереди</a></p>
+	}
+}

@@ -9,6 +9,8 @@ type AdminBar struct {
 	Section   string // anime | media | audit — активный пункт меню
 	MediaOn   bool   // пункт «Видео» (ADR 0011)
 	ViewersOn bool   // пункт «Зрители» (ADR 0014)
+	// FeedbackOn — пункт «Обратная связь» (ADR 0019).
+	FeedbackOn bool
 }
 
 // AdminAnimeRow — строка списка тайтлов.

@@ -103,3 +103,14 @@
 .history-bar::-webkit-progress-value{background:var(--color-accent);border-radius:var(--radius-pill)}
 .history-bar::-moz-progress-bar{background:var(--color-accent);border-radius:var(--radius-pill)}
 .history-item .meta{grid-column:1/-1;font-size:var(--fs-sm)}
+/* Обратная связь (ADR 0019) */
+.feedback-box{max-width:560px}
+.auth-form select,.auth-form textarea{width:100%;box-sizing:border-box;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);font-size:16px;font-family:inherit}
+.auth-form textarea{resize:vertical;min-height:8rem}
+.feedback-ref{font-size:var(--fs-lg);word-break:break-all}
+.feedback-filter{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.feedback-filter select{padding:var(--space-2);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);max-width:100%}
+.feedback-item dt{font-weight:600;margin-top:var(--space-3)}
+.feedback-item dd{margin:var(--space-1) 0 0;overflow-wrap:anywhere}
+.feedback-body{white-space:pre-wrap}
+.feedback-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}

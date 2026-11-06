@@ -1,0 +1,215 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+
+	"goanime/internal/auth"
+	"goanime/internal/db"
+	"goanime/internal/feedback"
+	"goanime/internal/manage"
+	"goanime/web/templates"
+	"goanime/web/view"
+)
+
+// FeedbackSubmitter — приём обращений (реализует feedback.Service; ADR 0019). Маршруты /feedback
+// регистрируются только при включённом флаге feedback (config/flags.yaml, по умолчанию выключен).
+type FeedbackSubmitter interface {
+	Submit(ctx context.Context, in feedback.Input, viewerID int64, ip string) (string, error)
+}
+
+// AdminFeedback — очередь обращений в админке (реализует manage.Service); nil — раздела нет.
+type AdminFeedback interface {
+	ListFeedback(ctx context.Context, category, state string, before int64) ([]db.AdminListFeedbackRow, error)
+	Feedback(ctx context.Context, id int64) (db.AdminGetFeedbackRow, error)
+	SetFeedbackState(ctx context.Context, a manage.Actor, id int64, state string) error
+	SetFeedbackNote(ctx context.Context, a manage.Actor, id int64, note string) error
+}
+
+var (
+	feedbackCategoryLabels = map[string]string{"question": "Вопрос", "suggestion": "Предложение", "bug": "Ошибка", "other": "Другое"}
+	feedbackStateLabels    = map[string]string{"open": "открыто", "closed": "закрыто", "spam": "спам"}
+)
+
+const (
+	feedbackCSRFCookie   = "_csrf_feedback"
+	feedbackThrottledMsg = "Слишком много обращений с вашего адреса. Попробуйте через 15 минут."
+	feedbackFailMsg      = "Не удалось отправить обращение. Попробуйте позже."
+)
+
+func registerFeedback(e *echo.Echo, vf view.Flags, d Deps) {
+	fs := d.Feedback
+	if !vf.Feedback || fs == nil {
+		return
+	}
+	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
+		TokenLookup:    "form:_csrf",
+		CookieName:     feedbackCSRFCookie,
+		CookiePath:     "/feedback",
+		CookieHTTPOnly: true,
+		CookieSecure:   d.SecureCookies,
+		CookieSameSite: http.SameSiteStrictMode,
+		CookieMaxAge:   3600,
+		ErrorHandler: func(error, echo.Context) error {
+			return echo.NewHTTPError(http.StatusForbidden)
+		},
+	})
+	mw := []echo.MiddlewareFunc{noStore, sameOrigin(d.BaseURL), csrf}
+	page := view.Page{Title: "Обратная связь", Flags: vf, Description: "Вопрос, предложение или сообщение об ошибке."}
+	form := func(c echo.Context, f view.FeedbackForm) view.FeedbackForm {
+		f.CSRF, _ = c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
+		f.Categories = optionList(feedback.Categories, feedbackCategoryLabels)
+		_, f.SignedIn = viewerSession(c, d)
+		return f
+	}
+	e.GET("/feedback", func(c echo.Context) error {
+		return render(c, http.StatusOK, templates.Feedback(page, form(c, view.FeedbackForm{Category: "question"})))
+	}, mw...)
+	e.POST("/feedback", func(c echo.Context) error {
+		in := feedback.Input{Category: c.FormValue("category"), Subject: c.FormValue("subject"), Body: c.FormValue("body"), Email: c.FormValue("email")}
+		// Владелец обращения — только из сессии зрителя; из формы не принимается.
+		var uid int64
+		if s, ok := viewerSession(c, d); ok {
+			uid = s.UserID
+		}
+		ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
+		defer cancel()
+		ip := ipKey(c.Request(), d.TrustLoopbackProxy)
+		ref, err := fs.Submit(ctx, in, uid, ip)
+		f := view.FeedbackForm{Category: in.Category, Subject: in.Subject, Body: in.Body, Email: in.Email}
+		var bad feedback.Invalid
+		switch {
+		case err == nil:
+			return render(c, http.StatusOK, templates.Feedback(page, form(c, view.FeedbackForm{Ref: ref})))
+		case errors.As(err, &bad):
+			f.Errors = bad
+			return render(c, http.StatusUnprocessableEntity, templates.Feedback(page, form(c, f)))
+		case errors.Is(err, feedback.ErrThrottled):
+			slog.Warn("feedback throttled", "ip", ip)
+			c.Response().Header().Set("Retry-After", "900")
+			f.Error = feedbackThrottledMsg
+			return render(c, http.StatusTooManyRequests, templates.Feedback(page, form(c, f)))
+		}
+		slog.Error("feedback submit", "err", err)
+		f.Error = feedbackFailMsg
+		return render(c, http.StatusServiceUnavailable, templates.Feedback(page, form(c, f)))
+	}, mw...)
+}
+
+func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, auth.Session) error) echo.HandlerFunc,
+	id func(echo.Context, string) (int64, error), notFound func(error) error, redirect func(echo.Context, string, string, string) error,
+	bar func(echo.Context, auth.Session, string) view.AdminBar, page func(string) view.Page) {
+	af := k.d.AdminFeedback
+	if af == nil {
+		return
+	}
+	label := func(m map[string]string, v string) string {
+		if l := m[v]; l != "" {
+			return l
+		}
+		return v
+	}
+	e.GET("/admin/feedback", h(func(c echo.Context, s auth.Session) error {
+		cat, st := c.QueryParam("category"), c.QueryParam("state")
+		if _, ok := feedbackCategoryLabels[cat]; !ok {
+			cat = ""
+		}
+		if _, ok := feedbackStateLabels[st]; !ok {
+			st = ""
+		}
+		var before int64
+		if v := c.QueryParam("before"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 1 {
+				return echo.NewHTTPError(http.StatusBadRequest)
+			}
+			before = n
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		rows, err := af.ListFeedback(ctx, cat, st, before)
+		if err != nil {
+			return err
+		}
+		m := view.AdminFeedback{Bar: bar(c, s, "feedback"), Category: cat, State: st,
+			Categories: optionList(feedback.Categories, feedbackCategoryLabels), States: optionList(feedback.States, feedbackStateLabels)}
+		for _, r := range rows {
+			m.Items = append(m.Items, view.AdminFeedbackRow{ID: r.ID, Ref: r.Ref, Subject: r.Subject,
+				Category: label(feedbackCategoryLabels, r.Category), State: label(feedbackStateLabels, r.State), Created: fmtTime(r.CreatedAt.Time)})
+		}
+		if len(rows) == manage.FeedbackPageSize {
+			m.Next = fmt.Sprintf("/admin/feedback?category=%s&state=%s&before=%d", cat, st, rows[len(rows)-1].ID)
+		}
+		return render(c, http.StatusOK, templates.AdminFeedbackPage(page("Обратная связь"), m))
+	}), k.mw...)
+	show := func(c echo.Context, s auth.Session, fid int64, code int, noteInput *string, noteErr string) error {
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		r, err := af.Feedback(ctx, fid)
+		if err != nil {
+			return notFound(err)
+		}
+		m := view.AdminFeedbackItem{Bar: bar(c, s, "feedback"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
+			ID: r.ID, Ref: r.Ref, Category: label(feedbackCategoryLabels, r.Category), State: label(feedbackStateLabels, r.State), StateCode: r.State,
+			Subject: r.Subject, Body: r.Body, Email: r.ReplyEmail.String, Account: r.ViewerEmail.String, Note: r.Note, NoteError: noteErr,
+			Created: fmtTime(r.CreatedAt.Time), Updated: fmtTime(r.UpdatedAt.Time)}
+		if noteInput != nil {
+			m.Note = *noteInput
+		}
+		return render(c, code, templates.AdminFeedbackItemPage(page("Обращение "+r.Ref), m))
+	}
+	e.GET("/admin/feedback/:id", h(func(c echo.Context, s auth.Session) error {
+		fid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		return show(c, s, fid, http.StatusOK, nil, "")
+	}), k.mw...)
+	e.POST("/admin/feedback/:id/state", h(func(c echo.Context, s auth.Session) error {
+		fid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		back := fmt.Sprintf("/admin/feedback/%d", fid)
+		err = af.SetFeedbackState(ctx, k.actor(c, s), fid, c.FormValue("state"))
+		var bad manage.Invalid
+		switch {
+		case errors.As(err, &bad):
+			return echo.NewHTTPError(http.StatusBadRequest)
+		case errors.Is(err, manage.ErrNoChange):
+			return redirect(c, back, "e", "nochange")
+		case err != nil:
+			return notFound(err)
+		}
+		return redirect(c, back, "ok", "feedback_state")
+	}), k.mw...)
+	e.POST("/admin/feedback/:id/note", h(func(c echo.Context, s auth.Session) error {
+		fid, err := id(c, "id")
+		if err != nil {
+			return err
+		}
+		ctx, cancel := k.timeout(c)
+		defer cancel()
+		note := c.FormValue("note")
+		err = af.SetFeedbackNote(ctx, k.actor(c, s), fid, note)
+		var bad manage.Invalid
+		switch {
+		case errors.As(err, &bad):
+			return show(c, s, fid, http.StatusUnprocessableEntity, &note, bad["note"])
+		case errors.Is(err, manage.ErrNoChange):
+			return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "ok", "nochange")
+		case err != nil:
+			return notFound(err)
+		}
+		return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "ok", "feedback_note")
+	}), k.mw...)
+}

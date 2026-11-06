@@ -96,6 +96,10 @@ type Deps struct {
 	HLSLimiter *ratelimit.Limiter
 	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, проверен config); пусто — не выводится.
 	ContactEmail string
+	// Feedback — приём обращений (ADR 0019); маршруты /feedback только при флаге feedback.
+	// AdminFeedback — очередь обращений в админке (только вместе с Admin).
+	Feedback      FeedbackSubmitter
+	AdminFeedback AdminFeedback
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -304,6 +308,7 @@ func New(d Deps) *echo.Echo {
 	registerAge(e, vf, d.SecureCookies)
 	registerAdmin(e, vf, d)
 	registerViewer(e, vf, d)
+	registerFeedback(e, vf, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)

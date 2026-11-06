@@ -19,6 +19,7 @@ import (
 	"goanime/internal/db"
 	"goanime/internal/dbrole"
 	"goanime/internal/dbtrace"
+	"goanime/internal/feedback"
 	"goanime/internal/flags"
 	"goanime/internal/home"
 	"goanime/internal/mail"
@@ -91,6 +92,8 @@ func run() error {
 		deps.Home = home.Service{Q: q}
 		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}}
 		deps.Pages = catalog.Service{Q: q}
+		// Обратная связь (ADR 0019): маршруты только при флаге feedback; писем не отправляет.
+		deps.Feedback = feedback.Service{DB: pool}
 		if cfg.Admin {
 			box, err := auth.NewBox(cfg.TOTPKey)
 			if err != nil {
@@ -99,6 +102,7 @@ func run() error {
 			deps.Admin = auth.Service{Q: q, Box: box}
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
 			deps.AdminRights = manage.Service{DB: pool}
+			deps.AdminFeedback = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.
 			deps.Playback = manage.Service{DB: pool}

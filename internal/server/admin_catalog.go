@@ -94,7 +94,7 @@ var adminNotices = map[string]string{
 	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
 	"job_retry": "Задача снова в очереди.", "rights_created": "Запись прав добавлена.", "rights_approve": "Права подтверждены.",
 	"rights_reject": "Запись отклонена.", "rights_revoke": "Права отозваны: публикация и просмотр закрыты.", "job_cancel": "Задача отменена.",
-	"invite_revoked": "Приглашение отозвано.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.",
+	"invite_revoked": "Приглашение отозвано.", "feedback_state": "Состояние обращения изменено.", "feedback_note": "Заметка сохранена.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.",
 }
 var adminErrors = map[string]string{
 	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
@@ -135,7 +135,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	mc := k.d.AdminCatalog
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: k.vf} }
 	bar := func(c echo.Context, s auth.Session, section string) view.AdminBar {
-		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil, ViewersOn: k.d.AdminViewers != nil}
+		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil, ViewersOn: k.d.AdminViewers != nil, FeedbackOn: k.d.AdminFeedback != nil}
 	}
 	h := func(f func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
 		return k.withMFA(func(c echo.Context, s auth.Session) error {
@@ -556,4 +556,5 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	registerAdminMedia(e, k, h, id, notFound, redirect, bar, page)
 	registerAdminRights(e, k, h, id, notFound, redirect, reauth, bar, page)
 	registerAdminViewers(e, k, h, id, redirect, bar, page)
+	registerAdminFeedback(e, k, h, id, notFound, redirect, bar, page)
 }
