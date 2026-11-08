@@ -74,6 +74,13 @@ func TestGeoRightsAsAppRole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	rightUses := func(uses string) {
+		t.Helper()
+		if _, err := owner.Exec(ctx, `INSERT INTO content_rights (anime_id, basis, holder, contract_ref, territories, uses, valid_from, state)
+			VALUES ($1, 'own', 'Владелец', 'исходники', 'WW', $2, '2020-01-01', 'approved')`, aid, uses); err != nil {
+			t.Fatal(err)
+		}
+	}
 	can := func(country string) bool {
 		t.Helper()
 		_, err := ms.PlayableHLS(ctx, ep, country)
@@ -128,6 +135,10 @@ func TestGeoRightsAsAppRole(t *testing.T) {
 			right(nil, "JP", "approved", "2020-01-01", "")
 			right(&ep, "WW", "approved", "2020-01-01", "")
 		}, want{"": true, "US": true}, true},
+		// ADR 0025: права без способа stream не дают ни просмотра, ни публикации.
+		{"WW только promo", func() { rightUses("promo") }, want{"": false, "JP": false}, false},
+		{"WW download,promo", func() { rightUses("download,promo") }, want{"": false, "JP": false}, false},
+		{"WW promo,stream", func() { rightUses("promo,stream") }, want{"": true, "JP": true}, true},
 	}
 	for _, c := range cases {
 		reset()

@@ -322,6 +322,15 @@ func TestPasskeyLoginAsAppRole(t *testing.T) {
 	if _, err := e.pk.Login(e.ctx, ntok, body); err == nil {
 		t.Fatal("повтор принят")
 	}
+	// Интеграция с ADR 0021: сессия, повышенная ключом, для критичного действия всё равно требует свежий код TOTP.
+	for _, c := range []string{"", "000000", "12345678"} {
+		if err := e.svc.Reauth(e.ctx, ntok, c); err == nil {
+			t.Fatalf("reauth без верного кода (%q) принят", c)
+		}
+	}
+	if err := e.svc.Reauth(e.ctx, ntok, e.code("owner")); err != nil {
+		t.Fatalf("reauth верным кодом после входа по ключу: %v", err)
+	}
 	if e.count(`SELECT count(*) FROM admin_webauthn_credentials WHERE sign_count = $1 AND last_used_at IS NOT NULL`, int64(a.Counter)) != 1 {
 		t.Fatal("счётчик не обновлён")
 	}

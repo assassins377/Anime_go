@@ -12,6 +12,7 @@ WHERE e.id = sqlc.arg(episode_id) AND e.status = 'published' AND a.status = 'pub
     SELECT 1 FROM content_rights r
     WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
       AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ',')) -- способ stream обязателен (ADR 0025)
       AND (r.territories = 'WW'
            OR (sqlc.arg(country)::text ~ '^[A-Z]{2}$' AND sqlc.arg(country)::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO') -- как geoip.Code
                AND sqlc.arg(country)::text = ANY (string_to_array(r.territories, ',')))))

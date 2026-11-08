@@ -39,6 +39,15 @@ hentaiplus.com.ru {
 		output file /var/log/caddy/goanime.log {
 			roll_disabled
 		}
-		format json
+		# Одноразовые токены приглашения/сброса/подтверждения (?t=) не пишутся в журнал (ADR 0025).
+		# Cookie и Authorization Caddy и так не пишет (log_credentials выключен по умолчанию).
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace t REDACTED
+				}
+			}
+		}
 	}
 }

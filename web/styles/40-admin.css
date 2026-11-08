@@ -103,7 +103,7 @@
 .history-bar::-webkit-progress-value{background:var(--color-accent);border-radius:var(--radius-pill)}
 .history-bar::-moz-progress-bar{background:var(--color-accent);border-radius:var(--radius-pill)}
 .history-item .meta{grid-column:1/-1;font-size:var(--fs-sm)}
-/* Обратная связь (ADR 0019) */
+/* Feedback (ADR 0019) */
 .feedback-box{max-width:560px}
 .auth-form select,.auth-form textarea{width:100%;box-sizing:border-box;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-text);font-size:16px;font-family:inherit}
 .auth-form textarea{resize:vertical;min-height:8rem}
