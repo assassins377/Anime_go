@@ -41,7 +41,7 @@ func TestGeoTerritoryHLS(t *testing.T) {
 		}
 		return c.do(r)
 	}
-	files := []string{"master.m3u8", "480p/index.m3u8", "480p/init_0.mp4", "480p/seg_00000.m4s"}
+	files := []string{"master.m3u8", "480p/index.m3u8", "480p/init_0.mp4", "480p/seg_00000.m4s", "a1/index.m3u8", "a1/init_3.mp4", "a1/seg_00000.m4s", "subs/s0.m3u8", "subs/s0.vtt"}
 	for _, remote := range []string{"1.0.0.1:5000", "[2a00:1450::1]:5000", "[::ffff:1.0.0.1]:5000"} {
 		for _, f := range files {
 			if r := get(http.MethodGet, "/media/hls/3/"+f, remote, nil); r.Code != 200 {

@@ -442,8 +442,8 @@ type RecoveryCodes struct {
 // hls.js — своя копия (web/static/vendor, без CDN), версия закреплена; SRI — sha384 файла
 // (сверяется тестом TestVendoredHLSJS). Обновление — ADR 0013.
 const (
-	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.light.min.js"
-	HLSJSIntegrity = "sha384-GMRZjjumhWPywgLYrubnh5qVhHY0BpD+pxIL57uwAenrOEYDLZ/z+8s/rFIjS+yO"
+	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.min.js" // полная сборка: WebVTT и альтернативные аудиодорожки (ADR 0026)
+	HLSJSIntegrity = "sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr"
 )
 
 // PasskeyVersion — короткий хеш web/static/passkey.js (задаётся при старте сервера).

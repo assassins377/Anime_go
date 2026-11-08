@@ -73,7 +73,11 @@ func Timeout(durationS float64) time.Duration {
 }
 
 // Args — аргументы ffmpeg: вход только по протоколу file, выход — в каталог out.
-func Args(in, out string, ps []Profile, audio bool, threads int) []string {
+// alt — дорожки альтернативной аудиогруппы (AltAudio, ≥ 2): тогда профили без звука, звук — a0…aN.
+func Args(in, out string, ps []Profile, audio bool, alt []probe.Track, threads int) []string {
+	if len(alt) > 0 {
+		audio = false
+	}
 	var fc strings.Builder
 	fmt.Fprintf(&fc, "[0:v:0]split=%d", len(ps))
 	for i := range ps {
@@ -101,10 +105,27 @@ func Args(in, out string, ps []Profile, audio bool, threads int) []string {
 			vsm = append(vsm, fmt.Sprintf("v:%d,name:%s", i, p.Name))
 		}
 	}
+	for i, t := range alt {
+		si := strconv.Itoa(i)
+		a = append(a, "-map", "0:a:"+strconv.Itoa(t.Index), "-b:a:"+si, fmt.Sprintf("%dk", AudioKbps))
+		e := fmt.Sprintf("a:%d,agroup:aud,name:a%d", i, i)
+		if t.Lang != "" {
+			e += ",language:" + t.Lang // probe.Lang: только [a-z]{2,3}
+		}
+		if i == defaultAudio(alt) {
+			e += ",default:yes"
+		}
+		vsm = append(vsm, e)
+	}
+	if len(alt) > 0 {
+		for i := range ps {
+			vsm[i] += ",agroup:aud"
+		}
+	}
 	a = append(a, "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "main",
 		"-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", SegmentSeconds), "-sc_threshold", "0",
 		"-threads", strconv.Itoa(threads), "-map_metadata", "-1", "-map_chapters", "-1")
-	if audio {
+	if audio || len(alt) > 0 {
 		a = append(a, "-c:a", "aac", "-ac", "2", "-ar", "48000")
 	}
 	a = append(a, "-f", "hls", "-hls_time", strconv.Itoa(SegmentSeconds), "-hls_playlist_type", "vod",
@@ -117,9 +138,11 @@ func Args(in, out string, ps []Profile, audio bool, threads int) []string {
 
 // Result — опубликованный результат.
 type Result struct {
-	Key      string
-	Profiles []string
-	Bytes    int64
+	Key       string
+	Profiles  []string
+	Bytes     int64
+	Audio     int // аудиодорожек в альтернативной группе (0 — звук внутри профилей)
+	Subtitles int // опубликованных дорожек субтитров
 }
 
 // ProfileNames — «480p,720p».
@@ -185,24 +208,52 @@ func (s *Store) Build(ctx context.Context, t probe.Tools, in string, sum probe.S
 			_ = os.RemoveAll(tmp)
 		}
 	}()
+	alt := AltAudio(sum)
+	dirs := []string{}
 	for _, p := range ps {
-		if err := os.Mkdir(filepath.Join(tmp, p.Name), 0o750); err != nil {
+		dirs = append(dirs, p.Name)
+	}
+	for i := range alt {
+		dirs = append(dirs, "a"+strconv.Itoa(i))
+	}
+	for _, d := range dirs {
+		if err := os.Mkdir(filepath.Join(tmp, d), 0o750); err != nil {
 			return Result{}, err
 		}
 	}
-	_, err = t.Run(ctx, Timeout(sum.DurationS), t.FFmpeg, Args(in, tmp, ps, sum.AudioTracks > 0, threads)...)
+	_, err = t.Run(ctx, Timeout(sum.DurationS), t.FFmpeg, Args(in, tmp, ps, sum.AudioTracks > 0, alt, threads)...)
 	if err != nil {
 		return Result{}, probe.ProcErr(ctx, err, "ошибка нарезки HLS (ffmpeg)")
 	}
-	r := Result{Key: key}
-	for _, p := range ps {
-		if err := checkPlaylist(filepath.Join(tmp, p.Name, "index.m3u8")); err != nil {
-			return Result{}, mediajob.Permanent{Msg: "HLS: неполный плейлист " + p.Name}
+	r := Result{Key: key, Audio: len(alt)}
+	for _, d := range dirs {
+		if err := checkPlaylist(filepath.Join(tmp, d, "index.m3u8")); err != nil {
+			return Result{}, mediajob.Permanent{Msg: "HLS: неполный плейлист " + d}
 		}
+	}
+	for _, p := range ps {
 		r.Profiles = append(r.Profiles, p.Name)
 	}
 	if _, err := os.Stat(filepath.Join(tmp, "master.m3u8")); err != nil {
 		return Result{}, mediajob.Permanent{Msg: "HLS: нет master.m3u8"}
+	}
+	subs, err := buildSubs(ctx, t, in, tmp, Subs(sum), sum.DurationS)
+	if err != nil {
+		return Result{}, err
+	}
+	for i := range subs {
+		if err := checkPlaylist(filepath.Join(tmp, "subs", "s"+strconv.Itoa(i)+".m3u8")); err != nil {
+			return Result{}, mediajob.Permanent{Msg: "HLS: неполный плейлист субтитров"}
+		}
+	}
+	r.Subtitles = len(subs)
+	if len(alt) > 0 || len(subs) > 0 {
+		if err := rewriteMaster(filepath.Join(tmp, "master.m3u8"), alt, subs); err != nil {
+			return Result{}, err
+		}
+	}
+	if err := CheckMaster(filepath.Join(tmp, "master.m3u8")); err != nil {
+		return Result{}, mediajob.Permanent{Msg: "HLS: неверный master.m3u8"}
 	}
 	err = filepath.WalkDir(tmp, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -262,6 +313,44 @@ func checkPlaylist(path string) error {
 	}
 	if !end || segs == 0 {
 		return errors.New("hls: плейлист без сегментов или без #EXT-X-ENDLIST")
+	}
+	return nil
+}
+
+// FileRe — все файлы, которые пишет Build (совпадает с выдачей в internal/server).
+var FileRe = regexp.MustCompile(`^(master\.m3u8|([0-9]{3,4}p|a[0-3])/(index\.m3u8|init(_[0-9])?\.mp4|seg_[0-9]{5}\.m4s)|subs/s[0-3]\.(m3u8|vtt))$`)
+
+var uriAttr = regexp.MustCompile(`URI="([^"]*)"`)
+
+// CheckMaster: каждая ссылка master.m3u8 (строки вариантов и URI="…") — относительный путь из FileRe, файл есть.
+func CheckMaster(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	n := 0
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		var refs []string
+		if l != "" && !strings.HasPrefix(l, "#") {
+			refs = append(refs, l)
+		}
+		for _, m := range uriAttr.FindAllStringSubmatch(l, -1) {
+			refs = append(refs, m[1])
+		}
+		for _, r := range refs {
+			if r == "master.m3u8" || !FileRe.MatchString(r) {
+				return fmt.Errorf("hls: ссылка %q вне допустимых", r)
+			}
+			if _, err := os.Stat(filepath.Join(dir, r)); err != nil {
+				return err
+			}
+			n++
+		}
+	}
+	if n == 0 {
+		return errors.New("hls: пустой master")
 	}
 	return nil
 }

@@ -31,7 +31,7 @@ func TestTimeout(t *testing.T) {
 }
 
 func TestArgs(t *testing.T) {
-	a := strings.Join(Args("/m/sources/k", "/m/hls/.tmp-x", Profiles, true, 1), " ")
+	a := strings.Join(Args("/m/sources/k", "/m/hls/.tmp-x", Profiles, true, nil, 1), " ")
 	for _, w := range []string{"-protocol_whitelist file", "-i file:/m/sources/k", "split=2[s0][s1]", "scale=-2:'min(480,ih)'",
 		"scale=-2:'min(720,ih)'", "-b:v:0 1000k", "-b:v:1 2500k", "-c:v libx264", "-threads 1", "-hls_playlist_type vod", "-hls_segment_type fmp4",
 		"-var_stream_map v:0,a:0,name:480p v:1,a:1,name:720p", "-map_metadata -1", "/m/hls/.tmp-x/%v/index.m3u8", "-map 0:a:0"} {
@@ -39,7 +39,7 @@ func TestArgs(t *testing.T) {
 			t.Errorf("нет %q в %s", w, a)
 		}
 	}
-	if a := strings.Join(Args("/i", "/o", Profiles[:1], false, 2), " "); strings.Contains(a, "0:a") || strings.Contains(a, "-c:a") ||
+	if a := strings.Join(Args("/i", "/o", Profiles[:1], false, nil, 2), " "); strings.Contains(a, "0:a") || strings.Contains(a, "-c:a") ||
 		!strings.Contains(a, "-var_stream_map v:0,name:480p") {
 		t.Errorf("без звука: %s", a)
 	}
