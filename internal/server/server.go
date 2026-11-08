@@ -21,6 +21,7 @@ import (
 	"goanime/internal/catalog"
 	"goanime/internal/flags"
 	"goanime/internal/geoip"
+	"goanime/internal/metrics"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
 	"goanime/web/view"
@@ -107,6 +108,8 @@ type Deps struct {
 	// AdminFeedback — очередь обращений в админке (только вместе с Admin).
 	Feedback      FeedbackSubmitter
 	AdminFeedback AdminFeedback
+	// Metrics — счётчики HTTP (ADR 0024); nil — не собираются. Отдаются отдельным loopback-listener, не здесь.
+	Metrics *metrics.Registry
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -155,6 +158,9 @@ func New(d Deps) *echo.Echo {
 	e.HideBanner = true
 	e.HidePort = true
 	e.Pre(headAsGet)
+	if d.Metrics != nil {
+		e.Use(d.Metrics.Middleware)
+	}
 	e.Use(staticCacheControl)
 	e.Use(middleware.Recover())
 	// Загрузка постера (админка) — свой предел (posterLimit), остальное — общий BodyLimit.
@@ -166,10 +172,14 @@ func New(d Deps) *echo.Echo {
 	}
 	e.HTTPErrorHandler = errorHandler(vf)
 
+	// Liveness — только «процесс отвечает»: без БД и внешних сервисов, чтобы их сбой не вызывал перезапусков.
 	e.GET("/livez", func(c echo.Context) error {
+		probeHeaders(c)
 		return c.String(http.StatusOK, "ok")
 	})
+	// Readiness — БД (единственная критическая зависимость публичных страниц), не дольше 2 с; без деталей ошибки.
 	e.GET("/readyz", func(c echo.Context) error {
+		probeHeaders(c)
 		if d.DB == nil {
 			return c.String(http.StatusServiceUnavailable, "db not configured")
 		}
@@ -324,7 +334,17 @@ func New(d Deps) *echo.Echo {
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)
 	registerHLS(e, d)
+	if d.Metrics != nil {
+		d.Metrics.SetRoutes(e)
+	}
 	return e
+}
+
+// probeHeaders: ответы проб не кэшируются и не индексируются.
+func probeHeaders(c echo.Context) {
+	h := c.Response().Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Robots-Tag", "noindex")
 }
 
 func render(c echo.Context, code int, t templ.Component) error {

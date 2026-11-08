@@ -1,0 +1,69 @@
+# Правила алертов Prometheus для goanime (ADR 0024). ШАБЛОН: Prometheus/Alertmanager на сервере
+# не установлены, правила не подключены и не проверены promtool — см. docs/runbooks/monitoring.md.
+# Пороги 5xx и p95 — из docs/spec/performance.md (13.1); остальные — стартовые, уточнить по замерам.
+# job="goanime" — scrape 127.0.0.1:9101/metrics (APP_METRICS_ADDR), только с самого сервера.
+groups:
+  - name: goanime
+    rules:
+      - alert: GoanimeDown
+        expr: up{job="goanime"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "Метрики goanime не отвечают 2 мин (процесс упал или listener не поднят)"}
+      - alert: GoanimeNotReady
+        expr: goanime_ready == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "/readyz 503: PostgreSQL не отвечает за 2 с"}
+      - alert: GoanimeHigh5xx
+        expr: |
+          sum(rate(goanime_http_requests_total{code="5xx"}[5m]))
+            / clamp_min(sum(rate(goanime_http_requests_total[5m])), 1e-9) > 0.005
+          and sum(rate(goanime_http_requests_total[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Доля 5xx > 0,5% за 10 мин (SLO 13.1)"}
+      - alert: GoanimeSlowPages
+        expr: |
+          histogram_quantile(0.95, sum by (le, route) (rate(goanime_http_request_duration_seconds_bucket{route=~"/catalog|/search|/anime/:slug"}[10m]))) > 0.5
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "p95 {{ $labels.route }} > 500 мс (SLO 13.1)"}
+      - alert: GoanimeDBPoolExhausted
+        expr: |
+          goanime_db_pool_acquired_connections >= goanime_db_pool_max_connections
+          and rate(goanime_db_pool_acquire_seconds_total[5m]) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Пул PostgreSQL исчерпан: все соединения заняты и запросы ждут"}
+      - alert: GoanimeMediaQueueLag
+        expr: goanime_media_queue_oldest_ready_seconds > 900
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Готовая задача media-worker ждёт > 15 мин (воркер остановлен или MEDIA_PROCESSING=off)"}
+      - alert: GoanimeMediaStuckLease
+        expr: goanime_media_jobs_expired_leases > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Задачи в обработке с истёкшей арендой: воркер завис или упал"}
+      - alert: GoanimeMediaFailures
+        expr: goanime_media_jobs_failed_last_hour > 0
+        labels: {severity: warning}
+        annotations: {summary: "Окончательно проваленные задачи media-worker за час — /admin/media"}
+      - alert: GoanimeQueueStatsDown
+        expr: goanime_media_queue_stats_up == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Статистика очереди не читается (БД/права)"}
+      - alert: GoanimeDiskPressure
+        expr: goanime_disk_free_ratio < 0.10
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "Свободно < 10% на ФС каталога {{ $labels.dir }}"}
+      # Бэкап: метрику приложение не отдаёт (у goanime нет доступа к backups/). Требует textfile-коллектора
+      # node_exporter, который пишет scripts/backup.sh — НЕ реализовано; правило-заготовка.
+      - alert: GoanimeBackupStale
+        expr: time() - goanime_backup_last_success_timestamp_seconds > 2 * 86400
+        for: 1h
+        labels: {severity: critical, wired: "false"}
+        annotations: {summary: "Нет успешного бэкапа > 2 суток (метрика не подключена)"}

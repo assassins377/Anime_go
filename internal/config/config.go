@@ -26,9 +26,11 @@ type Config struct {
 	WriteTimeout    time.Duration
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
-	BodyLimit       string
-	FlagsPath       string
-	StaticDir       string
+	// MetricsAddr — отдельный listener /metrics (APP_METRICS_ADDR, ADR 0024): только loopback IP:порт; пусто — метрики выключены.
+	MetricsAddr string
+	BodyLimit   string
+	FlagsPath   string
+	StaticDir   string
 	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт приложение по /media/posters/ за ageGate).
 	PostersDir string
 	// PosterUploadDir — каталог постеров, загружаемых в админке (APP_POSTER_UPLOAD_DIR; вне web root, запись — только приложение; ADR 0008).
@@ -116,6 +118,11 @@ func Load() (Config, error) {
 		Playback:        true,
 		Publication:     true,
 		ContactEmail:    strings.TrimSpace(os.Getenv("APP_CONTACT_EMAIL")),
+	}
+	if c.MetricsAddr = os.Getenv("APP_METRICS_ADDR"); c.MetricsAddr != "" {
+		if err := checkMetricsAddr(c.MetricsAddr, c.Addr); err != nil {
+			return c, err
+		}
 	}
 	if !Envs[c.Env] {
 		return c, fmt.Errorf("config: APP_ENV должен быть dev, staging или production, получено %q", c.Env)
@@ -310,4 +317,18 @@ func (c *Config) loadMail() error {
 // MailConfig — настройки для mail.New.
 func (c Config) MailConfig() (kind, from, outbox, addr, user, password string) {
 	return c.Mail, c.MailFrom, c.MailOutbox, c.SMTPAddr, c.SMTPUser, c.SMTPPassword
+}
+
+// checkMetricsAddr: метрики не публикуются наружу — только литеральный loopback IP с портом,
+// не совпадающий с публичным адресом приложения (имена хостов не принимаются: их разрешение не проверить).
+func checkMetricsAddr(addr, appAddr string) error {
+	h, p, err := net.SplitHostPort(addr)
+	ip := net.ParseIP(h)
+	if err != nil || ip == nil || !ip.IsLoopback() || p == "" || p == "0" {
+		return fmt.Errorf("config: APP_METRICS_ADDR %q: ожидается loopback IP:порт, например 127.0.0.1:9101", addr)
+	}
+	if addr == appAddr {
+		return fmt.Errorf("config: APP_METRICS_ADDR совпадает с APP_ADDR")
+	}
+	return nil
 }
