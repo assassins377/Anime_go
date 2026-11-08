@@ -77,6 +77,8 @@ type Deps struct {
 	AdminMedia AdminMedia
 	// AdminRights — записи прав на материал (ADR 0015); nil — раздела нет.
 	AdminRights AdminRights
+	// Passkeys — ключи доступа администратора (APP_WEBAUTHN_*, ADR 0023); nil — только TOTP.
+	Passkeys AdminPasskeys
 	// Playback — готовность HLS эпизода; HLS — каталог готового HLS (APP_HLS_DIR, только чтение);
 	// PlaybackOff — выключатель просмотра APP_PLAYBACK=false (ADR 0013).
 	Playback Playback
@@ -131,6 +133,10 @@ func New(d Deps) *echo.Echo {
 	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "app.css")); err == nil {
 		sum := sha256.Sum256(b)
 		view.AssetVersion = hex.EncodeToString(sum[:5])
+	}
+	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "passkey.js")); err == nil {
+		sum := sha256.Sum256(b)
+		view.PasskeyVersion = hex.EncodeToString(sum[:5])
 	}
 	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "player.js")); err == nil {
 		sum := sha256.Sum256(b)

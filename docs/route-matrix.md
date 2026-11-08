@@ -39,6 +39,12 @@
 | `/admin/totp` | POST | то же; лимит кодов в PostgreSQL, защита от повтора | да | `APP_ADMIN` | L2 | staging |
 | `/admin/totp/setup` | GET | сессия после пароля, TOTP ещё не включён (обязательная настройка) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/totp/setup` | POST | то же | да | `APP_ADMIN` | L2 | staging |
+| `/admin/passkey/options` | POST | сессия после пароля с включённым TOTP, без второго фактора; параметры WebAuthn (JSON, `no-store`), одноразовый вызов на 3 мин, привязан к сессии (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkey` | POST | то же; ответ ключа (поле `credential`) вместо кода: подпись, Origin, RP ID, UV, владение, счётчик; общий лимит второго фактора; успех — ротация сессии, отказ — 401 без новой сессии (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys` | GET | сессия с подтверждённым вторым фактором; свои ключи доступа (ADR 0023) | — | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys/options` | POST | то же и повторный код TOTP; параметры регистрации (JSON, `no-store`), не больше 10 ключей (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys` | POST | то же; ответ устройства на вызов регистрации этой сессии; ключ + журнал в одной транзакции (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys/{id}/revoke` | POST | то же и повторный код TOTP; только свой ключ (чужой → 404) + журнал (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
 | `/admin/anime/new` | GET | сессия с подтверждённым TOTP (ADR 0007) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime` | POST | сессия с подтверждённым TOTP; создание черновика + запись в журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |

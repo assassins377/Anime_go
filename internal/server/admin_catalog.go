@@ -95,6 +95,7 @@ var adminNotices = map[string]string{
 	"job_retry": "Задача снова в очереди.", "rights_created": "Запись прав добавлена.", "rights_approve": "Права подтверждены.",
 	"rights_reject": "Запись отклонена.", "rights_revoke": "Права отозваны: публикация и просмотр закрыты.", "job_cancel": "Задача отменена.",
 	"invite_revoked": "Приглашение отозвано.", "feedback_state": "Состояние обращения изменено.", "feedback_note": "Заметка сохранена.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.",
+	"passkey_added": "Ключ доступа добавлен.", "passkey_revoked": "Ключ доступа удалён.",
 }
 var adminErrors = map[string]string{
 	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
@@ -136,7 +137,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	mc := k.d.AdminCatalog
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: k.vf} }
 	bar := func(c echo.Context, s auth.Session, section string) view.AdminBar {
-		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil, ViewersOn: k.d.AdminViewers != nil, FeedbackOn: k.d.AdminFeedback != nil}
+		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil, ViewersOn: k.d.AdminViewers != nil, FeedbackOn: k.d.AdminFeedback != nil, PasskeysOn: k.d.Passkeys != nil}
 	}
 	h := func(f func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
 		return k.withMFA(func(c echo.Context, s auth.Session) error {

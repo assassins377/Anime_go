@@ -241,7 +241,13 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		return err
 	}
 	verifyPage := func(c echo.Context, code int, msg string) error {
-		return render(c, code, templates.TOTPVerify(view.Page{Title: "Код подтверждения", Flags: vf}, view.TOTPVerify{CSRF: csrfTok(c), Error: msg}))
+		v := view.TOTPVerify{CSRF: csrfTok(c), Error: msg}
+		if d.Passkeys != nil {
+			ctx, cancel := timeout(c)
+			v.Passkey = d.Passkeys.Has(ctx, token(c))
+			cancel()
+		}
+		return render(c, code, templates.TOTPVerify(view.Page{Title: "Код подтверждения", Flags: vf}, v))
 	}
 	e.GET("/admin/totp", withSession(false, func(c echo.Context, s auth.Session) error {
 		if !s.HasTOTP {
@@ -294,5 +300,14 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 	}), mw...)
 	k.mw = mw
 	k.withMFA = func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc { return withSession(true, h) }
+	// Ключ доступа — альтернатива коду на этом же шаге (ADR 0023); TOTP остаётся.
+	registerPasskeys(e, k, func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
+		return withSession(false, func(c echo.Context, s auth.Session) error {
+			if !s.HasTOTP {
+				return c.Redirect(http.StatusSeeOther, "/admin/totp/setup")
+			}
+			return h(c, s)
+		})
+	}, verifyPage, codeErr)
 	registerAdminCatalog(e, k)
 }

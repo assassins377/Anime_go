@@ -58,6 +58,11 @@ var expectedAppPrivs = map[string]string{
 	// Обратная связь (00020, ADR 0019): без DELETE; UPDATE только (state, note, updated_at).
 	"table:feedback_messages":           "SELECT,INSERT",
 	"sequence:feedback_messages_id_seq": "",
+	// Ключи доступа администратора (00021, ADR 0023): + UPDATE (sign_count, backup_state, last_used_at);
+	// вызовы — одноразовые строки, + UPDATE (user_id, data, expires_at) для повторного запроса той же сессии.
+	"table:admin_webauthn_credentials":           "SELECT,INSERT,DELETE",
+	"sequence:admin_webauthn_credentials_id_seq": "",
+	"table:admin_webauthn_challenges":            "SELECT,INSERT,DELETE",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {

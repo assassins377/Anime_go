@@ -48,6 +48,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Обратная связь</a>
 						}
+						if b.PasskeysOn {
+							<a
+								href="/admin/passkeys"
+								if b.Section == "passkeys" {
+									aria-current="page"
+								}
+							>Ключи доступа</a>
+						}
 						<a
 							href="/admin/audit"
 							if b.Section == "audit" {
@@ -878,4 +886,50 @@ templ codeField() {
 		Код из приложения
 		<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
 	</label>
+}
+
+// AdminPasskeysPage — /admin/passkeys: свои ключи доступа (ADR 0023). Добавление и удаление — со свежим кодом.
+templ AdminPasskeysPage(p view.Page, m view.AdminPasskeys) {
+	@adminShell("Ключи доступа", m.Bar) {
+		<h1>Ключи доступа</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p>Ключ доступа (passkey) можно использовать вместо кода при входе. Код из приложения и коды восстановления продолжают работать.</p>
+		<h2>Добавить ключ</h2>
+		<form method="post" action="/admin/passkeys" class="admin-form reauth" data-passkey-register>
+			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+			<input type="hidden" name="credential" value=""/>
+			<label for="pk-name">Название</label>
+			<input id="pk-name" name="name" type="text" maxlength="64" required autocomplete="off" placeholder="Например, телефон"/>
+			<label for="pk-code">Код из приложения</label>
+			<input id="pk-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+			<button type="submit" class="btn" disabled data-passkey-submit>Добавить ключ</button>
+			<p class="meta" data-passkey-status role="status">Для добавления ключа нужен браузер с поддержкой ключей доступа и JavaScript.</p>
+		</form>
+		<script src={ view.PasskeyJS() } defer></script>
+		<h2>Мои ключи</h2>
+		if len(m.Keys) == 0 {
+			<p class="meta">Ключей нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, k := range m.Keys {
+					<li>
+						<div class="job-main">
+							<strong>{ k.Name }</strong>
+							if k.Synced {
+								<span>синхронизируется</span>
+							}
+						</div>
+						<div class="meta">
+							добавлен <time>{ k.Created }</time>
+							if k.LastUsed != "" {
+								· последний вход <time>{ k.LastUsed }</time>
+							}
+						</div>
+						@reauthForm(fmt.Sprintf("/admin/passkeys/%d/revoke", k.ID), m.Bar.CSRF, "Удалить ключ", true)
+					</li>
+				}
+			</ol>
+			<p class="meta">Не больше { fmt.Sprint(m.Max) } ключей.</p>
+		}
+	}
 }

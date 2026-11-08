@@ -51,6 +51,21 @@ templ TOTPVerify(p view.Page, v view.TOTPVerify) {
 				if v.Error != "" {
 					<p class="auth-error" role="alert">{ v.Error }</p>
 				}
+				if v.Passkey {
+					<section data-passkey-login hidden aria-labelledby="pk-h">
+						<div class="auth-form">
+							<h2 id="pk-h">Ключ доступа</h2>
+							<button type="button" data-passkey-start>Войти с ключом доступа</button>
+							<p class="meta" data-passkey-status role="status"></p>
+							<p class="meta">Или введите код ниже.</p>
+						</div>
+						<form method="post" action="/admin/passkey" data-passkey-form>
+							<input type="hidden" name="_csrf" value={ v.CSRF }/>
+							<input type="hidden" name="credential" value=""/>
+						</form>
+					</section>
+					<script src={ view.PasskeyJS() } defer></script>
+				}
 				<form method="post" action="/admin/totp" class="auth-form">
 					<input type="hidden" name="_csrf" value={ v.CSRF }/>
 					<label for="code">Код</label>

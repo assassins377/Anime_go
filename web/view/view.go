@@ -421,8 +421,9 @@ type LoginPage struct {
 
 // TOTPVerify — ввод кода из приложения или кода восстановления.
 type TOTPVerify struct {
-	CSRF  string
-	Error string
+	CSRF    string
+	Error   string
+	Passkey bool // у учётки есть ключи доступа: кнопка «Войти с ключом» (ADR 0023), код остаётся
 }
 
 // TOTPSetup — настройка TOTP: QR (SVG на сервере), секрет для ручного ввода, форма кода.
@@ -444,6 +445,17 @@ const (
 	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.light.min.js"
 	HLSJSIntegrity = "sha384-GMRZjjumhWPywgLYrubnh5qVhHY0BpD+pxIL57uwAenrOEYDLZ/z+8s/rFIjS+yO"
 )
+
+// PasskeyVersion — короткий хеш web/static/passkey.js (задаётся при старте сервера).
+var PasskeyVersion string
+
+// PasskeyJS — адрес passkey.js с версией (ADR 0023).
+func PasskeyJS() string {
+	if PasskeyVersion == "" {
+		return "/static/passkey.js"
+	}
+	return "/static/passkey.js?v=" + PasskeyVersion
+}
 
 // PlayerVersion — короткий хеш web/static/player.js (задаётся при старте сервера).
 var PlayerVersion string
