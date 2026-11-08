@@ -97,7 +97,7 @@ func run() error {
 				return err
 			}
 			deps.Admin = auth.Service{Q: q, Box: box}
-			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
+			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters, PublishOff: !cfg.Publication}
 			deps.AdminRights = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.
@@ -110,6 +110,7 @@ func run() error {
 				}
 			}
 			slog.Info("просмотр видео", "on", cfg.Playback && deps.HLS != nil)
+			slog.Info("публикация", "on", cfg.Publication)
 			// Аккаунты зрителей (ADR 0014): только вместе с админкой (закрытый staging).
 			k, from, outbox, addr, user, pass := cfg.MailConfig()
 			sender := mail.New(mail.Config{Kind: k, From: from, Outbox: outbox, Addr: addr, User: user, Password: pass})
