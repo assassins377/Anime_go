@@ -6,7 +6,7 @@ require (
 	github.com/a-h/templ v0.3.1100
 	github.com/gen2brain/vpx v0.2.1
 	github.com/jackc/pgx/v5 v5.11.0
-	github.com/labstack/echo/v4 v4.16.2
+	github.com/labstack/echo/v4 v4.16.3
 	github.com/pressly/goose/v3 v3.26.0
 	golang.org/x/crypto v0.57.0
 	golang.org/x/image v0.47.0

@@ -55,6 +55,9 @@ var expectedAppPrivs = map[string]string{
 	// Права на материал (00016, ADR 0015): не удаляются рантаймом; UPDATE только (state, state_reason, updated_at).
 	"table:content_rights":           "SELECT,INSERT",
 	"sequence:content_rights_id_seq": "",
+	// Обратная связь (00020, ADR 0019): без DELETE; UPDATE только (state, note, updated_at).
+	"table:feedback_messages":           "SELECT,INSERT",
+	"sequence:feedback_messages_id_seq": "",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {

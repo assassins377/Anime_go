@@ -340,6 +340,20 @@ type Episode struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type FeedbackMessage struct {
+	ID         int64
+	Ref        string
+	Category   string
+	Subject    string
+	Body       string
+	ReplyEmail pgtype.Text
+	ViewerID   pgtype.Int8
+	State      string
+	Note       string
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
 type Genre struct {
 	ID        int64
 	Slug      string

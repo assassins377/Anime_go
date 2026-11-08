@@ -40,6 +40,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Зрители</a>
 						}
+						if b.FeedbackOn {
+							<a
+								href="/admin/feedback"
+								if b.Section == "feedback" {
+									aria-current="page"
+								}
+							>Обратная связь</a>
+						}
 						<a
 							href="/admin/audit"
 							if b.Section == "audit" {
