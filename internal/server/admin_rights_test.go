@@ -99,7 +99,7 @@ func TestAdminRightsFlow(t *testing.T) {
 	if r := c.post("/admin/anime/1/rights", form, nil); r.Header().Get("Location") != "/admin/anime/1/rights?ok=rights_created" {
 		t.Fatalf("создание: %s", r.Header().Get("Location"))
 	}
-	if r := c.post("/admin/rights/1/approve", url.Values{"_csrf": {tok}, "anime": {"1"}}, nil); r.Header().Get("Location") != "/admin/anime/1/rights?ok=rights_approve" {
+	if r := c.post("/admin/rights/1/approve", url.Values{"_csrf": {tok}, "anime": {"1"}, "code": {"654321"}}, nil); r.Header().Get("Location") != "/admin/anime/1/rights?ok=rights_approve" {
 		t.Fatalf("подтверждение: %s", r.Header().Get("Location"))
 	}
 	// Отзыв — только с верным кодом и причиной.
@@ -119,7 +119,7 @@ func TestAdminRightsFlow(t *testing.T) {
 	if r := c.post("/admin/rights/1/revoke", url.Values{"_csrf": {tok}, "anime": {"1"}, "reason": {"жалоба правообладателя"}, "code": {"654321"}}, nil); r.Header().Get("Location") != "/admin/anime/1/rights?ok=rights_revoke" || c.rights.rows[0].State != "revoked" {
 		t.Fatalf("отзыв: %s", r.Header().Get("Location"))
 	}
-	if r := c.post("/admin/rights/99/approve", url.Values{"_csrf": {tok}}, nil); r.Code != http.StatusNotFound {
+	if r := c.post("/admin/rights/99/approve", url.Values{"_csrf": {tok}, "code": {"654321"}}, nil); r.Code != http.StatusNotFound {
 		t.Fatalf("несуществующая запись: %d", r.Code)
 	}
 	got := strings.Join(cat.log, "\n")

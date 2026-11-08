@@ -555,5 +555,5 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	registerAdminStage4(e, k, h, id, notFound, redirect, reauth, loadAnime, animeForm, bar, page)
 	registerAdminMedia(e, k, h, id, notFound, redirect, bar, page)
 	registerAdminRights(e, k, h, id, notFound, redirect, reauth, bar, page)
-	registerAdminViewers(e, k, h, id, redirect, bar, page)
+	registerAdminViewers(e, k, h, id, redirect, bar, page, reauth)
 }
