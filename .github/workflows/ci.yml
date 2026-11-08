@@ -80,6 +80,7 @@ jobs:
           grep -E -- '--- PASS: TestMediaImportAndQueue' /tmp/migtest.log
           grep -E -- '--- PASS: TestMediaQueueRetryAndLease' /tmp/migtest.log
           grep -E -- '--- PASS: TestMediaWorkerEndToEnd' /tmp/migtest.log
+          grep -E -- '--- PASS: TestMediaQueueStatsAsAppRole' /tmp/migtest.log
       - name: Privileges report
         run: psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/db/inspect-privileges.sql
       - name: EXPLAIN catalog/search (seed)

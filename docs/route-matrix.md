@@ -140,7 +140,9 @@
 | метод не разрешён | — | 405 | — | — | — |
 | `/` и страницы за age gate без cookie | — | 303 на `/age?next=…` | — | — | — |
 
-`/livez` → 200; `/readyz` → 200 или 503 без деталей ошибки.
+`/livez` → 200 (без БД); `/readyz` → 200 или 503 без деталей ошибки (ping PostgreSQL ≤ 2 с). Оба — `Cache-Control: no-store`, `X-Robots-Tag: noindex` (ADR 0024).
+
+`/metrics` в публичном роутере нет (без cookie 303, с cookie 404). Метрики — отдельный listener `APP_METRICS_ADDR` только на loopback IP (по умолчанию выключен), GET/HEAD `/metrics`, прочее 404; pprof/debug нет (ADR 0024).
 
 БД недоступна или схема не применена: `/` → 200 с пустыми блоками (ошибка только в лог), `/readyz` → 503.
 

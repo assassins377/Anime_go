@@ -59,6 +59,13 @@ func TestLoadRejectsInvalid(t *testing.T) {
 		"contact quote":  {"APP_CONTACT_EMAIL", `o"x@example.org`},
 		"contact no tld": {"APP_CONTACT_EMAIL", "owner@localhost"},
 		"contact query":  {"APP_CONTACT_EMAIL", "owner@example.org?subject=x"},
+		"metrics public": {"APP_METRICS_ADDR", "0.0.0.0:9101"},
+		"metrics any":    {"APP_METRICS_ADDR", ":9101"},
+		"metrics name":   {"APP_METRICS_ADDR", "localhost:9101"},
+		"metrics lan":    {"APP_METRICS_ADDR", "192.168.1.5:9101"},
+		"metrics noport": {"APP_METRICS_ADDR", "127.0.0.1"},
+		"metrics port0":  {"APP_METRICS_ADDR", "127.0.0.1:0"},
+		"metrics as app": {"APP_METRICS_ADDR", "127.0.0.1:8081"},
 	}
 	for name, kv := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -209,5 +216,19 @@ func TestMailConfig(t *testing.T) {
 	t.Setenv("APP_MAIL", "sendmail")
 	if _, err := Load(); err == nil {
 		t.Fatal("неизвестный APP_MAIL принят")
+	}
+}
+
+func TestLoadMetricsAddr(t *testing.T) {
+	base(t)
+	c, err := Load()
+	if err != nil || c.MetricsAddr != "" {
+		t.Fatalf("по умолчанию метрики выключены: %q %v", c.MetricsAddr, err)
+	}
+	for _, a := range []string{"127.0.0.1:9101", "[::1]:9101"} {
+		t.Setenv("APP_METRICS_ADDR", a)
+		if c, err := Load(); err != nil || c.MetricsAddr != a {
+			t.Fatalf("%s: %q %v", a, c.MetricsAddr, err)
+		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,6 +24,7 @@ import (
 	"goanime/internal/home"
 	"goanime/internal/mail"
 	"goanime/internal/manage"
+	"goanime/internal/metrics"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
@@ -56,6 +58,7 @@ func run() error {
 		slog.Info("постеры загружены", "count", n)
 	}
 	deps := server.Deps{QueryTimeout: cfg.QueryTimeout, TrustLoopbackProxy: cfg.TrustLoopbackProxy, BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, PostersDir: cfg.PostersDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS, ContactEmail: cfg.ContactEmail}
+	var pgPool *pgxpool.Pool
 	if cfg.DatabaseURL != "" {
 		pcfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 		if err != nil {
@@ -74,6 +77,7 @@ func run() error {
 			}
 		}
 		deps.DB = pool
+		pgPool = pool
 		q := db.New(pool)
 		var posters *poster.Store
 		if cfg.PosterUploadDir != "" {
@@ -123,6 +127,22 @@ func run() error {
 		slog.Warn("APP_DATABASE_URL not set; /readyz unavailable, home is empty")
 	}
 
+	var metricsSrv *http.Server
+	if cfg.MetricsAddr != "" {
+		reg := newMetrics(pgPool, cfg)
+		deps.Metrics = reg
+		metricsSrv = &http.Server{Addr: cfg.MetricsAddr, Handler: reg, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8 << 10}
+		ln, err := net.Listen("tcp", cfg.MetricsAddr)
+		if err != nil {
+			return err // занятый порт — отказ старта, а не тихо без метрик
+		}
+		go func() {
+			slog.Info("metrics listening (loopback)", "addr", cfg.MetricsAddr)
+			if err := metricsSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("metrics listener stopped")
+			}
+		}()
+	}
 	if cfg.RateRPS > 0 {
 		deps.ListLimiter = ratelimit.New(cfg.RateRPS, cfg.RateBurst, cfg.RateMaxClients, nil).
 			WithInitial(cfg.RateNewBurst).
@@ -155,7 +175,38 @@ func run() error {
 	slog.Info("shutting down")
 	sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
+	if metricsSrv != nil {
+		defer metricsSrv.Close()
+	}
 	return srv.Shutdown(sctx)
+}
+
+// newMetrics — реестр с источниками пула, очереди media-worker и свободного места (ADR 0024).
+func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
+	reg := metrics.New()
+	reg.Disks = map[string]string{}
+	for name, dir := range map[string]string{"hls": cfg.HLSDir, "posters": cfg.PosterUploadDir} {
+		if dir != "" {
+			reg.Disks[name] = dir
+		}
+	}
+	if pool == nil {
+		return reg
+	}
+	reg.Ready = func(ctx context.Context) bool { return pool.Ping(ctx) == nil }
+	reg.Pool = func() metrics.PoolStat {
+		s := pool.Stat()
+		return metrics.PoolStat{Total: s.TotalConns(), Idle: s.IdleConns(), Acquired: s.AcquiredConns(), Max: s.MaxConns(),
+			AcquireCount: s.AcquireCount(), EmptyAcquire: s.EmptyAcquireCount(), Canceled: s.CanceledAcquireCount(),
+			AcquireSeconds: s.AcquireDuration().Seconds()}
+	}
+	q := db.New(pool)
+	reg.Queue = func(ctx context.Context) (metrics.QueueStat, error) {
+		r, err := q.MediaQueueStats(ctx)
+		return metrics.QueueStat{Queued: r.Queued, Processing: r.Processing, ExpiredLeases: r.ExpiredLeases,
+			FailedLastHour: r.FailedLastHour, OldestReadySeconds: r.OldestReadySeconds}, err
+	}
+	return reg
 }
 
 // logRateStats — периодическая сводка лимитера (только при изменениях): вытеснения из LRU и 429.
