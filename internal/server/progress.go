@@ -21,7 +21,7 @@ import (
 
 // WatchHistory — прогресс и история зрителя (реализует viewer.Service). Владелец — только из токена сессии.
 type WatchHistory interface {
-	SaveProgress(ctx context.Context, tok string, episodeID int64, pos, dur int) error
+	SaveProgress(ctx context.Context, tok string, episodeID int64, pos, dur int, country string) error
 	Progress(ctx context.Context, tok string, episodeID int64) (pos, dur int, err error)
 	History(ctx context.Context, tok string) ([]viewer.HistoryItem, error)
 	ClearHistory(ctx context.Context, tok string) (int64, error)
@@ -96,7 +96,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		}
 		ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
 		defer cancel()
-		switch err := w.SaveProgress(ctx, viewerToken(c, d), id, pos, dur); {
+		switch err := w.SaveProgress(ctx, viewerToken(c, d), id, pos, dur, viewerCountry(req, d)); {
 		case errors.Is(err, viewer.ErrProgress):
 			return echo.NewHTTPError(http.StatusBadRequest)
 		case errors.Is(err, viewer.ErrNotFound):

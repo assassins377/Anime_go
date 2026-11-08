@@ -5,6 +5,8 @@ package viewer
 // переписать нельзя. Сохраняется только прогресс серии, которую сейчас можно смотреть.
 
 import (
+	"goanime/internal/geoip"
+
 	"context"
 	"errors"
 	"time"
@@ -36,7 +38,8 @@ type HistoryItem struct {
 
 // SaveProgress — запомнить позицию серии. ErrNotFound — серию сейчас нельзя смотреть
 // (не опубликована, нет HLS или прав), ErrProgress — значения вне диапазона.
-func (s Service) SaveProgress(ctx context.Context, tok string, episodeID int64, pos, dur int) error {
+// country — страна зрителя из локальной GeoIP-базы или "" (ADR 0022), как у PlayableHLS.
+func (s Service) SaveProgress(ctx context.Context, tok string, episodeID int64, pos, dur int, country string) error {
 	if episodeID <= 0 || pos < 0 || dur < 0 || pos > MaxMediaSec || dur > MaxMediaSec {
 		return ErrProgress
 	}
@@ -47,7 +50,7 @@ func (s Service) SaveProgress(ctx context.Context, tok string, episodeID int64, 
 	if err != nil {
 		return err
 	}
-	n, err := db.New(s.DB).UpsertWatchProgress(ctx, db.UpsertWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID, PositionSec: int32(pos), DurationSec: int32(dur)})
+	n, err := db.New(s.DB).UpsertWatchProgress(ctx, db.UpsertWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID, PositionSec: int32(pos), DurationSec: int32(dur), Country: geoip.Code(country)})
 	if err != nil {
 		return err
 	}

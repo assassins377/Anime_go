@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +210,26 @@ func TestMailConfig(t *testing.T) {
 	t.Setenv("APP_MAIL", "sendmail")
 	if _, err := Load(); err == nil {
 		t.Fatal("неизвестный APP_MAIL принят")
+	}
+}
+
+func TestLoadGeoIPDB(t *testing.T) {
+	base(t)
+	if c, err := Load(); err != nil || c.GeoIPDB != "" {
+		t.Fatalf("по умолчанию базы нет: %q %v", c.GeoIPDB, err)
+	}
+	f := filepath.Join(t.TempDir(), "country.mmdb")
+	if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APP_GEOIP_DB", f)
+	if c, err := Load(); err != nil || c.GeoIPDB != f {
+		t.Fatalf("база: %q %v", c.GeoIPDB, err)
+	}
+	for _, bad := range []string{"country.mmdb", filepath.Join(t.TempDir(), "missing.mmdb"), t.TempDir()} {
+		t.Setenv("APP_GEOIP_DB", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%s: принято", bad)
+		}
 	}
 }

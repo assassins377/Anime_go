@@ -153,3 +153,6 @@ APP_MEDIA_DIR=/opt/anime_go/media bin/admin media-import <id эпизода> /ro
 rm /root/incoming/серия.mkv   # копия уже в media/sources/<случайный ключ>
 ```
 Выключатель обработки: `MEDIA_PROCESSING=false` в `.env.worker` + `systemctl restart goanime-media-worker` (задачи не берутся) или `systemctl stop goanime-media-worker`. Логи: `journalctl -u goanime-media-worker`. Задача, упавшая из-за ошибки во входном файле (не видео, нет видеопотока, повреждён), не повторяется автоматически; временные ошибки — до 3 попыток (через 30 с, 2 мин). Исходники в резервную копию пока не входят (ADR 0011, «Последствия»).
+
+## GeoIP-база для территорий прав (ADR 0022)
+Не установлена. Без неё (`APP_GEOIP_DB` не задан) зрители видят только материал с правами `WW`. Установка и ежемесячное обновление — вручную: скачать DB-IP «IP to Country Lite» (MMDB, CC BY 4.0) со страницы https://db-ip.com/db/download/ip-to-country-lite, сверить контрольную сумму, положить в `/opt/anime_go/geoip/` через временный файл и `mv`, задать `APP_GEOIP_DB=/opt/anime_go/geoip/dbip-country-lite.mmdb` в `.env`, `systemctl restart goanime`. Битый файл — сервис не стартует; откат — прежний файл и перезапуск. Автоматического скачивания нет.

@@ -20,6 +20,7 @@ import (
 	"goanime/internal/dbrole"
 	"goanime/internal/dbtrace"
 	"goanime/internal/flags"
+	"goanime/internal/geoip"
 	"goanime/internal/home"
 	"goanime/internal/mail"
 	"goanime/internal/manage"
@@ -110,6 +111,18 @@ func run() error {
 				}
 			}
 			slog.Info("просмотр видео", "on", cfg.Playback && deps.HLS != nil)
+			// Территории прав (ADR 0022): только локальная база, без сетевых запросов. Нет базы — только права WW.
+			if cfg.GeoIPDB != "" {
+				g, err := geoip.Open(cfg.GeoIPDB)
+				if err != nil {
+					return err // настроенная, но испорченная база — не стартуем
+				}
+				defer g.Close()
+				deps.Geo, deps.GeoCredit = g, g.DBIP()
+				slog.Info("GeoIP", "type", g.Type, "built", g.Built().Format("2006-01-02"))
+			} else {
+				slog.Warn("APP_GEOIP_DB не задан — страна зрителя неизвестна, доступен только материал с правами WW")
+			}
 			// Аккаунты зрителей (ADR 0014): только вместе с админкой (закрытый staging).
 			k, from, outbox, addr, user, pass := cfg.MailConfig()
 			sender := mail.New(mail.Config{Kind: k, From: from, Outbox: outbox, Addr: addr, User: user, Password: pass})

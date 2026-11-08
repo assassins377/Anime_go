@@ -62,18 +62,18 @@ func TestMediaHLSEndToEnd(t *testing.T) {
 	}
 	key1 := checkHLS(t, m, store, res.SourceID)
 	// ADR 0015: без действующих прав просмотра нет, даже у опубликованного эпизода с готовым HLS.
-	if _, err := m.app.PlayableHLS(ctx, m.episode); !errors.Is(err, manage.ErrNotFound) {
+	if _, err := m.app.PlayableHLS(ctx, m.episode, ""); !errors.Is(err, manage.ErrNotFound) {
 		t.Fatalf("просмотр без прав: %v", err)
 	}
 	grantRights(t, m)
 	// Просмотр (ADR 0013, роль приложения): ключ только у опубликованного эпизода с готовым HLS.
-	if k, err := m.app.PlayableHLS(ctx, m.episode); err != nil || k != key1 {
+	if k, err := m.app.PlayableHLS(ctx, m.episode, ""); err != nil || k != key1 {
 		t.Fatalf("PlayableHLS: %q %v", k, err)
 	}
 	if _, err := m.owner.Exec(ctx, `UPDATE episodes SET status = 'draft', published_at = NULL WHERE id = $1`, m.episode); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.app.PlayableHLS(ctx, m.episode); !errors.Is(err, manage.ErrNotFound) {
+	if _, err := m.app.PlayableHLS(ctx, m.episode, ""); !errors.Is(err, manage.ErrNotFound) {
 		t.Fatalf("черновик отдаётся: %v", err)
 	}
 	if _, err := m.owner.Exec(ctx, `UPDATE episodes SET status = 'published', published_at = now() WHERE id = $1`, m.episode); err != nil {

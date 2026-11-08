@@ -37,6 +37,10 @@ type Config struct {
 	HLSDir string
 	// Playback — просмотр видео (APP_PLAYBACK, по умолчанию true; false — выключатель, ADR 0013).
 	Playback bool
+	// GeoIPDB — локальная база стран MMDB (APP_GEOIP_DB, абсолютный путь; ADR 0022). Пусто — базы нет:
+	// страна зрителя всегда неизвестна, смотреть можно только материал с правами WW. Указанный, но
+	// отсутствующий или испорченный файл — ошибка старта (не тихий обход).
+	GeoIPDB string
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
 	HSTS bool
 	// Admin — вход администратора /login, /logout, /admin (APP_ADMIN=true; L2 этап 1, ADR 0005). По умолчанию выключен.
@@ -141,6 +145,14 @@ func Load() (Config, error) {
 	}
 	if c.HLSDir == "" && os.Getenv("APP_MEDIA_DIR") != "" {
 		c.HLSDir = filepath.Join(os.Getenv("APP_MEDIA_DIR"), "hls")
+	}
+	if c.GeoIPDB = os.Getenv("APP_GEOIP_DB"); c.GeoIPDB != "" {
+		if !filepath.IsAbs(c.GeoIPDB) {
+			return c, fmt.Errorf("config: APP_GEOIP_DB — абсолютный путь к файлу .mmdb")
+		}
+		if st, err := os.Stat(c.GeoIPDB); err != nil || !st.Mode().IsRegular() {
+			return c, fmt.Errorf("config: APP_GEOIP_DB: файл базы недоступен")
+		}
 	}
 	switch os.Getenv("APP_PLAYBACK") {
 	case "", "true":

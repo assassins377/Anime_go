@@ -1,6 +1,8 @@
 package manage
 
 import (
+	"goanime/internal/geoip"
+
 	"context"
 	"errors"
 
@@ -95,9 +97,11 @@ func (s Service) EpisodeSource(ctx context.Context, episodeID int64) (db.AdminEp
 	return r, mapErr(err)
 }
 
-// PlayableHLS — ключ HLS опубликованного эпизода (ADR 0013); ErrNotFound — нельзя смотреть.
-func (s Service) PlayableHLS(ctx context.Context, episodeID int64) (string, error) {
-	k, err := db.New(s.DB).PlayableHLS(ctx, episodeID)
+// PlayableHLS — ключ HLS опубликованного эпизода (ADR 0013), если права действуют в стране зрителя
+// (country — ISO-код из локальной GeoIP-базы или "" — неизвестна, тогда только права WW; ADR 0022).
+// ErrNotFound — нельзя смотреть.
+func (s Service) PlayableHLS(ctx context.Context, episodeID int64, country string) (string, error) {
+	k, err := db.New(s.DB).PlayableHLS(ctx, db.PlayableHLSParams{EpisodeID: episodeID, Country: geoip.Code(country)})
 	return k, mapErr(err)
 }
 
