@@ -75,6 +75,7 @@ jobs:
           grep -E -- '--- PASS: TestAdminPostersGC' /tmp/migtest.log
           grep -E -- '--- PASS: TestAdminPostersWebP' /tmp/migtest.log
           grep -E -- '--- PASS: TestCriticalActionsReauthRealStack' /tmp/migtest.log
+          grep -E -- '--- PASS: TestGeoRightsAsAppRole' /tmp/migtest.log
           grep -E -- '--- PASS: TestSearchPlansUseTrigramIndex' /tmp/migtest.log
           grep -E -- '--- PASS: TestWorkerPrivilegeMatrix' /tmp/migtest.log
           grep -E -- '--- PASS: TestWorkerRoleRuntime' /tmp/migtest.log

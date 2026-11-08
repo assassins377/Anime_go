@@ -368,6 +368,8 @@ type Player struct {
 	// позицию (только зритель; ADR 0017).
 	Resume  int
 	SaveURL string
+	// GeoCredit — ссылка на DB-IP: страница использовала результат базы DB-IP Lite (CC BY 4.0; ADR 0022).
+	GeoCredit bool
 }
 
 // SplitAltTitles — строки поля alt_titles (по одной на строку) без пустых.

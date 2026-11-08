@@ -20,6 +20,7 @@ import (
 
 	"goanime/internal/catalog"
 	"goanime/internal/flags"
+	"goanime/internal/geoip"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
 	"goanime/web/view"
@@ -78,7 +79,11 @@ type Deps struct {
 	AdminRights AdminRights
 	// Playback — готовность HLS эпизода; HLS — каталог готового HLS (APP_HLS_DIR, только чтение);
 	// PlaybackOff — выключатель просмотра APP_PLAYBACK=false (ADR 0013).
-	Playback    Playback
+	Playback Playback
+	// Geo — локальная GeoIP-база (APP_GEOIP_DB, ADR 0022); nil — страна всегда неизвестна (только права WW).
+	Geo geoip.Resolver
+	// GeoCredit — показать у плеера ссылку на DB-IP (условие CC BY 4.0 базы DB-IP Lite).
+	GeoCredit   bool
 	HLS         *os.Root
 	PlaybackOff bool
 	// PosterUploads — каталог загруженных постеров <key>.webp (APP_POSTER_UPLOAD_DIR; nil — нет).

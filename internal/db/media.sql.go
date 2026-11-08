@@ -107,7 +107,6 @@ func (q *Queries) AdminGetMediaJob(ctx context.Context, id int64) (AdminGetMedia
 }
 
 const adminListMediaJobs = `-- name: AdminListMediaJobs :many
-
 SELECT j.id, j.kind, j.state, j.attempts, j.max_attempts, j.last_error, j.created_at, j.updated_at,
        e.id AS episode_id, e.number AS episode_number, a.id AS anime_id, a.title AS anime_title
 FROM media_jobs j
@@ -134,7 +133,6 @@ type AdminListMediaJobsRow struct {
 	AnimeTitle    string
 }
 
-// права подтверждены и не истекли (ADR 0015)
 func (q *Queries) AdminListMediaJobs(ctx context.Context, onlyFailed bool) ([]AdminListMediaJobsRow, error) {
 	rows, err := q.db.Query(ctx, adminListMediaJobs, onlyFailed)
 	if err != nil {
@@ -275,14 +273,26 @@ FROM episodes e
 JOIN anime a ON a.id = e.anime_id
 JOIN media_sources s ON s.episode_id = e.id
 WHERE e.id = $1 AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL
-  AND episode_rights_ok(e.id)
+  AND EXISTS ( -- права действуют и покрывают страну зрителя или весь мир (ADR 0015, ADR 0022)
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND (r.territories = 'WW'
+           OR ($2::text ~ '^[A-Z]{2}$' AND $2::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO') -- как geoip.Code
+               AND $2::text = ANY (string_to_array(r.territories, ',')))))
 `
+
+type PlayableHLSParams struct {
+	EpisodeID int64
+	Country   string
+}
 
 // Админка (goanime_app) -----------------------------------------------------
 // Просмотр (goanime_app, ADR 0013) -----------------------------------------
-// Ключ готового HLS: эпизод и тайтл опубликованы, HLS собран, права действуют. Иначе — нет строки (404).
-func (q *Queries) PlayableHLS(ctx context.Context, id int64) (string, error) {
-	row := q.db.QueryRow(ctx, playableHLS, id)
+// Ключ готового HLS: эпизод и тайтл опубликованы, HLS собран, права действуют в стране зрителя.
+// country — ISO 3166-1 alpha-2 из локальной GeoIP-базы или ” (неизвестна: только права WW). Иначе — нет строки (404).
+func (q *Queries) PlayableHLS(ctx context.Context, arg PlayableHLSParams) (string, error) {
+	row := q.db.QueryRow(ctx, playableHLS, arg.EpisodeID, arg.Country)
 	var hls_key string
 	err := row.Scan(&hls_key)
 	return hls_key, err

@@ -72,7 +72,7 @@
 | `/admin/media/jobs/{id}/cancel` | POST | сессия с подтверждённым TOTP; queued/processing → cancelled + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
-| `/media/hls/{episode}/*` | GET | age gate; сессия зрителя (ADR 0014) или администратора с подтверждённым TOTP на каждый запрос, включая HEAD и Range; лимит частоты на учётку и IP (429 + `Retry-After`); эпизод и тайтл опубликованы, HLS готов; имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
+| `/media/hls/{episode}/*` | GET | age gate; сессия зрителя (ADR 0014) или администратора с подтверждённым TOTP на каждый запрос, включая HEAD и Range; лимит частоты на учётку и IP (429 + `Retry-After`); эпизод и тайтл опубликованы, HLS готов, действующие права покрывают страну зрителя по локальной GeoIP-базе или весь мир (неизвестная страна — только WW; ADR 0022); имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/rights` | GET | сессия с подтверждённым TOTP; записи прав на материал тайтла и форма новой записи (ADR 0015) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/rights` | POST | сессия с подтверждённым TOTP; новая запись прав (тайтл или эпизод по номеру) + журнал; со state=approved — повторный код (ADR 0021) | да | `APP_ADMIN` | L2 | staging |
 | `/admin/rights/{id}/approve` | POST | сессия с подтверждённым TOTP и повторный код (ADR 0021); pending → approved + журнал | да | `APP_ADMIN` | L2 | staging |
@@ -114,6 +114,9 @@
 | `/admin/feedback/{id}` | GET | сессия с подтверждённым TOTP; карточка: тема, текст, почта для ответа, аккаунт; несуществующее — 404 | — | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}/state` | POST | сессия с подтверждённым TOTP; `state` = open/closed/spam (иное — 400) + журнал `feedback.state` | да | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}/note` | POST | сессия с подтверждённым TOTP; внутренняя заметка до 2000 символов + журнал `feedback.note` (без текста) | да | `APP_ADMIN` | L3 | staging |
+| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия зрителя (нет → 403); лимит частоты; только серия, которую можно смотреть из страны зрителя, как HLS (иначе 404; ADR 0022); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
+| `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
+| `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |
 | `/top` | GET | все | — | `ratings` | L4 | скрыт |
 | `/en*` | GET | все | — | `i18n_en` | L4 | скрыт |

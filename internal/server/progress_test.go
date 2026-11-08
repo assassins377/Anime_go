@@ -20,7 +20,7 @@ func (f *fakeViewers) uid(tok string) (int64, bool) {
 	return f.ids[e], true
 }
 
-func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos, dur int) error {
+func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos, dur int, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if pos < 0 || dur < 0 || pos > viewer.MaxMediaSec || dur > viewer.MaxMediaSec {

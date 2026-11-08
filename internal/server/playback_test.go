@@ -18,11 +18,12 @@ import (
 
 const testHLSKey = "0123456789abcdef0123456789abcdef"
 
-// fakePlayback: эпизод 1 — опубликован и готов; 2 — опубликован, HLS нет; прочие — нет/скрыт.
+// fakePlayback: эпизод 1 — опубликован и готов (права WW); 2 — опубликован, HLS нет;
+// 3 — готов, права только на JP (ADR 0022); прочие — нет/скрыт.
 type fakePlayback struct{}
 
-func (fakePlayback) PlayableHLS(_ context.Context, id int64) (string, error) {
-	if id == 1 {
+func (fakePlayback) PlayableHLS(_ context.Context, id int64, country string) (string, error) {
+	if id == 1 || (id == 3 && country == "JP") {
 		return testHLSKey, nil
 	}
 	return "", manage.ErrNotFound
@@ -191,7 +192,7 @@ func TestEpisodePlayer(t *testing.T) {
 	if strings.Contains(csp, "unsafe") || strings.Contains(csp, "http") {
 		t.Errorf("CSP шире нужного: %s", csp)
 	}
-	if b := c.get("/anime/lantern/episodes/2").Body.String(); strings.Contains(b, "<video") || !strings.Contains(b, "пока не готово") {
+	if b := c.get("/anime/lantern/episodes/2").Body.String(); strings.Contains(b, "<video") || !strings.Contains(b, "сейчас недоступно") {
 		t.Fatalf("не готов:\n%s", b)
 	}
 	// Без APP_ADMIN блока плеера нет вовсе.

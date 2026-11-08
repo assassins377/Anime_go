@@ -37,7 +37,7 @@ func (f fakePages) Anime(_ context.Context, slug string) (view.AnimePage, error)
 }
 
 func (f fakePages) Episode(_ context.Context, slug string, n int) (view.EpisodePage, error) {
-	if slug != "lantern" || n > 2 {
+	if slug != "lantern" || n > 3 {
 		return view.EpisodePage{}, catalog.ErrNotFound
 	}
 	return view.EpisodePage{ID: int64(n), AnimeSlug: slug, AnimeTitle: "Фонарь", CoverURL: view.CoverURL(1), Number: n, Next: "/anime/lantern/episodes/2"}, nil
@@ -68,7 +68,7 @@ func TestPagesStates(t *testing.T) {
 		{"/anime/no-such", 404, ""},
 		{"/anime/BAD_slug", 404, ""},
 		{"/anime/lantern/episodes/1", 200, `href="/anime/lantern#episodes">Все серии</a>`},
-		{"/anime/lantern/episodes/3", 404, ""},
+		{"/anime/lantern/episodes/4", 404, ""},
 		{"/anime/draft-x/episodes/1", 404, ""},
 		{"/anime/lantern/episodes/01", 404, ""},
 		{"/anime/lantern/episodes/abc", 404, ""},
