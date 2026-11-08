@@ -652,6 +652,8 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
 			<label for="email">Электронная почта</label>
 			<input id="email" name="email" type="email" maxlength="254" required autocomplete="off" value={ m.Email }/>
+			<label for="invite-code">Код из приложения</label>
+			<input id="invite-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
 			<button type="submit" class="btn">Отправить приглашение</button>
 		</form>
 		if !m.MailOn {
@@ -703,14 +705,16 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 						<div class="meta">с <time>{ v.Created }</time> · активных сессий: { fmt.Sprint(v.Sessions) }</div>
 						<div class="job-actions">
 							if v.Disabled {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/enable", v.ID)) } class="inline-form">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/enable", v.ID)) } class="admin-form reauth">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									@codeField()
 									<button type="submit" class="btn btn-ghost">Разблокировать</button>
 								</form>
 							} else {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/disable", v.ID)) } class="inline-form">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/disable", v.ID)) } class="admin-form reauth">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
-									<button type="submit" class="btn btn-ghost">Заблокировать</button>
+									@codeField()
+									<button type="submit" class="btn btn-danger">Заблокировать</button>
 								</form>
 							}
 							if v.Sessions > 0 {
@@ -755,9 +759,10 @@ templ AdminRightsPage(p view.Page, m view.AdminRights) {
 						}
 						<div class="job-actions">
 							if it.CanApprove {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/rights/%d/approve", it.ID)) } class="inline-form">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/rights/%d/approve", it.ID)) } class="admin-form reauth">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
 									<input type="hidden" name="anime" value={ fmt.Sprint(m.AnimeID) }/>
+									@codeField()
 									<button type="submit" class="btn btn-ghost">Подтвердить</button>
 								</form>
 								@rightsReasonForm(fmt.Sprintf("/admin/rights/%d/reject", it.ID), m.Bar.CSRF, m.AnimeID, "Отклонить", false)
@@ -831,6 +836,10 @@ templ AdminRightsPage(p view.Page, m view.AdminRights) {
 						@fieldErr(m.Errors, "state")
 					</div>
 					<div>
+						<label for="rights-code">Код из приложения (обязателен для состояния «подтверждено»)</label>
+						<input id="rights-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24"/>
+					</div>
+					<div>
 						<label for="note">Примечание</label>
 						<textarea id="note" name="note" maxlength="1000" rows="2">{ m.Form.Note }</textarea>
 						@fieldErr(m.Errors, "note")
@@ -861,4 +870,12 @@ templ rightsReasonForm(action, csrf string, animeID int64, label string, code bo
 			<button type="submit" class="btn btn-ghost">{ label }</button>
 		}
 	</form>
+}
+
+// codeField — повторный код TOTP для критического действия (ADR 0021).
+templ codeField() {
+	<label>
+		Код из приложения
+		<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+	</label>
 }
