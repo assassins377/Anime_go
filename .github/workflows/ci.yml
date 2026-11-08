@@ -74,6 +74,10 @@ jobs:
           grep -E -- '--- PASS: TestAdminCLIAudit' /tmp/migtest.log
           grep -E -- '--- PASS: TestAdminPostersGC' /tmp/migtest.log
           grep -E -- '--- PASS: TestAdminPostersWebP' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyRealStack' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyRevokeAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyLoginAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyRegistrationAsAppRole' /tmp/migtest.log
           grep -E -- '--- PASS: TestSearchPlansUseTrigramIndex' /tmp/migtest.log
           grep -E -- '--- PASS: TestWorkerPrivilegeMatrix' /tmp/migtest.log
           grep -E -- '--- PASS: TestWorkerRoleRuntime' /tmp/migtest.log

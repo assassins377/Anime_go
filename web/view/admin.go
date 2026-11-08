@@ -9,6 +9,26 @@ type AdminBar struct {
 	Section   string // anime | media | audit — активный пункт меню
 	MediaOn   bool   // пункт «Видео» (ADR 0011)
 	ViewersOn bool   // пункт «Зрители» (ADR 0014)
+	// PasskeysOn — пункт «Ключи доступа» (ADR 0023).
+	PasskeysOn bool
+}
+
+// AdminPasskeys — /admin/passkeys: свои ключи доступа.
+type AdminPasskeys struct {
+	Bar    AdminBar
+	Notice string
+	Error  string
+	Keys   []AdminPasskey
+	Max    int
+}
+
+// AdminPasskey — строка списка ключей (без ключевого материала).
+type AdminPasskey struct {
+	ID       int64
+	Name     string
+	Synced   bool
+	Created  string
+	LastUsed string
 }
 
 // AdminAnimeRow — строка списка тайтлов.

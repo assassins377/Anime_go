@@ -55,6 +55,11 @@ var expectedAppPrivs = map[string]string{
 	// Права на материал (00016, ADR 0015): не удаляются рантаймом; UPDATE только (state, state_reason, updated_at).
 	"table:content_rights":           "SELECT,INSERT",
 	"sequence:content_rights_id_seq": "",
+	// Ключи доступа администратора (00021, ADR 0023): + UPDATE (sign_count, backup_state, last_used_at);
+	// вызовы — одноразовые строки, + UPDATE (user_id, data, expires_at) для повторного запроса той же сессии.
+	"table:admin_webauthn_credentials":           "SELECT,INSERT,DELETE",
+	"sequence:admin_webauthn_credentials_id_seq": "",
+	"table:admin_webauthn_challenges":            "SELECT,INSERT,DELETE",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {

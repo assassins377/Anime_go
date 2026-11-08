@@ -273,6 +273,31 @@ type AdminUser struct {
 	TotpSecret        []byte
 	TotpLastStep      pgtype.Int8
 	TotpEnabledAt     pgtype.Timestamptz
+	WebauthnHandle    []byte
+}
+
+type AdminWebauthnChallenge struct {
+	SessionHash []byte
+	Purpose     string
+	UserID      int64
+	Data        []byte
+	ExpiresAt   pgtype.Timestamptz
+}
+
+type AdminWebauthnCredential struct {
+	ID             int64
+	UserID         int64
+	CredentialID   []byte
+	PublicKey      []byte
+	SignCount      int64
+	BackupEligible bool
+	BackupState    bool
+	AttestationFmt string
+	Transports     string
+	Aaguid         []byte
+	Name           string
+	CreatedAt      pgtype.Timestamptz
+	LastUsedAt     pgtype.Timestamptz
 }
 
 type Anime struct {

@@ -153,3 +153,6 @@ APP_MEDIA_DIR=/opt/anime_go/media bin/admin media-import <id эпизода> /ro
 rm /root/incoming/серия.mkv   # копия уже в media/sources/<случайный ключ>
 ```
 Выключатель обработки: `MEDIA_PROCESSING=false` в `.env.worker` + `systemctl restart goanime-media-worker` (задачи не берутся) или `systemctl stop goanime-media-worker`. Логи: `journalctl -u goanime-media-worker`. Задача, упавшая из-за ошибки во входном файле (не видео, нет видеопотока, повреждён), не повторяется автоматически; временные ошибки — до 3 попыток (через 30 с, 2 мин). Исходники в резервную копию пока не входят (ADR 0011, «Последствия»).
+
+## Ключи доступа администратора (ADR 0023)
+Выключены, пока в `/opt/anime_go/.env` нет `APP_WEBAUTHN_RP_ID=hentaiplus.com.ru` и `APP_WEBAUTHN_ORIGINS=https://hentaiplus.com.ru` (точно схема и хост, без `/`). Неверное значение — сервис не стартует. После `systemctl restart goanime`: войти с кодом → «Ключи доступа» → название + свежий код → подтвердить на устройстве. Перед этим — ручная проверка в браузерах на тестовой учётке (не выполнялась). Утеря устройства: вход по коду TOTP и удаление ключа в «Ключи доступа»; утеря всего — `bin/admin totp-reset` (ключи без TOTP не работают).

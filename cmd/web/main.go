@@ -96,7 +96,17 @@ func run() error {
 			if err != nil {
 				return err
 			}
-			deps.Admin = auth.Service{Q: q, Box: box}
+			as := auth.Service{Q: q, Box: box}
+			deps.Admin = as
+			// Ключи доступа (ADR 0023): только при заданных APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS.
+			if cfg.WebAuthn.RPID != "" {
+				pk, err := auth.NewPasskeys(as, pool, cfg.WebAuthn)
+				if err != nil {
+					return err
+				}
+				deps.Passkeys = pk
+				slog.Info("ключи доступа администратора", "rp_id", cfg.WebAuthn.RPID, "origins", len(cfg.WebAuthn.Origins))
+			}
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
 			deps.AdminRights = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается

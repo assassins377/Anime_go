@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"goanime/internal/auth"
 )
 
 // Config holds runtime settings. Secrets are never logged.
@@ -41,6 +43,10 @@ type Config struct {
 	HSTS bool
 	// Admin — вход администратора /login, /logout, /admin (APP_ADMIN=true; L2 этап 1, ADR 0005). По умолчанию выключен.
 	Admin bool
+	// WebAuthn — ключи доступа администратора (ADR 0023): APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS
+	// (через запятую, точные схема://хост[:порт]). Обе пусты — ключи выключены, вход по TOTP.
+	// Задана одна или значение неверно — ошибка старта.
+	WebAuthn auth.PasskeyConfig
 	// TOTPKey — ключ AES-256 для секретов TOTP (APP_TOTP_KEY, base64 32 байта); обязателен при APP_ADMIN=true.
 	TOTPKey []byte
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
@@ -163,6 +169,21 @@ func Load() (Config, error) {
 		c.TOTPKey = k
 	default:
 		return c, fmt.Errorf("config: APP_ADMIN %q: ожидается true или false", v)
+	}
+	rp, origins := strings.TrimSpace(os.Getenv("APP_WEBAUTHN_RP_ID")), strings.TrimSpace(os.Getenv("APP_WEBAUTHN_ORIGINS"))
+	if rp != "" || origins != "" {
+		if !c.Admin {
+			return c, fmt.Errorf("config: APP_WEBAUTHN_* требует APP_ADMIN=true")
+		}
+		c.WebAuthn = auth.PasskeyConfig{RPID: rp, Dev: c.Env == "dev"}
+		for _, o := range strings.Split(origins, ",") {
+			if o = strings.TrimSpace(o); o != "" {
+				c.WebAuthn.Origins = append(c.WebAuthn.Origins, o)
+			}
+		}
+		if err := c.WebAuthn.Validate(); err != nil {
+			return c, fmt.Errorf("config: %w", err)
+		}
 	}
 	if err := c.loadMail(); err != nil {
 		return c, err

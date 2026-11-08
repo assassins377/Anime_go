@@ -211,3 +211,30 @@ func TestMailConfig(t *testing.T) {
 		t.Fatal("неизвестный APP_MAIL принят")
 	}
 }
+
+func TestLoadWebAuthn(t *testing.T) {
+	base(t)
+	if c, err := Load(); err != nil || c.WebAuthn.RPID != "" {
+		t.Fatalf("по умолчанию выключено: %+v %v", c.WebAuthn, err)
+	}
+	t.Setenv("APP_WEBAUTHN_RP_ID", "example.com")
+	if _, err := Load(); err == nil {
+		t.Fatal("RP ID без Origin и без APP_ADMIN принят")
+	}
+	t.Setenv("APP_ADMIN", "true")
+	t.Setenv("APP_DATABASE_URL", "postgres://x@localhost/x")
+	t.Setenv("APP_TOTP_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	if _, err := Load(); err == nil {
+		t.Fatal("RP ID без Origin принят")
+	}
+	t.Setenv("APP_WEBAUTHN_ORIGINS", "https://example.com, https://admin.example.com")
+	if c, err := Load(); err != nil || len(c.WebAuthn.Origins) != 2 {
+		t.Fatalf("конфигурация: %+v %v", c.WebAuthn, err)
+	}
+	for _, bad := range []string{"http://example.com", "https://evil.com", "https://example.com/x"} {
+		t.Setenv("APP_WEBAUTHN_ORIGINS", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%s: принято", bad)
+		}
+	}
+}
