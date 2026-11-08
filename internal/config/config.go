@@ -37,6 +37,10 @@ type Config struct {
 	HLSDir string
 	// Playback — просмотр видео (APP_PLAYBACK, по умолчанию true; false — выключатель, ADR 0013).
 	Playback bool
+	// Publication — публикация тайтлов и эпизодов в админке (APP_PUBLICATION, по умолчанию true;
+	// false — выключатель: перевод в published запрещён, снятие/удаление/отзыв работают; ADR 0020).
+	// Независим от Playback: выключенный просмотр не мешает публиковать карточки, и наоборот.
+	Publication bool
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
 	HSTS bool
 	// Admin — вход администратора /login, /logout, /admin (APP_ADMIN=true; L2 этап 1, ADR 0005). По умолчанию выключен.
@@ -100,6 +104,7 @@ func Load() (Config, error) {
 		HSTS:            os.Getenv("APP_HSTS") == "true",
 		HLSDir:          os.Getenv("APP_HLS_DIR"),
 		Playback:        true,
+		Publication:     true,
 		ContactEmail:    strings.TrimSpace(os.Getenv("APP_CONTACT_EMAIL")),
 	}
 	if !Envs[c.Env] {
@@ -148,6 +153,13 @@ func Load() (Config, error) {
 		c.Playback = false
 	default:
 		return c, fmt.Errorf("config: APP_PLAYBACK — true или false")
+	}
+	switch os.Getenv("APP_PUBLICATION") {
+	case "", "true":
+	case "false":
+		c.Publication = false
+	default:
+		return c, fmt.Errorf("config: APP_PUBLICATION — true или false")
 	}
 	switch v := os.Getenv("APP_ADMIN"); v {
 	case "", "false":

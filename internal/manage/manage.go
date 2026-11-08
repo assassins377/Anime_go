@@ -32,6 +32,8 @@ var (
 	ErrNoChange = errors.New("manage: без изменений")
 	// ErrNoRights — нет действующей записи прав на материал (ADR 0015).
 	ErrNoRights = errors.New("manage: нет действующих прав на материал")
+	// ErrPublishOff — публикация выключена (APP_PUBLICATION=false, ADR 0020); снятие и удаление работают.
+	ErrPublishOff = errors.New("manage: публикация выключена")
 )
 
 // Invalid — ошибки полей формы (поле → сообщение).
@@ -57,6 +59,9 @@ type Service struct {
 	DB      DB
 	Posters *poster.Store   // nil — загрузка постеров выключена (APP_POSTER_UPLOAD_DIR не задан)
 	Media   *mediasrc.Store // nil — хранилище исходного видео не настроено (только bin/admin, ADR 0011)
+	// PublishOff — выключатель публикации (APP_PUBLICATION=false, ADR 0020): запрещает только перевод
+	// тайтла и эпизода в published; снятие, удаление и отзыв прав не затрагивает.
+	PublishOff bool
 }
 
 const PageSize = 50
@@ -322,6 +327,9 @@ func status(publish bool) db.ContentStatus {
 
 // SetAnimePublished публикует (true) или снимает с публикации (false).
 func (s Service) SetAnimePublished(ctx context.Context, a Actor, id int64, publish bool) error {
+	if publish && s.PublishOff {
+		return ErrPublishOff
+	}
 	return s.tx(ctx, func(q *db.Queries) error {
 		old, err := q.AdminGetAnime(ctx, id)
 		if err != nil {
@@ -404,6 +412,9 @@ func (s Service) UpdateEpisode(ctx context.Context, a Actor, id int64, in_ Episo
 
 // SetEpisodePublished публикует или снимает эпизод.
 func (s Service) SetEpisodePublished(ctx context.Context, a Actor, id int64, publish bool) error {
+	if publish && s.PublishOff {
+		return ErrPublishOff
+	}
 	return s.tx(ctx, func(q *db.Queries) error {
 		old, err := q.AdminGetEpisode(ctx, id)
 		if err != nil {

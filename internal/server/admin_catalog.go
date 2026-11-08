@@ -103,6 +103,7 @@ var adminErrors = map[string]string{
 	"poster_none": "Выберите файл.", "poster_off": "Загрузка постеров выключена.", "in_use": "Нельзя удалить: используется в тайтлах.",
 	"featured_taken": "Эта позиция в подборке уже занята другим тайтлом.", "related_dup": "Такая связь уже есть.", "related_self": "Нельзя связать тайтл с самим собой.",
 	"job_state":     "Состояние задачи уже изменилось, действие не выполнено.",
+	"publish_off":   "Публикация выключена (APP_PUBLICATION=false): опубликовать нельзя, снятие и удаление работают.",
 	"norights":      "Нет подтверждённой и действующей записи прав на материал — добавьте её в разделе «Права на материал» тайтла.",
 	"rights_reason": "Укажите причину (от 3 до 500 символов).", "job_active": "По этому исходнику уже есть задача в очереди.",
 }
@@ -365,6 +366,9 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 			ctx, cancel := k.timeout(c)
 			defer cancel()
 			err = mc.SetAnimePublished(ctx, k.actor(c, s), aid, publish)
+			if errors.Is(err, manage.ErrPublishOff) {
+				return redirect(c, back, "e", "publish_off")
+			}
 			if errors.Is(err, manage.ErrNoChange) {
 				return redirect(c, back, "e", "nochange")
 			}
@@ -487,6 +491,9 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 			ctx, cancel := k.timeout(c)
 			defer cancel()
 			err = mc.SetEpisodePublished(ctx, k.actor(c, s), eid, publish)
+			if errors.Is(err, manage.ErrPublishOff) {
+				return redirect(c, back, "e", "publish_off")
+			}
 			if errors.Is(err, manage.ErrNoChange) {
 				return redirect(c, back, "e", "nochange")
 			}

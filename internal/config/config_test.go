@@ -41,24 +41,25 @@ func TestLoadDefaultsAndOverride(t *testing.T) {
 func TestLoadRejectsInvalid(t *testing.T) {
 	base(t)
 	cases := map[string][2]string{
-		"no env":         {"APP_ENV", ""},
-		"bad env":        {"APP_ENV", "prod"},
-		"bad duration":   {"APP_READ_TIMEOUT", "bad"},
-		"zero timeout":   {"APP_WRITE_TIMEOUT", "0s"},
-		"neg timeout":    {"APP_IDLE_TIMEOUT", "-1s"},
-		"bad limit":      {"APP_BODY_LIMIT", "1MB"},
-		"zero limit":     {"APP_BODY_LIMIT", "0"},
-		"missing static": {"APP_STATIC_DIR", "/nonexistent/static"},
-		"bad rps":        {"APP_RATE_RPS", "x"},
-		"neg rps":        {"APP_RATE_RPS", "-1"},
-		"zero burst":     {"APP_RATE_BURST", "0"},
-		"huge clients":   {"APP_RATE_MAX_CLIENTS", "99999999"},
-		"bad query to":   {"APP_QUERY_TIMEOUT", "0s"},
-		"contact no at":  {"APP_CONTACT_EMAIL", "owner.example.org"},
-		"contact name":   {"APP_CONTACT_EMAIL", "Owner <owner@example.org>"},
-		"contact quote":  {"APP_CONTACT_EMAIL", `o"x@example.org`},
-		"contact no tld": {"APP_CONTACT_EMAIL", "owner@localhost"},
-		"contact query":  {"APP_CONTACT_EMAIL", "owner@example.org?subject=x"},
+		"no env":          {"APP_ENV", ""},
+		"bad env":         {"APP_ENV", "prod"},
+		"bad duration":    {"APP_READ_TIMEOUT", "bad"},
+		"zero timeout":    {"APP_WRITE_TIMEOUT", "0s"},
+		"neg timeout":     {"APP_IDLE_TIMEOUT", "-1s"},
+		"bad limit":       {"APP_BODY_LIMIT", "1MB"},
+		"zero limit":      {"APP_BODY_LIMIT", "0"},
+		"missing static":  {"APP_STATIC_DIR", "/nonexistent/static"},
+		"bad rps":         {"APP_RATE_RPS", "x"},
+		"neg rps":         {"APP_RATE_RPS", "-1"},
+		"zero burst":      {"APP_RATE_BURST", "0"},
+		"huge clients":    {"APP_RATE_MAX_CLIENTS", "99999999"},
+		"bad query to":    {"APP_QUERY_TIMEOUT", "0s"},
+		"contact no at":   {"APP_CONTACT_EMAIL", "owner.example.org"},
+		"contact name":    {"APP_CONTACT_EMAIL", "Owner <owner@example.org>"},
+		"contact quote":   {"APP_CONTACT_EMAIL", `o"x@example.org`},
+		"contact no tld":  {"APP_CONTACT_EMAIL", "owner@localhost"},
+		"contact query":   {"APP_CONTACT_EMAIL", "owner@example.org?subject=x"},
+		"bad publication": {"APP_PUBLICATION", "off"},
 	}
 	for name, kv := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -209,5 +210,22 @@ func TestMailConfig(t *testing.T) {
 	t.Setenv("APP_MAIL", "sendmail")
 	if _, err := Load(); err == nil {
 		t.Fatal("неизвестный APP_MAIL принят")
+	}
+}
+
+// Выключатель публикации (ADR 0020): по умолчанию включено, false — выключено, независимо от APP_PLAYBACK.
+func TestPublicationSwitch(t *testing.T) {
+	base(t)
+	if c, err := Load(); err != nil || !c.Publication || !c.Playback {
+		t.Fatalf("по умолчанию: %v %v %v", c.Publication, c.Playback, err)
+	}
+	t.Setenv("APP_PUBLICATION", "false")
+	if c, err := Load(); err != nil || c.Publication || !c.Playback {
+		t.Fatalf("false: %v %v %v", c.Publication, c.Playback, err)
+	}
+	t.Setenv("APP_PUBLICATION", "true")
+	t.Setenv("APP_PLAYBACK", "false")
+	if c, err := Load(); err != nil || !c.Publication || c.Playback {
+		t.Fatalf("независимость: %v %v %v", c.Publication, c.Playback, err)
 	}
 }
