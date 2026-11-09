@@ -27,6 +27,7 @@ type pkEnv struct {
 	t      *testing.T
 	ctx    context.Context
 	owner  *pgxpool.Pool
+	mig    *pgxpool.Pool // роль-мигратор (bin/admin)
 	svc    auth.Service
 	pk     *auth.Passkeys
 	clk    *time.Time
@@ -65,7 +66,7 @@ func newPKEnv(t *testing.T, limit int) *pkEnv {
 	_, _ = rand.Read(key)
 	box, _ := auth.NewBox(key)
 	clk := time.Now()
-	e := &pkEnv{t: t, ctx: ctx, owner: owner, clk: &clk, secret: map[string][]byte{}}
+	e := &pkEnv{t: t, ctx: ctx, owner: owner, mig: mig, clk: &clk, secret: map[string][]byte{}}
 	e.svc = auth.Service{Q: db.New(app), Box: box, Now: func() time.Time { return *e.clk }, Policy: auth.Policy{MFALimit: limit, IPLimit: 1000, UserLimit: 1000}}
 	if e.pk, err = auth.NewPasskeys(e.svc, app, auth.PasskeyConfig{RPID: pkRP, Origins: []string{pkOrigin}}); err != nil {
 		t.Fatal(err)
