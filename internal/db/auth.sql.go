@@ -37,19 +37,26 @@ func (q *Queries) CreateAdminSession(ctx context.Context, arg CreateAdminSession
 }
 
 const createAdminSessionMFA = `-- name: CreateAdminSessionMFA :exec
-INSERT INTO admin_sessions (token_hash, user_id, expires_at, mfa_at)
-VALUES ($1, $2, $3, now())
+INSERT INTO admin_sessions (token_hash, user_id, expires_at, mfa_at, auth_method)
+VALUES ($1, $2, $3, now(), $4)
 `
 
 type CreateAdminSessionMFAParams struct {
-	TokenHash []byte
-	UserID    int64
-	ExpiresAt pgtype.Timestamptz
+	TokenHash  []byte
+	UserID     int64
+	ExpiresAt  pgtype.Timestamptz
+	AuthMethod pgtype.Text
 }
 
-// Повышенная сессия (после TOTP): новый токен, тот же абсолютный срок (ротация при повышении привилегий).
+// Повышенная сессия (после TOTP или ключа): новый токен, тот же или более короткий абсолютный срок
+// (ротация при повышении привилегий); auth_method — чем подтверждён вход (ADR 0027).
 func (q *Queries) CreateAdminSessionMFA(ctx context.Context, arg CreateAdminSessionMFAParams) error {
-	_, err := q.db.Exec(ctx, createAdminSessionMFA, arg.TokenHash, arg.UserID, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, createAdminSessionMFA,
+		arg.TokenHash,
+		arg.UserID,
+		arg.ExpiresAt,
+		arg.AuthMethod,
+	)
 	return err
 }
 
@@ -153,7 +160,7 @@ func (q *Queries) EnableAdminTOTP(ctx context.Context, arg EnableAdminTOTPParams
 
 const getAdminSession = `-- name: GetAdminSession :one
 SELECT s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at, s.mfa_at, s.totp_pending,
-       u.totp_secret, u.totp_last_step
+       u.totp_secret, u.totp_last_step, u.role, s.auth_method
 FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled
 `
@@ -168,6 +175,8 @@ type GetAdminSessionRow struct {
 	TotpPending  []byte
 	TotpSecret   []byte
 	TotpLastStep pgtype.Int8
+	Role         string
+	AuthMethod   pgtype.Text
 }
 
 // Действующая сессия: не отозвана, пользователь не заблокирован (сроки проверяет код).
@@ -184,6 +193,8 @@ func (q *Queries) GetAdminSession(ctx context.Context, tokenHash []byte) (GetAdm
 		&i.TotpPending,
 		&i.TotpSecret,
 		&i.TotpLastStep,
+		&i.Role,
+		&i.AuthMethod,
 	)
 	return i, err
 }
@@ -217,7 +228,7 @@ func (q *Queries) GetAdminUserByUsername(ctx context.Context, username string) (
 }
 
 const listAdminUsers = `-- name: ListAdminUsers :many
-SELECT u.username, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
+SELECT u.username, u.role, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
        (SELECT count(*) FROM admin_recovery_codes r WHERE r.user_id = u.id AND r.used_at IS NULL)::int AS recovery_left,
        (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions,
        (SELECT count(*) FROM admin_webauthn_credentials c WHERE c.user_id = u.id)::int AS passkeys
@@ -226,6 +237,7 @@ FROM admin_users u ORDER BY u.username
 
 type ListAdminUsersRow struct {
 	Username       string
+	Role           string
 	Disabled       bool
 	CreatedAt      pgtype.Timestamptz
 	Totp           interface{}
@@ -246,6 +258,7 @@ func (q *Queries) ListAdminUsers(ctx context.Context) ([]ListAdminUsersRow, erro
 		var i ListAdminUsersRow
 		if err := rows.Scan(
 			&i.Username,
+			&i.Role,
 			&i.Disabled,
 			&i.CreatedAt,
 			&i.Totp,
@@ -318,6 +331,19 @@ WHERE token_hash = $1 AND revoked_at IS NULL
 func (q *Queries) RevokeAdminSession(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, revokeAdminSession, tokenHash)
 	return err
+}
+
+const revokeAdminSessionsByUser = `-- name: RevokeAdminSessionsByUser :execrows
+UPDATE admin_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
+`
+
+// Рантайм: все сессии учётки отзываются после регистрации первого ключа по коду (ADR 0027).
+func (q *Queries) RevokeAdminSessionsByUser(ctx context.Context, userID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAdminSessionsByUser, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeAdminUserSessions = `-- name: RevokeAdminUserSessions :execrows

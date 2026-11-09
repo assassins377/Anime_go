@@ -246,6 +246,16 @@ type AdminAuditLog struct {
 	Details    []byte
 }
 
+type AdminPasskeyEnrollment struct {
+	ID        int64
+	UserID    int64
+	CodeHash  []byte
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
 type AdminRecoveryCode struct {
 	UserID   int64
 	CodeHash []byte
@@ -261,6 +271,7 @@ type AdminSession struct {
 	RevokedAt   pgtype.Timestamptz
 	MfaAt       pgtype.Timestamptz
 	TotpPending []byte
+	AuthMethod  pgtype.Text
 }
 
 type AdminUser struct {
@@ -274,6 +285,7 @@ type AdminUser struct {
 	TotpLastStep      pgtype.Int8
 	TotpEnabledAt     pgtype.Timestamptz
 	WebauthnHandle    []byte
+	Role              string
 }
 
 type AdminWebauthnChallenge struct {
