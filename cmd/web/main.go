@@ -24,6 +24,7 @@ import (
 	"goanime/internal/flags"
 	"goanime/internal/geoip"
 	"goanime/internal/home"
+	"goanime/internal/logsafe"
 	"goanime/internal/mail"
 	"goanime/internal/manage"
 	"goanime/internal/metrics"
@@ -35,6 +36,7 @@ import (
 )
 
 func main() {
+	logsafe.Install() // журнал без адресов email (L3 O2, ADR 0028)
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
@@ -218,6 +220,7 @@ func run() error {
 // newMetrics — реестр с источниками пула, очереди media-worker и свободного места (ADR 0024).
 func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
 	reg := metrics.New()
+	reg.BackupFile = cfg.BackupStatusFile // L3 O4: свежесть бэкапа (ADR 0028)
 	reg.Disks = map[string]string{}
 	for name, dir := range map[string]string{"hls": cfg.HLSDir, "posters": cfg.PosterUploadDir} {
 		if dir != "" {

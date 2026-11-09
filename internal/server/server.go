@@ -21,6 +21,7 @@ import (
 	"goanime/internal/catalog"
 	"goanime/internal/flags"
 	"goanime/internal/geoip"
+	"goanime/internal/logsafe"
 	"goanime/internal/metrics"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
@@ -162,6 +163,7 @@ func New(d Deps) *echo.Echo {
 	vf := ViewFlags(d.Flags)
 	e := echo.New()
 	e.HideBanner = true
+	e.Logger.SetOutput(logsafe.Writer(os.Stderr)) // журнал Echo без адресов email (L3 O2)
 	e.HidePort = true
 	e.Pre(headAsGet)
 	if d.Metrics != nil {
