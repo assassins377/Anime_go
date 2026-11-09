@@ -54,6 +54,7 @@ func release(t *testing.T, dir, ver, web string) {
 	write(t, filepath.Join(dir, "deploy/server/journald-goanime.conf"), "[Journal]\nMaxRetentionSec=14day\n")
 	write(t, filepath.Join(dir, "deploy/server/logrotate-goanime"), "/var/log/caddy/goanime.log {\n}\n")
 	write(t, filepath.Join(dir, "deploy/server/rsyslog-goanime.conf"), "if ($programname == \"goanime\") then stop\n")
+	write(t, filepath.Join(dir, "deploy/monitoring/alerts.yml"), "groups: [] # "+ver+"\n")
 	write(t, filepath.Join(dir, "RELEASE"), ver)
 }
 
@@ -69,6 +70,8 @@ func newEnv(t *testing.T) *env {
 	write(t, filepath.Join(r, "fake/compose"), fake)
 	write(t, filepath.Join(r, "fake/caddy"), fake)
 	write(t, filepath.Join(r, "fake/logrotate"), fake)
+	// promtool: провал, если рядом лежит файл-маркер promtool-bad.
+	write(t, filepath.Join(r, "fake/promtool"), fake+"test -f "+filepath.Join(r, "promtool-bad")+" && exit 1\nexit 0\n")
 	// rsyslogd -N1: провал, если рядом лежит файл-маркер rsyslog-bad.
 	write(t, filepath.Join(r, "fake/rsyslogd"), fake+"test -f "+filepath.Join(r, "rsyslog-bad")+" && exit 1\nexit 0\n")
 	if err := os.MkdirAll(filepath.Join(r, "etc/rsyslog.d"), 0o755); err != nil {
@@ -98,7 +101,8 @@ func (e *env) install(t *testing.T, src string) (int, string) {
 		"JOURNALD_DROPIN="+filepath.Join(e.root, "etc/journald.conf.d/60-goanime-retention.conf"),
 		"LOGROTATE_CONF="+filepath.Join(e.root, "etc/logrotate.d/goanime"), "LOGROTATE="+f+"/logrotate",
 		"RSYSLOG_DIR="+filepath.Join(e.root, "etc/rsyslog.d"), "RSYSLOGD="+f+"/rsyslogd",
-		"CADDY_LOG="+filepath.Join(e.root, "log/caddy/goanime.log"))
+		"CADDY_LOG="+filepath.Join(e.root, "log/caddy/goanime.log"), "STATE_DIR="+filepath.Join(e.root, "state"),
+		"PROM_RULES="+filepath.Join(e.root, "etc/prometheus/rules/goanime.yml"), "PROMTOOL="+f+"/promtool")
 	out, _ := cmd.CombinedOutput()
 	return cmd.ProcessState.ExitCode(), string(out)
 }
@@ -281,5 +285,56 @@ func TestInstallMediaWorker(t *testing.T) {
 	}
 	if fi, _ := os.Stat(filepath.Join(e.app, ".env.worker")); fi.Mode().Perm() != 0o600 {
 		t.Errorf(".env.worker: %v", fi.Mode().Perm())
+	}
+}
+
+// TestInstallAlertRules — ADR 0028: правила ставятся, только если Prometheus установлен и promtool их
+// принял; reload — только при изменении; без Prometheus — сообщение, деплой успешен. Каталог состояния бэкапа.
+func TestInstallAlertRules(t *testing.T) {
+	e := newEnv(t)
+	src := filepath.Join(e.root, "rel")
+	rules := filepath.Join(e.root, "etc/prometheus/rules/goanime.yml")
+	release(t, src, "v2", "good")
+	code, out := e.install(t, src)
+	if code != 0 || !strings.Contains(out, "Prometheus не установлен") {
+		t.Fatalf("без Prometheus: %d\n%s", code, out)
+	}
+	if _, err := os.Stat(rules); err == nil {
+		t.Fatal("правила установлены без Prometheus")
+	}
+	if st, err := os.Stat(filepath.Join(e.root, "state")); err != nil || st.Mode().Perm() != 0o750 {
+		t.Fatalf("каталог состояния: %v %v", st, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(rules), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.root, "promtool-bad"), "")
+	release(t, src, "v3", "good")
+	if code, out := e.install(t, src); code != 0 || !strings.Contains(out, "не прошёл promtool") {
+		t.Fatalf("promtool отказал: %d\n%s", code, out)
+	}
+	if _, err := os.Stat(rules); err == nil {
+		t.Fatal("установлены непроверенные правила")
+	}
+	_ = os.Remove(filepath.Join(e.root, "promtool-bad"))
+	_ = os.Truncate(e.log, 0)
+	release(t, src, "v4", "good")
+	if code, out := e.install(t, src); code != 0 {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	if b, _ := os.ReadFile(rules); string(b) != "groups: [] # v4\n" {
+		t.Fatalf("правила: %q", b)
+	}
+	calls, _ := os.ReadFile(e.log)
+	if !strings.Contains(string(calls), "promtool check rules deploy/monitoring/alerts.yml") || !strings.Contains(string(calls), "systemctl reload prometheus") {
+		t.Fatalf("вызовы:\n%s", calls)
+	}
+	_ = os.Truncate(e.log, 0)
+	release(t, src, "v4", "good")
+	if code, _ := e.install(t, src); code != 0 {
+		t.Fatal(code)
+	}
+	if calls, _ := os.ReadFile(e.log); strings.Contains(string(calls), "reload prometheus") {
+		t.Fatal("reload без изменения правил")
 	}
 }

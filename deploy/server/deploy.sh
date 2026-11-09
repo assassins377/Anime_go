@@ -12,7 +12,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$S
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$STAGE/bin/migrate" ./cmd/migrate
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$STAGE/bin/admin" ./cmd/admin
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$STAGE/bin/media-worker" ./cmd/media-worker
-cp -r --parents web/static config docker-compose.yml deploy/server "$STAGE"/
+cp -r --parents web/static config docker-compose.yml deploy/server deploy/monitoring "$STAGE"/
 cp scripts/backup.sh scripts/smoke.sh scripts/restore-test.sh "$STAGE/scripts/"
 cp -r scripts/db "$STAGE/scripts/"
 # RELEASE — коммит (с пометкой -dirty при незакоммиченных изменениях), попадает в манифест.

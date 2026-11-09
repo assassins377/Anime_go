@@ -28,9 +28,12 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	// MetricsAddr — отдельный listener /metrics (APP_METRICS_ADDR, ADR 0024): только loopback IP:порт; пусто — метрики выключены.
 	MetricsAddr string
-	BodyLimit   string
-	FlagsPath   string
-	StaticDir   string
+	// BackupStatusFile — файл состояния scripts/backup.sh для метрик бэкапа (APP_BACKUP_STATUS_FILE,
+	// ADR 0028): абсолютный путь; пусто — метрики бэкапа не публикуются.
+	BackupStatusFile string
+	BodyLimit        string
+	FlagsPath        string
+	StaticDir        string
 	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт приложение по /media/posters/ за ageGate).
 	PostersDir string
 	// PosterUploadDir — каталог постеров, загружаемых в админке (APP_POSTER_UPLOAD_DIR; вне web root, запись — только приложение; ADR 0008).
@@ -127,6 +130,11 @@ func Load() (Config, error) {
 	if c.MetricsAddr = os.Getenv("APP_METRICS_ADDR"); c.MetricsAddr != "" {
 		if err := checkMetricsAddr(c.MetricsAddr, c.Addr); err != nil {
 			return c, err
+		}
+	}
+	if c.BackupStatusFile = os.Getenv("APP_BACKUP_STATUS_FILE"); c.BackupStatusFile != "" {
+		if !filepath.IsAbs(c.BackupStatusFile) || filepath.Clean(c.BackupStatusFile) != c.BackupStatusFile {
+			return c, fmt.Errorf("config: APP_BACKUP_STATUS_FILE — нужен абсолютный путь в каноническом виде (без ./, ../ и / в конце)")
 		}
 	}
 	if !Envs[c.Env] {

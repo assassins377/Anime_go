@@ -1,0 +1,84 @@
+# promtool test rules deploy/monitoring/alerts_test.yml — модульные тесты правил (ADR 0028).
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  # Свежий бэкап: алертов бэкапа нет.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="goanime",instance="127.0.0.1:9101"}'
+        values: '1x180'
+      - series: 'goanime_backup_status_up{job="goanime",instance="127.0.0.1:9101"}'
+        values: '1x180'
+      - series: 'goanime_backup_last_success_timestamp_seconds{job="goanime",instance="127.0.0.1:9101"}'
+        values: '0x180'
+      - series: 'goanime_backup_last_failure_timestamp_seconds{job="goanime",instance="127.0.0.1:9101"}'
+        values: '0x180'
+    alert_rule_test:
+      - {eval_time: 2h, alertname: GoanimeBackupStale, exp_alerts: []}
+      - {eval_time: 2h, alertname: GoanimeBackupFailed, exp_alerts: []}
+      - {eval_time: 2h, alertname: GoanimeBackupStatusDown, exp_alerts: []}
+      - {eval_time: 2h, alertname: GoanimeBackupStatusAbsent, exp_alerts: []}
+  # Последняя успешная копия — в момент 0; через 2 сут + 1 ч — алерт устаревания.
+  - interval: 1m
+    input_series:
+      - series: 'goanime_backup_last_success_timestamp_seconds{job="goanime",instance="127.0.0.1:9101"}'
+        values: '0x3100'
+    alert_rule_test:
+      - {eval_time: 47h, alertname: GoanimeBackupStale, exp_alerts: []}
+      - eval_time: 50h
+        alertname: GoanimeBackupStale
+        exp_alerts:
+          - exp_labels: {severity: critical, job: goanime, instance: "127.0.0.1:9101"}
+            exp_annotations: {summary: "Нет успешного бэкапа > 2 суток — scripts/backup.sh (docs/runbooks/backup-restore.md)"}
+  # Провал после успеха — сразу; файл не читается — через час; метрики нет — через час.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="goanime",instance="127.0.0.1:9101"}'
+        values: '1x120'
+      - series: 'goanime_backup_last_success_timestamp_seconds{job="goanime",instance="a"}'
+        values: '100x120'
+      - series: 'goanime_backup_last_failure_timestamp_seconds{job="goanime",instance="a"}'
+        values: '200x120'
+      - series: 'goanime_backup_status_up{job="goanime",instance="a"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GoanimeBackupFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime, instance: a}
+            exp_annotations: {summary: "Последний запуск scripts/backup.sh провалился (успешная копия старше провала)"}
+      - {eval_time: 30m, alertname: GoanimeBackupStatusDown, exp_alerts: []}
+      - eval_time: 61m
+        alertname: GoanimeBackupStatusDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime, instance: a}
+            exp_annotations: {summary: "Состояние бэкапа не читается (APP_BACKUP_STATUS_FILE не задан, нет файла или неверный формат)"}
+  - interval: 1m
+    input_series:
+      - series: 'up{job="goanime",instance="127.0.0.1:9101"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: GoanimeBackupStatusAbsent
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime}
+            exp_annotations: {summary: "Метрика бэкапа не публикуется: в .env нет APP_BACKUP_STATUS_FILE"}
+  # Остальные правила: приложение недоступно → GoanimeDown; диск.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="goanime",instance="127.0.0.1:9101"}'
+        values: '0x10'
+      - series: 'goanime_disk_free_ratio{job="goanime",instance="127.0.0.1:9101",dir="hls"}'
+        values: '0.05x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: GoanimeDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: goanime, instance: "127.0.0.1:9101"}
+            exp_annotations: {summary: "Метрики goanime не отвечают 2 мин (процесс упал или listener не поднят)"}
+      - eval_time: 11m
+        alertname: GoanimeDiskPressure
+        exp_alerts:
+          - exp_labels: {severity: critical, job: goanime, instance: "127.0.0.1:9101", dir: hls}
+            exp_annotations: {summary: "Свободно < 10% на ФС каталога hls"}

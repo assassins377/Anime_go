@@ -6,7 +6,7 @@
 # Миграции БД — только вперёд (откат их не трогает).
 # Срок хранения журналов (ADR 0009) — конфиги journald, logrotate, rsyslog — тоже вне релиза (не откатываются).
 # Переопределения для тестов: MEDIA_OWNER (пусто — без chown) MEDIA_GROUP (пусто — без пользователя/группы media-worker) WORKER_UNIT MAINT_BIN APP_DIR UNIT CADDYFILE SYSTEMCTL COMPOSE CADDY MIGRATE SMOKE LOCAL_URL PUBLIC_URL NO_ROLLBACK
-#   JOURNALD_DROPIN LOGROTATE_CONF LOGROTATE RSYSLOG_DIR RSYSLOGD CADDY_LOG
+#   JOURNALD_DROPIN LOGROTATE_CONF LOGROTATE RSYSLOG_DIR RSYSLOGD CADDY_LOG STATE_DIR PROM_RULES PROMTOOL
 set -euo pipefail
 SRC=$(cd "${1:?каталог релиза}" && pwd)
 APP_DIR=${APP_DIR:-/opt/anime_go}
@@ -29,6 +29,9 @@ LOGROTATE=${LOGROTATE:-logrotate}
 RSYSLOG_DIR=${RSYSLOG_DIR:-/etc/rsyslog.d}
 RSYSLOGD=${RSYSLOGD:-rsyslogd}
 CADDY_LOG=${CADDY_LOG:-/var/log/caddy/goanime.log}
+STATE_DIR=${STATE_DIR:-/var/lib/goanime}
+PROM_RULES=${PROM_RULES:-/etc/prometheus/rules/goanime.yml}
+PROMTOOL=${PROMTOOL:-promtool}
 UNIT_DIR=$(dirname "$UNIT")
 WORKER_UNIT=${WORKER_UNIT:-$UNIT_DIR/goanime-media-worker.service}
 ITEMS=(bin web config scripts deploy docker-compose.yml RELEASE)
@@ -91,6 +94,30 @@ install_log_retention() {
   fi
   [ "$w" = 0 ] || echo "предупреждение: срок хранения журналов (ADR 0009) применён не полностью — runbook «Журналы»" >&2
 }
+# Состояние бэкапа для метрик (L3 O4, ADR 0028): каталог root:goanime 0750 — пишет scripts/backup.sh (root),
+# читает приложение. Путь задаётся в .env: APP_BACKUP_STATUS_FILE=$STATE_DIR/backup.prom. Вне релиза.
+setup_state_dir() {
+  install -d -m 750 "$STATE_DIR" || { echo "предупреждение: нет каталога $STATE_DIR — метрика бэкапа не заработает" >&2; return 0; }
+  if [ -n "$MEDIA_OWNER" ]; then chown "root:$MEDIA_OWNER" "$STATE_DIR" || true; fi
+}
+# Правила алертов (ADR 0028): если Prometheus установлен — проверка promtool и установка в $PROM_RULES,
+# reload только при изменении. Нет Prometheus или promtool — сообщение, деплой не падает. Вне релиза.
+install_alert_rules() {
+  [ -f deploy/monitoring/alerts.yml ] || return 0
+  if [ ! -d "$(dirname "$PROM_RULES")" ]; then
+    echo "мониторинг: Prometheus не установлен (нет $(dirname "$PROM_RULES")) — правила алертов не подключены (docs/runbooks/monitoring.md)"
+    return 0
+  fi
+  if ! command -v "$PROMTOOL" >/dev/null 2>&1; then
+    echo "предупреждение: нет promtool — правила алертов не проверены и не установлены" >&2; return 0
+  fi
+  if ! $PROMTOOL check rules deploy/monitoring/alerts.yml >/dev/null </dev/null; then
+    echo "предупреждение: deploy/monitoring/alerts.yml не прошёл promtool check rules — не установлен" >&2; return 0
+  fi
+  if put_conf deploy/monitoring/alerts.yml "$PROM_RULES"; then
+    $SYSTEMCTL reload prometheus </dev/null || echo "предупреждение: prometheus не перезагружен (systemctl reload prometheus)" >&2
+  fi
+}
 # Роли БД (ADR 0003, 0011): roles.sql идемпотентен, выполняется суперпользователем в контейнере БД до миграций —
 # новая роль (goanime_worker) должна существовать раньше GRANT в миграции. Пароли здесь не задаются.
 apply_roles() {
@@ -148,6 +175,8 @@ install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-m
 # Обёртка таймера — вне релиза (не откатывается): пропускает команды, которых нет в bin/admin.
 install -D -m 755 deploy/server/maintenance.sh "$MAINT_BIN"
 install_log_retention
+setup_state_dir
+install_alert_rules
 mkdir -p media/uploads/posters
 if [ -n "$MEDIA_OWNER" ]; then
   chown "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads media/uploads/posters && chmod 750 media/uploads media/uploads/posters

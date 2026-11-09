@@ -336,3 +336,21 @@ func TestLoadPasskeyRequired(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadBackupStatusFile — APP_BACKUP_STATUS_FILE (ADR 0028): только абсолютный чистый путь.
+func TestLoadBackupStatusFile(t *testing.T) {
+	base(t)
+	if c, err := Load(); err != nil || c.BackupStatusFile != "" {
+		t.Fatalf("по умолчанию: %q %v", c.BackupStatusFile, err)
+	}
+	t.Setenv("APP_BACKUP_STATUS_FILE", "/var/lib/goanime/backup.prom")
+	if c, err := Load(); err != nil || c.BackupStatusFile != "/var/lib/goanime/backup.prom" {
+		t.Fatalf("%q %v", c.BackupStatusFile, err)
+	}
+	for _, bad := range []string{"backup.prom", "/var/lib/../etc/x", "/var/lib/goanime/"} {
+		t.Setenv("APP_BACKUP_STATUS_FILE", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q принят", bad)
+		}
+	}
+}
