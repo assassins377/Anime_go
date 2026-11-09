@@ -48,6 +48,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Обратная связь</a>
 						}
+						if b.StaffOn {
+							<a
+								href="/admin/staff"
+								if b.Section == "staff" {
+									aria-current="page"
+								}
+							>Персонал</a>
+						}
 						if b.PasskeysOn {
 							<a
 								href="/admin/passkeys"
@@ -893,19 +901,28 @@ templ AdminPasskeysPage(p view.Page, m view.AdminPasskeys) {
 	@adminShell("Ключи доступа", m.Bar) {
 		<h1>Ключи доступа</h1>
 		@adminNotice(m.Notice, m.Error)
-		<p>Ключ доступа (passkey) можно использовать вместо кода при входе. Код из приложения и коды восстановления продолжают работать.</p>
-		<h2>Добавить ключ</h2>
-		<form method="post" action="/admin/passkeys" class="admin-form reauth" data-passkey-register>
-			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
-			<input type="hidden" name="credential" value=""/>
-			<label for="pk-name">Название</label>
-			<input id="pk-name" name="name" type="text" maxlength="64" required autocomplete="off" placeholder="Например, телефон"/>
-			<label for="pk-code">Код из приложения</label>
-			<input id="pk-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
-			<button type="submit" class="btn" disabled data-passkey-submit>Добавить ключ</button>
-			<p class="meta" data-passkey-status role="status">Для добавления ключа нужен браузер с поддержкой ключей доступа и JavaScript.</p>
-		</form>
-		<script src={ view.PasskeyJS() } defer></script>
+		if m.EnrollOnly || m.KeepLast {
+			<p>Ключ доступа обязателен: учётка с ключом входит только ключом. Код из приложения остаётся для подтверждения действий.</p>
+		} else {
+			<p>Ключ доступа (passkey) можно использовать вместо кода при входе. Код из приложения и коды восстановления продолжают работать.</p>
+		}
+		if m.EnrollOnly {
+			<h2>Первый ключ</h2>
+			<p>Первый ключ добавляется по одноразовому коду регистрации: попросите его у администратора сервера (<code>bin/admin passkey-enroll</code>) и откройте <a href="/admin/enroll">страницу регистрации ключа</a>.</p>
+		} else {
+			<h2>Добавить ключ</h2>
+			<form method="post" action="/admin/passkeys" class="admin-form reauth" data-passkey-register>
+				<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+				<input type="hidden" name="credential" value=""/>
+				<label for="pk-name">Название</label>
+				<input id="pk-name" name="name" type="text" maxlength="64" required autocomplete="off" placeholder="Например, телефон"/>
+				<label for="pk-code">Код из приложения</label>
+				<input id="pk-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+				<button type="submit" class="btn" disabled data-passkey-submit>Добавить ключ</button>
+				<p class="meta" data-passkey-status role="status">Для добавления ключа нужен браузер с поддержкой ключей доступа и JavaScript.</p>
+			</form>
+			<script src={ view.PasskeyJS() } defer></script>
+		}
 		<h2>Мои ключи</h2>
 		if len(m.Keys) == 0 {
 			<p class="meta">Ключей нет.</p>
@@ -925,11 +942,60 @@ templ AdminPasskeysPage(p view.Page, m view.AdminPasskeys) {
 								· последний вход <time>{ k.LastUsed }</time>
 							}
 						</div>
-						@reauthForm(fmt.Sprintf("/admin/passkeys/%d/revoke", k.ID), m.Bar.CSRF, "Удалить ключ", true)
+						if !m.KeepLast {
+							@reauthForm(fmt.Sprintf("/admin/passkeys/%d/revoke", k.ID), m.Bar.CSRF, "Удалить ключ", true)
+						}
 					</li>
 				}
 			</ol>
 			<p class="meta">Не больше { fmt.Sprint(m.Max) } ключей.</p>
 		}
+	}
+}
+
+// AdminStaffPage — /admin/staff (только Admin, ADR 0027): персонал и создание модератора с повторным кодом.
+templ AdminStaffPage(p view.Page, m view.AdminStaff) {
+	@adminShell("Персонал", m.Bar) {
+		<h1>Персонал</h1>
+		@adminNotice("", m.Error)
+		if m.NewPassword != "" {
+			<div class="admin-notice" role="status">
+				<p>Модератор <strong>{ m.NewUser }</strong> создан. Начальный пароль показывается один раз — передайте его лично:</p>
+				<p class="invite-link"><code>{ m.NewPassword }</code></p>
+				<p class="meta">При первом входе модератор настраивает код из приложения. Ключ доступа — по коду регистрации от администратора сервера (bin/admin passkey-enroll).</p>
+			</div>
+		}
+		<h2>Новый модератор</h2>
+		<p class="meta">Модератор может всё, кроме учёток зрителей, выключателей, подтверждения прав и управления персоналом.</p>
+		<form method="post" action="/admin/staff" class="admin-form">
+			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+			<label for="staff-name">Имя пользователя</label>
+			<input id="staff-name" name="username" type="text" maxlength="32" required autocomplete="off" autocapitalize="none" spellcheck="false" value={ m.Username }/>
+			<label for="staff-code">Код из приложения</label>
+			<input id="staff-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+			<button type="submit" class="btn">Создать модератора</button>
+		</form>
+		<h2>Учётки</h2>
+		<ol class="admin-list">
+			for _, it := range m.Items {
+				<li>
+					<div class="job-main">
+						<strong>{ it.Username }</strong> <span>{ it.Role }</span>
+						if it.Disabled {
+							<span>заблокирована</span>
+						}
+					</div>
+					<div class="meta">
+						создана <time>{ it.Created }</time>
+						if it.TOTP {
+							· код настроен
+						} else {
+							· код не настроен
+						}
+						· ключей: { fmt.Sprint(it.Passkeys) }
+					</div>
+				</li>
+			}
+		</ol>
 	}
 }

@@ -80,6 +80,12 @@ type Deps struct {
 	AdminRights AdminRights
 	// Passkeys — ключи доступа администратора (APP_WEBAUTHN_*, ADR 0023); nil — только TOTP.
 	Passkeys AdminPasskeys
+	// Enroll — регистрация первого ключа по коду из bin/admin passkey-enroll (ADR 0027); nil — маршрутов /admin/enroll нет.
+	Enroll AdminEnroll
+	// PasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED (ADR 0027): учётка с ключом входит только ключом.
+	PasskeyRequired bool
+	// AdminStaff — учётки персонала: создание модераторов (ADR 0027); nil — раздела нет.
+	AdminStaff AdminStaff
 	// Playback — готовность HLS эпизода; HLS — каталог готового HLS (APP_HLS_DIR, только чтение);
 	// PlaybackOff — выключатель просмотра APP_PLAYBACK=false (ADR 0013).
 	Playback Playback

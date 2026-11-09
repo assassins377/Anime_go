@@ -66,6 +66,14 @@ type adminKit struct {
 	timeout   func(echo.Context) (context.Context, context.CancelFunc)
 }
 
+// bar — меню админки по роли сессии: пункты, на которые у роли нет права, не показываются.
+func (k *adminKit) bar(c echo.Context, s auth.Session, section string) view.AdminBar {
+	return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil,
+		ViewersOn: k.d.AdminViewers != nil && auth.Can(s.Role, auth.CapViewers), FeedbackOn: k.d.AdminFeedback != nil,
+		PasskeysOn: k.d.Passkeys != nil, StaffOn: k.d.AdminStaff != nil && auth.Can(s.Role, auth.CapStaff),
+		CanApproveRights: auth.Can(s.Role, auth.CapRightsApprove), Moderator: s.Role == auth.RoleModerator}
+}
+
 func (k *adminKit) actor(c echo.Context, s auth.Session) manage.Actor {
 	return manage.Actor{ID: s.UserID, Name: s.Username, IP: ratelimit.ClientIP(c.Request(), k.d.TrustLoopbackProxy)}
 }
@@ -81,7 +89,15 @@ func (k *adminKit) logAuth(c echo.Context, tok, action string) {
 	if err != nil {
 		return
 	}
-	if err := k.d.AdminCatalog.LogAuth(ctx, k.actor(c, s), action, nil); err != nil {
+	var det map[string]any
+	if s.AuthMethod != "" && s.MFA {
+		det = map[string]any{"auth_method": s.AuthMethod}
+		// Резервный вход по коду при обязательном ключе (ADR 0027) — отдельное действие в журнале.
+		if action == "auth.mfa" && s.AuthMethod == auth.MethodTOTPFallback {
+			action = "auth.mfa_fallback"
+		}
+	}
+	if err := k.d.AdminCatalog.LogAuth(ctx, k.actor(c, s), action, det); err != nil {
 		slog.Error("admin audit", "action", action, "err", err)
 	}
 }
@@ -136,9 +152,7 @@ func fmtTime(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") }
 func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	mc := k.d.AdminCatalog
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: k.vf} }
-	bar := func(c echo.Context, s auth.Session, section string) view.AdminBar {
-		return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil, ViewersOn: k.d.AdminViewers != nil, FeedbackOn: k.d.AdminFeedback != nil, PasskeysOn: k.d.Passkeys != nil}
-	}
+	bar := k.bar
 	h := func(f func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
 		return k.withMFA(func(c echo.Context, s auth.Session) error {
 			if mc == nil {
@@ -565,4 +579,5 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	registerAdminRights(e, k, h, id, notFound, redirect, reauth, bar, page)
 	registerAdminViewers(e, k, h, id, redirect, bar, page, reauth)
 	registerAdminFeedback(e, k, h, id, notFound, redirect, bar, page)
+	registerAdminStaff(e, k, h, reauth, bar, page)
 }

@@ -90,9 +90,12 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 		if err != nil {
 			return err
 		}
-		m := view.AdminPasskeys{Bar: view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: "passkeys", MediaOn: k.d.AdminMedia != nil,
-			ViewersOn: k.d.AdminViewers != nil, PasskeysOn: true}, Notice: adminNotices[c.QueryParam("ok")], Error: passkeyErrors[c.QueryParam("e")],
+		m := view.AdminPasskeys{Bar: k.bar(c, s, "passkeys"), Notice: adminNotices[c.QueryParam("ok")], Error: passkeyErrors[c.QueryParam("e")],
 			Max: auth.PasskeyMax}
+		m.Bar.PasskeysOn = true
+		// ADR 0027: при обязательном ключе первый ключ — только по коду регистрации, последний не удаляется.
+		m.EnrollOnly = k.d.PasskeyRequired && len(list) == 0
+		m.KeepLast = k.d.PasskeyRequired && len(list) == 1
 		for _, p := range list {
 			r := view.AdminPasskey{ID: p.ID, Name: p.Name, Synced: p.Synced, Created: fmtTime(p.Created)}
 			if !p.LastUsed.IsZero() {
@@ -120,6 +123,8 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 			return jsonErr(c, http.StatusUnauthorized, "code")
 		case errors.Is(err, auth.ErrPasskeyLimit):
 			return jsonErr(c, http.StatusConflict, "limit")
+		case errors.Is(err, auth.ErrEnrollCodeRequired):
+			return jsonErr(c, http.StatusConflict, "enroll_code")
 		case errors.Is(err, auth.ErrNoSession), errors.Is(err, auth.ErrMFAState):
 			return jsonErr(c, http.StatusUnauthorized, "session")
 		case err != nil:
@@ -161,6 +166,8 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 			return c.Redirect(http.StatusSeeOther, "/admin/passkeys?e=code")
 		case errors.Is(err, auth.ErrNotFound):
 			return echo.NewHTTPError(http.StatusNotFound)
+		case errors.Is(err, auth.ErrLastPasskey):
+			return c.Redirect(http.StatusSeeOther, "/admin/passkeys?e=last")
 		case errors.Is(err, auth.ErrNoSession), errors.Is(err, auth.ErrMFAState):
 			return c.Redirect(http.StatusSeeOther, "/login")
 		case err != nil:
@@ -175,4 +182,5 @@ var passkeyErrors = map[string]string{
 	"name":    "Название ключа: от 1 до 64 символов.",
 	"limit":   "Достигнут предел ключей доступа.",
 	"passkey": "Ключ не добавлен: устройство не подтвердило регистрацию. Попробуйте ещё раз.",
+	"last":    "Последний ключ доступа не удаляется: вход по коду для учётки с ключом выключен. При утере всех ключей — bin/admin passkey-reset.",
 }
