@@ -232,10 +232,16 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		nokey := 0
 		for _, u := range us {
-			fmt.Printf("%-32s disabled=%-5v totp=%-5v recovery_left=%d created=%s active_sessions=%d\n", u.Username, u.Disabled, u.Totp, u.RecoveryLeft, u.CreatedAt.Time.UTC().Format(time.RFC3339), u.ActiveSessions)
+			fmt.Printf("%-32s disabled=%-5v totp=%-5v passkeys=%d recovery_left=%d created=%s active_sessions=%d\n", u.Username, u.Disabled, u.Totp, u.Passkeys, u.RecoveryLeft, u.CreatedAt.Time.UTC().Format(time.RFC3339), u.ActiveSessions)
+			if !u.Disabled && u.Passkeys == 0 {
+				nokey++
+			}
 		}
 		fmt.Printf("всего: %d\n", len(us))
+		// L3 (docs/spec/L3.md:38): ключ доступа обязателен; принуждение не включено (ADR 0027) — только учёт.
+		fmt.Printf("активных без ключа доступа: %d\n", nokey)
 		return nil
 	case "cleanup":
 		var s, t int64

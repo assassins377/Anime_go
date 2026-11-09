@@ -103,7 +103,8 @@ WHERE revoked_at IS NULL AND user_id = (SELECT id FROM admin_users WHERE usernam
 -- name: ListAdminUsers :many
 SELECT u.username, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
        (SELECT count(*) FROM admin_recovery_codes r WHERE r.user_id = u.id AND r.used_at IS NULL)::int AS recovery_left,
-       (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
+       (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions,
+       (SELECT count(*) FROM admin_webauthn_credentials c WHERE c.user_id = u.id)::int AS passkeys
 FROM admin_users u ORDER BY u.username;
 
 -- CLI: уборка истёкших/отозванных сессий и старых счётчиков.

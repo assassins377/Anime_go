@@ -219,7 +219,8 @@ func (q *Queries) GetAdminUserByUsername(ctx context.Context, username string) (
 const listAdminUsers = `-- name: ListAdminUsers :many
 SELECT u.username, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
        (SELECT count(*) FROM admin_recovery_codes r WHERE r.user_id = u.id AND r.used_at IS NULL)::int AS recovery_left,
-       (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
+       (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions,
+       (SELECT count(*) FROM admin_webauthn_credentials c WHERE c.user_id = u.id)::int AS passkeys
 FROM admin_users u ORDER BY u.username
 `
 
@@ -230,6 +231,7 @@ type ListAdminUsersRow struct {
 	Totp           interface{}
 	RecoveryLeft   int32
 	ActiveSessions int32
+	Passkeys       int32
 }
 
 // CLI: список учётных записей.
@@ -249,6 +251,7 @@ func (q *Queries) ListAdminUsers(ctx context.Context) ([]ListAdminUsersRow, erro
 			&i.Totp,
 			&i.RecoveryLeft,
 			&i.ActiveSessions,
+			&i.Passkeys,
 		); err != nil {
 			return nil, err
 		}
