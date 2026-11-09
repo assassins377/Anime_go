@@ -398,6 +398,13 @@ type Genre struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type KillSwitch struct {
+	Name      string
+	Enabled   bool
+	ChangedAt pgtype.Timestamptz
+	ChangedBy string
+}
+
 type LoginThrottle struct {
 	Key         string
 	WindowStart pgtype.Timestamptz
