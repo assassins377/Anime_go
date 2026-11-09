@@ -20,6 +20,8 @@ make backup            # = scripts/backup.sh → backups/goanime-<UTC>.dump + .s
 ```
 `pg_dump -Fc --no-owner --no-privileges` из контейнера `db`. С L2 (ADR 0008) рядом — архив загруженных постеров `goanime-<UTC>.posters.tar.gz` + `.sha256` (каталог `media/uploads/posters`, переопределение `POSTER_DIR`); ротация удаляет его вместе с дампом; `restore-test.sh` проверяет его sha256 и что для каждого `poster_key` копии есть файл. Каталог `backups/` в `.gitignore`. Скопировать оба файла во внешнее хранилище.
 
+Состояние для метрик (ADR 0028): после успешной копии `scripts/backup.sh` атомарно пишет `BACKUP_STATUS_FILE` (по умолчанию `APP_BACKUP_STATUS_FILE` из `.env`, иначе `<каталог>/goanime_backup.prom`): время успеха, размер копии; при любом провале — время провала (время успеха сохраняется). Алерты `GoanimeBackupStale` (нет успеха > 2 суток), `GoanimeBackupFailed` — `docs/runbooks/monitoring.md`. `restore-test.sh` пишет состояние своей временной копии во временный каталог, рабочий файл не трогает.
+
 ## Тестовое восстановление (обязательно для приёмки уровня)
 
 ```bash

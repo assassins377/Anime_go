@@ -8,7 +8,8 @@
 1. В `/opt/anime_go/.env`: `APP_METRICS_ADDR=127.0.0.1:9101` (только loopback IP; иное — сервис не стартует). `systemctl restart goanime`.
 2. На сервере: `curl -s http://127.0.0.1:9101/metrics | grep -E 'goanime_(ready|http_requests_total|db_pool_acquired|media_queue)'`.
 3. Снаружи порт недоступен: listener на loopback; в Caddyfile **не** добавлять `reverse_proxy 127.0.0.1:9101` и маршрут `/metrics`. Удалённый просмотр — только `ssh -L 9101:127.0.0.1:9101 iron-179`.
-4. Prometheus (если будет поставлен на том же сервере): job `goanime`, target `127.0.0.1:9101`, interval 30s, `rule_files` — копия `deploy/monitoring/alerts.yml` из репозитория (deploy.sh её не выкладывает); проверить `promtool check rules deploy/monitoring/alerts.yml`. **Не установлено и не проверено.**
+4. Prometheus (если будет поставлен на том же сервере): пример — `deploy/monitoring/prometheus.yml` (job `goanime`, `127.0.0.1:9101`, 30 с, `rule_files: /etc/prometheus/rules/goanime.yml`). Правила `deploy/monitoring/alerts.yml` ставит `install.sh` при каждом деплое, если есть каталог `/etc/prometheus/rules` и `promtool`: `promtool check rules` → установка (только при изменении) → `systemctl reload prometheus`; иначе — сообщение «Prometheus не установлен», деплой не падает (ADR 0028). Правила проверены `promtool check rules` и модульными тестами `promtool test rules deploy/monitoring/alerts_test.yml` (CI). **Prometheus и Alertmanager на сервере не установлены; канал оповещений не выбран.**
+5. Бэкап (ADR 0028): в `/opt/anime_go/.env` — `APP_BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom` (каталог создаёт `install.sh`), `systemctl restart goanime`. `scripts/backup.sh` (читает тот же `.env`) после успешной копии пишет время и размер, при провале — время провала. Проверка: `curl -s http://127.0.0.1:9101/metrics | grep goanime_backup`.
 
 | Алерт | Что делать |
 |---|---|
@@ -18,7 +19,8 @@
 | GoanimeDBPoolExhausted | долгие запросы `pg_stat_activity`; размер пула `pool_max_conns` в URL |
 | GoanimeMediaQueueLag / StuckLease / Failures | `systemctl status goanime-media-worker`, `MEDIA_PROCESSING`, `/admin/media` (повтор/отмена) |
 | GoanimeDiskPressure | `df -h /opt/anime_go/media`; отключить загрузки `MEDIA_UPLOADS` (bin/admin) |
-| GoanimeBackupStale | метрика не подключена; проверять `ls -l /opt/anime_go/backups` и таймер maintenance |
+| GoanimeBackupStale / BackupFailed | `ls -lt /opt/anime_go/backups`, вручную `cd /opt/anime_go && scripts/backup.sh` (вывод ошибки), место на диске; регулярного запуска по таймеру нет — решение владельца |
+| GoanimeBackupStatusDown / StatusAbsent | нет `APP_BACKUP_STATUS_FILE` в `.env`, нет файла (бэкап ещё не делался) или он испорчен: `cat /var/lib/goanime/backup.prom` |
 
 ## Локальный нагрузочный прогон
 Только изолированный локальный экземпляр с seed (не сервер, не реальные данные):
