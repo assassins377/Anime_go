@@ -20,6 +20,7 @@ type fakeSession struct {
 	created, last, exp time.Time
 	revoked, mfa       bool
 	pending            []byte
+	method             string
 }
 
 type fakeStore struct {
@@ -32,6 +33,7 @@ type fakeStore struct {
 	secret   map[int64][]byte
 	lastStep map[int64]int64
 	codes    map[string]bool // uid|hash → использован
+	passkeys map[int64]int32
 }
 
 func newStore(t *testing.T, now *time.Time) *fakeStore {
@@ -41,7 +43,7 @@ func newStore(t *testing.T, now *time.Time) *fakeStore {
 		t.Fatal(err)
 	}
 	return &fakeStore{now: now, sessions: map[string]*fakeSession{}, fails: map[string]int32{},
-		secret: map[int64][]byte{}, lastStep: map[int64]int64{}, codes: map[string]bool{},
+		secret: map[int64][]byte{}, lastStep: map[int64]int64{}, codes: map[string]bool{}, passkeys: map[int64]int32{},
 		users: map[string]db.GetAdminUserByUsernameRow{
 			"owner": {ID: 1, Username: "owner", PasswordHash: h},
 			"gone":  {ID: 2, Username: "gone", PasswordHash: h, Disabled: true},
@@ -70,7 +72,7 @@ func (f *fakeStore) GetAdminSession(_ context.Context, h []byte) (db.GetAdminSes
 		if u.ID == s.userID && !u.Disabled {
 			ts := func(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 			r := db.GetAdminSessionRow{UserID: u.ID, Username: u.Username, CreatedAt: ts(s.created), LastSeenAt: ts(s.last), ExpiresAt: ts(s.exp),
-				TotpPending: s.pending, TotpSecret: f.secret[u.ID]}
+				TotpPending: s.pending, TotpSecret: f.secret[u.ID], Role: RoleAdmin, AuthMethod: pgtype.Text{String: s.method, Valid: s.method != ""}}
 			if s.mfa {
 				r.MfaAt = ts(*f.now)
 			}
@@ -106,8 +108,11 @@ func (f *fakeStore) ClearLoginFailures(_ context.Context, k string) error {
 }
 
 func (f *fakeStore) CreateAdminSessionMFA(_ context.Context, a db.CreateAdminSessionMFAParams) error {
-	f.sessions[string(a.TokenHash)] = &fakeSession{userID: a.UserID, created: *f.now, last: *f.now, exp: a.ExpiresAt.Time, mfa: true}
+	f.sessions[string(a.TokenHash)] = &fakeSession{userID: a.UserID, created: *f.now, last: *f.now, exp: a.ExpiresAt.Time, mfa: true, method: a.AuthMethod.String}
 	return nil
+}
+func (f *fakeStore) CountAdminPasskeys(_ context.Context, uid int64) (int32, error) {
+	return f.passkeys[uid], nil
 }
 func (f *fakeStore) SetSessionTOTPPending(_ context.Context, a db.SetSessionTOTPPendingParams) error {
 	f.sessions[string(a.TokenHash)].pending = a.TotpPending

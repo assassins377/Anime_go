@@ -104,7 +104,10 @@ func run() error {
 			if err != nil {
 				return err
 			}
-			as := auth.Service{Q: q, Box: box}
+			as := auth.Service{Q: q, Box: box, Policy: auth.Policy{PasskeyRequired: cfg.PasskeyRequired, FallbackTTL: cfg.FallbackTTL}}
+			if cfg.PasskeyRequired {
+				slog.Info("ключ доступа обязателен для персонала с ключом; резервный вход по коду", "fallback_ttl", cfg.FallbackTTL.String())
+			}
 			deps.Admin = as
 			// Ключи доступа (ADR 0023): только при заданных APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS.
 			if cfg.WebAuthn.RPID != "" {
@@ -113,10 +116,13 @@ func run() error {
 					return err
 				}
 				deps.Passkeys = pk
+				deps.Enroll = pk // первый ключ по коду из bin/admin passkey-enroll (ADR 0027)
+				deps.PasskeyRequired = cfg.PasskeyRequired
 				slog.Info("ключи доступа администратора", "rp_id", cfg.WebAuthn.RPID, "origins", len(cfg.WebAuthn.Origins))
 			}
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters, PublishOff: !cfg.Publication}
 			deps.AdminRights = manage.Service{DB: pool}
+			deps.AdminStaff = manage.Service{DB: pool} // модераторов создаёт Admin (ADR 0027)
 			deps.AdminFeedback = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.

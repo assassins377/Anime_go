@@ -57,6 +57,11 @@ type Config struct {
 	// (через запятую, точные схема://хост[:порт]). Обе пусты — ключи выключены, вход по TOTP.
 	// Задана одна или значение неверно — ошибка старта.
 	WebAuthn auth.PasskeyConfig
+	// PasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED=true (ADR 0027; по умолчанию false): учётка персонала с ключом
+	// входит только ключом, без ключа — по коду с коротким сроком FallbackTTL (APP_ADMIN_FALLBACK_TTL, 10m–12h,
+	// по умолчанию 1h) и пометкой totp_fallback. Требует APP_WEBAUTHN_*.
+	PasskeyRequired bool
+	FallbackTTL     time.Duration
 	// TOTPKey — ключ AES-256 для секретов TOTP (APP_TOTP_KEY, base64 32 байта); обязателен при APP_ADMIN=true.
 	TOTPKey []byte
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
@@ -215,6 +220,25 @@ func Load() (Config, error) {
 		if err := c.WebAuthn.Validate(); err != nil {
 			return c, fmt.Errorf("config: %w", err)
 		}
+	}
+	switch v := os.Getenv("APP_ADMIN_PASSKEY_REQUIRED"); v {
+	case "", "false":
+	case "true":
+		if c.WebAuthn.RPID == "" {
+			return c, fmt.Errorf("config: APP_ADMIN_PASSKEY_REQUIRED=true требует APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS")
+		}
+		c.PasskeyRequired = true
+	default:
+		return c, fmt.Errorf("config: APP_ADMIN_PASSKEY_REQUIRED %q: ожидается true или false", v)
+	}
+	if v := os.Getenv("APP_ADMIN_FALLBACK_TTL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 10*time.Minute || d > 12*time.Hour {
+			return c, fmt.Errorf("config: APP_ADMIN_FALLBACK_TTL: длительность от 10m до 12h")
+		}
+		c.FallbackTTL = d
+	} else {
+		c.FallbackTTL = time.Hour
 	}
 	if err := c.loadMail(); err != nil {
 		return c, err

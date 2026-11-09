@@ -299,3 +299,40 @@ func TestLoadMetricsAddr(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadPasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED и APP_ADMIN_FALLBACK_TTL (ADR 0027).
+func TestLoadPasskeyRequired(t *testing.T) {
+	base(t)
+	if c, err := Load(); err != nil || c.PasskeyRequired || c.FallbackTTL != time.Hour {
+		t.Fatalf("по умолчанию: %v %v %v", c.PasskeyRequired, c.FallbackTTL, err)
+	}
+	t.Setenv("APP_ADMIN", "true")
+	t.Setenv("APP_DATABASE_URL", "postgres://x@localhost/x")
+	t.Setenv("APP_TOTP_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	t.Setenv("APP_ADMIN_PASSKEY_REQUIRED", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("обязательный ключ без APP_WEBAUTHN_* принят")
+	}
+	t.Setenv("APP_WEBAUTHN_RP_ID", "example.com")
+	t.Setenv("APP_WEBAUTHN_ORIGINS", "https://example.com")
+	if c, err := Load(); err != nil || !c.PasskeyRequired {
+		t.Fatalf("включено: %v %v", c.PasskeyRequired, err)
+	}
+	for _, bad := range []string{"yes", "1", "TRUE"} {
+		t.Setenv("APP_ADMIN_PASSKEY_REQUIRED", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("APP_ADMIN_PASSKEY_REQUIRED=%s принято", bad)
+		}
+	}
+	t.Setenv("APP_ADMIN_PASSKEY_REQUIRED", "false")
+	t.Setenv("APP_ADMIN_FALLBACK_TTL", "30m")
+	if c, err := Load(); err != nil || c.FallbackTTL != 30*time.Minute {
+		t.Fatalf("срок: %v %v", c.FallbackTTL, err)
+	}
+	for _, bad := range []string{"5m", "13h", "1d", "-1h", "abc"} {
+		t.Setenv("APP_ADMIN_FALLBACK_TTL", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("APP_ADMIN_FALLBACK_TTL=%s принято", bad)
+		}
+	}
+}
