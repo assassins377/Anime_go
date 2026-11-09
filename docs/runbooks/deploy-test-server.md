@@ -69,12 +69,14 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 ssh -t iron-179
 cd /opt/anime_go && set -a && . ./.env.migrate && set +a
 bin/admin create <имя>     # имя: 3–32 символа a-z 0-9 . _ -; пароль 12–256 байт
-bin/admin list             # имя, заблокирована, создана, активных сессий
+bin/admin list             # имя, роль, заблокирована, создана, активных сессий, ключей
 bin/admin passwd <имя>     # смена пароля + отзыв сессий
 bin/admin disable <имя>    # блокировка + отзыв сессий (enable — разблокировать)
 bin/admin revoke <имя>     # выйти со всех устройств
 bin/admin totp-reset <имя> # потерян телефон/коды: сброс TOTP, при следующем входе — новая настройка
 bin/admin delete <имя>
+bin/admin passkey-enroll <имя> # код регистрации первого ключа (15 мин, один раз; печатается один раз) → https://<домен>/admin/enroll
+bin/admin passkey-reset <имя>  # утеряны все ключи: удалить ключи, отозвать коды и сессии; затем passkey-enroll
 bin/admin cleanup          # старые сессии и счётчики неудачных входов
 ```
 Второй фактор (ADR 0006): после пароля `/admin` недоступен. Первый вход (или после `totp-reset`) — `/admin/totp/setup`: QR-код для приложения-аутентификатора (или ключ вручную), ввести код, **сохранить 10 кодов восстановления** (показываются один раз). Дальше каждый вход: пароль → `/admin/totp` → код из приложения или код восстановления. 5 неверных кодов за 15 мин — выход и 429.
@@ -158,3 +160,5 @@ rm /root/incoming/серия.mkv   # копия уже в media/sources/<слу�
 Не установлена. Без неё (`APP_GEOIP_DB` не задан) зрители видят только материал с правами `WW`. Установка и ежемесячное обновление — вручную: скачать DB-IP «IP to Country Lite» (MMDB, CC BY 4.0) со страницы https://db-ip.com/db/download/ip-to-country-lite, сверить контрольную сумму, положить в `/opt/anime_go/geoip/` через временный файл и `mv`, задать `APP_GEOIP_DB=/opt/anime_go/geoip/dbip-country-lite.mmdb` в `.env`, `systemctl restart goanime`. Битый файл — сервис не стартует; откат — прежний файл и перезапуск. Автоматического скачивания нет.
 ## Ключи доступа администратора (ADR 0023)
 Выключены, пока в `/opt/anime_go/.env` нет `APP_WEBAUTHN_RP_ID=hentaiplus.com.ru` и `APP_WEBAUTHN_ORIGINS=https://hentaiplus.com.ru` (точно схема и хост, без `/`). Неверное значение — сервис не стартует. После `systemctl restart goanime`: войти с кодом → «Ключи доступа» → название + свежий код → подтвердить на устройстве. Перед этим — ручная проверка в браузерах на тестовой учётке (не выполнялась). Утеря устройства: вход по коду TOTP и удаление ключа в «Ключи доступа»; утеря всего — `bin/admin totp-reset` (ключи без TOTP не работают).
+
+Обязательный ключ (ADR 0027): сначала каждому Admin и Moderator — `bin/admin passkey-enroll <имя>` и регистрация ключа на `/admin/enroll` (проверить в `bin/admin list`: «активных без ключа доступа: 0»), затем `APP_ADMIN_PASSKEY_REQUIRED=true` (необязательно `APP_ADMIN_FALLBACK_TTL=1h`) в `/opt/anime_go/.env` и `systemctl restart goanime`. Учётка с ключом после этого входит только ключом; без ключа — по коду, сессия до 1 ч (`auth.mfa_fallback` в журнале). Утеря всех ключей — `bin/admin passkey-reset <имя>`, затем `passkey-enroll`. Модераторов создаёт Admin: «Персонал» → имя + свежий код; пароль показывается один раз; блокировка — `bin/admin disable <имя>`.
