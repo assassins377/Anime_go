@@ -19,6 +19,7 @@ type fake struct {
 	flaky      string // путь, отдающий 500 первые flakyN раз
 	flakyN     int32
 	flakyCalls atomic.Int32
+	emptyCat   bool // пустой каталог: «Ничего не найдено.»; /anime/frieren — 500
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +34,14 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if c, err := r.Cookie("age_ok"); err != nil || c.Value != "v1" {
 		http.Redirect(w, r, "/age", http.StatusSeeOther)
+		return
+	}
+	if f.emptyCat && p == "/anime/frieren" {
+		http.Error(w, "should be skipped", http.StatusInternalServerError)
+		return
+	}
+	if f.emptyCat && (p == "/catalog" || p == "/search") {
+		_, _ = w.Write([]byte("Ничего не найдено."))
 		return
 	}
 	if p == f.flaky && f.flakyCalls.Add(1) <= f.flakyN {
@@ -80,6 +89,13 @@ func TestSmokeOK(t *testing.T) {
 	code, out := run(t, f, "10")
 	if code != 0 || !strings.Contains(out, "smoke: OK") || f.readyCalls.Load() < 3 {
 		t.Fatalf("код %d, вызовов readyz %d:\n%s", code, f.readyCalls.Load(), out)
+	}
+}
+
+func TestSmokeSkipTitle(t *testing.T) {
+	code, out := run(t, &fake{emptyCat: true}, "5", "SMOKE_SKIP_TITLE=1")
+	if code != 0 || !strings.Contains(out, "smoke: OK") || !strings.Contains(out, "пропуск /anime/frieren") {
+		t.Fatalf("код %d:\n%s", code, out)
 	}
 }
 
@@ -146,7 +162,7 @@ func TestDeployScriptSmokeLayout(t *testing.T) {
 		t.Error("в архив должен попадать RELEASE (коммит)")
 	}
 	inst := read("../../deploy/server/install.sh")
-	for _, want := range []string{`$SMOKE "$LOCAL_URL"`, `$SMOKE "$PUBLIC_URL"`, "ОТКАТ", "MANIFEST", "daemon-reload", "validate", "up -d --wait db"} {
+	for _, want := range []string{`bash "$SMOKE" "$LOCAL_URL"`, `bash "$SMOKE" "$PUBLIC_URL"`, "ОТКАТ", "MANIFEST", "daemon-reload", "validate", "up -d --wait db"} {
 		if !strings.Contains(inst, want) {
 			t.Errorf("в install.sh нет %q", want)
 		}

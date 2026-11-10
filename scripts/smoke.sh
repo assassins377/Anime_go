@@ -49,11 +49,14 @@ check() {
   echo "smoke: FAIL $path: $err" >&2; fail=1
 }
 check / 200 '<title>Главная — Hentaiplus'
-check /catalog 200 'Найдено: '
-check "/search?q=$Q" 200 'Найдено: '
 if [ "${SMOKE_SKIP_TITLE:-0}" = 1 ]; then
+  # Пустой каталог (контент не загружен): шаблон пишет «Ничего не найдено.», без «Найдено: N».
+  check /catalog 200 'Ничего не найдено.'
+  check "/search?q=$Q" 200 'Ничего не найдено.'
   echo "smoke: пропуск /anime/$SLUG (SMOKE_SKIP_TITLE=1)"
 else
+  check /catalog 200 'Найдено: '
+  check "/search?q=$Q" 200 'Найдено: '
   check "/anime/$SLUG" 200 '<h1'
 fi
 check /help 200 '<h1>Помощь</h1>'
