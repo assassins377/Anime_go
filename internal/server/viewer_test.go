@@ -146,18 +146,23 @@ func (f *fakeViewers) RegisterOpen(_ context.Context, email, pw, _ string) (stri
 	return t, nil
 }
 
-func (f *fakeViewers) ConfirmEmail(_ context.Context, tok string) (string, error) {
+func (f *fakeViewers) ConfirmEmail(_ context.Context, tok, stok string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	e, ok := f.confirms[tok]
 	if !ok {
-		return "", viewer.ErrToken
+		return viewer.ErrToken
+	}
+	se, ok := f.sessions[stok]
+	if !ok {
+		return viewer.ErrNoSession
+	}
+	if se != e {
+		return viewer.ErrConfirmOwner
 	}
 	delete(f.confirms, tok)
 	delete(f.unconf, e)
-	t := f.tok()
-	f.sessions[t] = e
-	return t, nil
+	return nil
 }
 
 func (f *fakeViewers) CheckConfirm(_ context.Context, tok string) error {

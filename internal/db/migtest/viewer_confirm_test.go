@@ -94,21 +94,71 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	}
 	ctok = e.mail.last(t, "confirm")
 
-	// Подтверждение.
-	stok2, err := s.ConfirmEmail(ctx, ctok)
+	// Подтверждение — только из действующей сессии этого же аккаунта; иначе ссылка не гасится.
+	if err := s.ConfirmEmail(ctx, ctok, ""); !errors.Is(err, viewer.ErrNoSession) {
+		t.Fatalf("без сессии: %v", err)
+	}
+	if err := s.ConfirmEmail(ctx, ctok, otok); !errors.Is(err, viewer.ErrNoSession) {
+		t.Fatalf("отозванная сессия: %v", err)
+	}
+	if err := s.ConfirmEmail(ctx, ctok, stok); !errors.Is(err, viewer.ErrConfirmOwner) {
+		t.Fatalf("сессия другого аккаунта: %v", err)
+	}
+	if err := s.CheckConfirm(ctx, ctok); err != nil {
+		t.Fatalf("ссылка погашена отказом: %v", err)
+	}
+	// Вторая сессия того же аккаунта: после подтверждения остаётся только подтвердившая.
+	other, err := s.Login(ctx, "open@example.com", "another password 12", "192.0.2.26")
 	if err != nil {
 		t.Fatal(err)
 	}
-	se2, err := s.Session(ctx, stok2)
+	if err := s.ConfirmEmail(ctx, ctok, otok2); err != nil {
+		t.Fatal(err)
+	}
+	se2, err := s.Session(ctx, otok2)
 	if err != nil || !se2.Confirmed {
 		t.Fatalf("после confirm: %+v %v", se2, err)
 	}
-	if _, err := s.ConfirmEmail(ctx, ctok); !errors.Is(err, viewer.ErrToken) {
+	if _, err := s.Session(ctx, other); err == nil {
+		t.Fatal("другая сессия пережила подтверждение")
+	}
+	if err := s.ConfirmEmail(ctx, ctok, otok2); !errors.Is(err, viewer.ErrToken) {
 		t.Fatalf("повтор confirm: %v", err)
 	}
-	// Сессии до подтверждения не наследуют подтверждённый доступ.
-	if _, err := s.Session(ctx, otok2); err == nil {
-		t.Fatal("сессия до подтверждения жива")
+
+	// Захват незавершённой регистрации: посторонний перезаписывает пароль после жертвы, жертва
+	// открывает пришедшую ссылку. Её сессия отозвана — подтверждение требует входа, а пароль
+	// постороннего она не знает: адрес с чужим паролем не подтверждается.
+	vtok, err := s.RegisterOpen(ctx, "victim@example.com", "victim password 12", "192.0.2.30")
+	if err != nil || vtok == "" {
+		t.Fatal(err)
+	}
+	atok, err := s.RegisterOpen(ctx, "victim@example.com", "attacker password", "192.0.2.31")
+	if err != nil || atok == "" {
+		t.Fatal(err)
+	}
+	vlink := e.mail.last(t, "confirm")
+	if err := s.ConfirmEmail(ctx, vlink, vtok); !errors.Is(err, viewer.ErrNoSession) {
+		t.Fatalf("жертва подтвердила чужой пароль: %v", err)
+	}
+	if _, err := s.Login(ctx, "victim@example.com", "victim password 12", "192.0.2.30"); !errors.Is(err, viewer.ErrInvalid) {
+		t.Fatalf("старый пароль жертвы: %v", err)
+	}
+	if ase, err := s.Session(ctx, atok); err != nil || ase.Confirmed {
+		t.Fatalf("аккаунт подтверждён с паролем постороннего: %+v %v", ase, err)
+	}
+	// Лимит перезаписи на адрес: сверх ConfirmLimit пароль не меняется и письма нет.
+	nMail = len(e.mail.msgs)
+	for i := 0; i < 5; i++ {
+		if _, err := s.RegisterOpen(ctx, "victim@example.com", "attacker password 2", "192.0.2.32"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(e.mail.msgs) - nMail; got > 2 {
+		t.Fatalf("писем сверх лимита: %d", got)
+	}
+	if _, err := s.Login(ctx, "victim@example.com", "attacker password 2", "192.0.2.33"); err != nil {
+		t.Fatalf("пароль в пределах лимита: %v", err)
 	}
 
 	// Без Mail — ErrMail.

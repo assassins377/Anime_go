@@ -33,7 +33,7 @@ type ViewerAuth interface {
 	CheckReset(ctx context.Context, tok string) error
 	ResetPassword(ctx context.Context, tok, password, ip string) error
 	ChangePassword(ctx context.Context, tok, current, next string) (string, error)
-	ConfirmEmail(ctx context.Context, tok string) (string, error)
+	ConfirmEmail(ctx context.Context, tok, sessionTok string) error
 	CheckConfirm(ctx context.Context, tok string) error
 	RequestConfirm(ctx context.Context, email, ip string) error
 	RequestConfirmSession(ctx context.Context, tok string) error
@@ -343,36 +343,45 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		return c.Redirect(http.StatusSeeOther, "/account/login?ok=checkmail")
 	}, mw...)
 
-	// Подтверждение email (ADR 0018). GET ничего не меняет — только показывает кнопку: подтверждение
-	// и вход выполняет POST с CSRF-токеном. Иначе чужой сайт переходом по ссылке злоумышленника
-	// вошёл бы за посетителя в чужой аккаунт (login CSRF), а предпросмотр ссылки погасил бы её.
+	// Подтверждение email (ADR 0018). GET ничего не меняет — только показывает кнопку; подтверждает
+	// POST с CSRF-токеном и только из сессии того же аккаунта (вход доказывает знание нынешнего
+	// пароля: иначе посторонний перезаписал бы пароль незавершённой регистрации, а владелец почты
+	// подтвердил бы его по письму). Без сессии — на вход с возвратом; ссылка остаётся в cookie.
+	const confirmLogin = "/account/login?next=%2Faccount%2Femail%2Fconfirm"
+	confirmPage := func(c echo.Context, code int, f view.AccountForm) error {
+		return render(c, code, templates.AccountConfirm(page("Подтверждение"), f))
+	}
 	e.GET("/account/email/confirm", func(c echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		if err := v.CheckConfirm(ctx, link(c, "c")); errors.Is(err, viewer.ErrToken) {
 			setLink(c, "", "", -1)
-			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
+			return confirmPage(c, http.StatusNotFound, view.AccountForm{Invalid: true})
 		} else if err != nil {
 			return err
 		}
-		return render(c, http.StatusOK, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{CSRF: csrfTok(c)}))
+		if _, ok := viewerSession(c, d); !ok {
+			return c.Redirect(http.StatusSeeOther, confirmLogin)
+		}
+		return confirmPage(c, http.StatusOK, view.AccountForm{CSRF: csrfTok(c)})
 	}, mw...)
 	e.POST("/account/email/confirm", func(c echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
-		tok := link(c, "c")
-		stok, err := v.ConfirmEmail(ctx, tok)
-		setLink(c, "", "", -1)
-		if errors.Is(err, viewer.ErrToken) {
-			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
-		}
-		if err != nil {
+		err := v.ConfirmEmail(ctx, link(c, "c"), token(c))
+		switch {
+		case errors.Is(err, viewer.ErrNoSession):
+			return c.Redirect(http.StatusSeeOther, confirmLogin)
+		case errors.Is(err, viewer.ErrConfirmOwner):
+			return confirmPage(c, http.StatusForbidden, view.AccountForm{CSRF: csrfTok(c),
+				Error: "Эта ссылка пришла на адрес другого аккаунта. Выйдите и войдите в аккаунт, на почту которого пришло письмо, затем откройте ссылку ещё раз."})
+		case errors.Is(err, viewer.ErrToken):
+			setLink(c, "", "", -1)
+			return confirmPage(c, http.StatusNotFound, view.AccountForm{Invalid: true})
+		case err != nil:
 			return err
 		}
-		if old := token(c); old != "" {
-			_ = v.Logout(ctx, old)
-		}
-		setCookie(c, stok, 0)
+		setLink(c, "", "", -1)
 		return c.Redirect(http.StatusSeeOther, "/account?ok=confirmed")
 	}, mw...)
 	showResend := func(c echo.Context, code int, f view.AccountForm) error {

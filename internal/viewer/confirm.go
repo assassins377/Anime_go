@@ -51,6 +51,13 @@ func (s Service) RegisterOpen(ctx context.Context, email, password, ip string) (
 			if u.Disabled || u.EmailConfirmed {
 				return errOpenExists
 			}
+			// Лимит на адрес (общий с письмами подтверждения): посторонний не может без конца
+			// перезаписывать пароль чужой незавершённой регистрации и слать письма на адрес.
+			if c, err := q.ReserveLoginAttempt(ctx, db.ReserveLoginAttemptParams{Key: emailKey("vcnf:", e), WindowSecs: p.Window.Seconds()}); err != nil {
+				return err
+			} else if int(c) > p.ConfirmLimit {
+				return errOpenExists
+			}
 			n, err := q.SetViewerPasswordIfUnconfirmed(ctx, db.SetViewerPasswordIfUnconfirmedParams{ID: u.ID, PasswordHash: hash})
 			if err != nil {
 				return err
@@ -176,17 +183,28 @@ func (s Service) CheckConfirm(ctx context.Context, tok string) error {
 	return err
 }
 
-// ConfirmEmail — гасит ссылку, ставит email_confirmed_at и выдаёт сессию.
-func (s Service) ConfirmEmail(ctx context.Context, tok string) (string, error) {
+// ErrConfirmOwner — ссылка подтверждения выдана другому аккаунту, не тому, в который выполнен вход.
+var ErrConfirmOwner = errors.New("viewer: ссылка подтверждения от другого аккаунта")
+
+// ConfirmEmail — гасит ссылку и ставит email_confirmed_at. Подтвердить можно только из действующей
+// сессии того же аккаунта (stok): повторная открытая регистрация меняет пароль и отзывает все сессии,
+// поэтому действующая сессия означает, что нынешний пароль знает тот, кто подтверждает. Иначе
+// посторонний перезаписал бы пароль неподтверждённого аккаунта, а владелец почты подтвердил бы его
+// по письму (захват аккаунта). Нет сессии — ErrNoSession (сначала вход), чужая — ErrConfirmOwner;
+// ссылка при этом не гасится. Остальные сессии аккаунта отзываются, текущая остаётся.
+func (s Service) ConfirmEmail(ctx context.Context, tok, stok string) error {
 	if !validToken(tok) {
-		return "", ErrToken
+		return ErrToken
 	}
-	p := s.Policy.withDefaults()
-	stok, err := newToken()
-	if err != nil {
-		return "", err
+	if !validToken(stok) {
+		return ErrNoSession
 	}
-	err = s.tx(ctx, func(q *db.Queries) error {
+	// Срок и простой сессии; отзыв и владелец проверяются ещё раз внутри транзакции.
+	if _, err := s.Session(ctx, stok); err != nil {
+		return err
+	}
+	sh := auth.HashToken(stok)
+	err := s.tx(ctx, func(q *db.Queries) error {
 		uid, err := q.UseViewerEmailConfirm(ctx, auth.HashToken(tok))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrToken
@@ -194,33 +212,34 @@ func (s Service) ConfirmEmail(ctx context.Context, tok string) (string, error) {
 		if err != nil {
 			return err
 		}
-		u, err := q.GetViewerByID(ctx, uid)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && u.Disabled) {
-			return ErrToken
+		// Сначала UPDATE строки аккаунта: он ждёт идущую повторную регистрацию (та же строка),
+		// и проверка сессии ниже уже видит отзыв, который та зафиксировала.
+		n, err := q.ConfirmViewerEmail(ctx, uid)
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrToken // заблокирован или уже подтверждён
+		}
+		se, err := q.GetViewerSession(ctx, sh)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoSession
 		}
 		if err != nil {
 			return err
 		}
-		if _, err := q.ConfirmViewerEmail(ctx, uid); err != nil {
-			return err
+		if se.UserID != uid {
+			return ErrConfirmOwner
 		}
 		if err := q.ExpireViewerEmailConfirms(ctx, uid); err != nil {
 			return err
 		}
-		// После подтверждения действует только сессия владельца почты, полученная по ссылке:
-		// сессии, выданные до подтверждения, не наследуют доступ к HLS.
-		if _, err := q.RevokeViewerSessions(ctx, uid); err != nil {
-			return err
-		}
-		return q.CreateViewerSession(ctx, db.CreateViewerSessionParams{
-			TokenHash: auth.HashToken(stok), UserID: uid, ExpiresAt: ts(s.now().Add(p.SessionTTL)), Device: deviceFrom(ctx)})
+		_, err = q.RevokeOtherViewerSessions(ctx, db.RevokeOtherViewerSessionsParams{UserID: uid, Keep: sh})
+		return err
 	})
-	if err != nil {
-		var pe *pgconn.PgError
-		if errors.As(err, &pe) && pe.Code == "40001" {
-			return "", ErrToken
-		}
-		return "", err
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "40001" {
+		return ErrToken
 	}
-	return stok, nil
+	return err
 }

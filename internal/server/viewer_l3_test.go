@@ -351,6 +351,33 @@ func TestViewerEmailConfirmAndHLS(t *testing.T) {
 	if r := c.post("/account/email/confirm", url.Values{}, nil); r.Code != http.StatusForbidden || !fv.unconf["u@example.com"] {
 		t.Fatalf("POST без CSRF: %d", r.Code)
 	}
+	// Без входа в аккаунт — на вход с возвратом; чужой аккаунт — 403. Ссылка не гасится.
+	const toLogin = "/account/login?next=%2Faccount%2Femail%2Fconfirm"
+	var vname string
+	for n := range c.cookies {
+		if strings.HasSuffix(n, "hp_viewer") {
+			vname = n
+		}
+	}
+	own := c.cookies[vname]
+	delete(c.cookies, vname)
+	if r := c.get("/account/email/confirm"); r.Code != http.StatusSeeOther || r.Header().Get("Location") != toLogin {
+		t.Fatalf("GET без входа: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	if r := c.post("/account/email/confirm", url.Values{"_csrf": {csrfFrom(c.t, pg.Body.String())}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != toLogin {
+		t.Fatalf("POST без входа: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	fv.add("other@example.com", "correct horse battery")
+	if r := c.viewerLogin("other@example.com", "correct horse battery", ""); r.Code != http.StatusSeeOther {
+		t.Fatalf("вход другого: %d", r.Code)
+	}
+	if r := c.post("/account/email/confirm", url.Values{"_csrf": {csrfFrom(c.t, pg.Body.String())}}, nil); r.Code != http.StatusForbidden {
+		t.Fatalf("POST из чужого аккаунта: %d", r.Code)
+	}
+	if _, ok := fv.confirms[ctok]; !ok || !fv.unconf["u@example.com"] {
+		t.Fatal("подтверждено без входа в свой аккаунт")
+	}
+	c.cookies[vname] = own
 	r = c.post("/account/email/confirm", url.Values{"_csrf": {csrfFrom(c.t, pg.Body.String())}}, nil)
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account?ok=confirmed" {
 		t.Fatalf("confirm: %d %s", r.Code, r.Header().Get("Location"))

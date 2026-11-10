@@ -92,8 +92,8 @@
 | `/account/register` | GET | age gate; приглашение из cookie или (флаг `open_registration`) открытая форма; иначе 404 | — | `APP_ADMIN` | L2 | staging |
 | `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение или открытая регистрация (флаг); согласие 18+; без перечисления адресов | да | `APP_ADMIN` | L2 | staging |
 | `/account/confirm` | GET | ссылка из письма (вне age gate): `?t=` → cookie, 303 `/account/email/confirm` (ADR 0018) | — | `APP_ADMIN` | L3 | staging |
-| `/account/email/confirm` | GET | age gate; страница с кнопкой «Подтвердить адрес» (ничего не меняет); недействительная ссылка — 404 | — | `APP_ADMIN` | L3 | staging |
-| `/account/email/confirm` | POST | age gate, Origin/Fetch Metadata, CSRF; подтверждение из cookie, прежние сессии отозваны, новая сессия, 303 `/account?ok=confirmed`; иначе 404 | да | `APP_ADMIN` | L3 | staging |
+| `/account/email/confirm` | GET | age gate; страница с кнопкой «Подтвердить адрес» (ничего не меняет); недействительная ссылка — 404; без сессии зрителя — 303 на вход с возвратом | — | `APP_ADMIN` | L3 | staging |
+| `/account/email/confirm` | POST | age gate, Origin/Fetch Metadata, CSRF; только из сессии того же аккаунта (нет — 303 на вход, чужой — 403, ссылка не гасится); подтверждение, остальные сессии отозваны, 303 `/account?ok=confirmed`; недействительная ссылка — 404 | да | `APP_ADMIN` | L3 | staging |
 | `/account/confirm/resend` | GET | age gate; форма повторной отправки письма подтверждения | — | `APP_ADMIN` | L3 | staging |
 | `/account/confirm/resend` | POST | age gate, Origin/Fetch Metadata, CSRF; один ответ для любого адреса; для вошедшего неподтверждённого — по сессии | да | `APP_ADMIN` | L3 | staging |
 | `/account/password/forgot` | GET | age gate | — | `APP_ADMIN` | L2 | staging |
