@@ -3,6 +3,7 @@ package migtest
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"goanime/internal/viewer"
@@ -32,14 +33,19 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 		t.Fatalf("invite session: %+v %v", se, err)
 	}
 
-	// Открытая регистрация.
+	// Открытая регистрация: сессии нет (одинаковый ответ с занятым адресом).
 	nMail := len(e.mail.msgs)
 	otok, err := s.RegisterOpen(ctx, " Open@Example.com ", "correct horse battery", "192.0.2.21")
-	if err != nil || otok == "" {
+	if err != nil || otok != "" {
 		t.Fatal(err, otok)
 	}
 	if len(e.mail.msgs) != nMail+1 {
 		t.Fatalf("писем confirm: %d", len(e.mail.msgs)-nMail)
+	}
+	// Вход неподтверждённого ещё разрешён (не путь регистрации) — так проверяем отзыв сессий.
+	otok, err = s.Login(ctx, "open@example.com", "correct horse battery", "192.0.2.21")
+	if err != nil {
+		t.Fatal(err)
 	}
 	ose, err := s.Session(ctx, otok)
 	if err != nil || ose.Confirmed || ose.Email != "open@example.com" {
@@ -47,28 +53,40 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	}
 	ctok := e.mail.last(t, "confirm")
 
-	// Повторная открытая на тот же неподтверждённый — новое письмо, сессия.
+	// Повторная открытая на тот же неподтверждённый — новое письмо, снова без сессии.
 	nMail = len(e.mail.msgs)
 	otok2, err := s.RegisterOpen(ctx, "open@example.com", "another password 12", "192.0.2.22")
-	if err != nil || otok2 == "" {
-		t.Fatal(err)
+	if err != nil || otok2 != "" {
+		t.Fatal(err, otok2)
 	}
 	if len(e.mail.msgs) != nMail+1 {
 		t.Fatal("нет нового письма")
+	}
+	// Прежняя сессия отозвана: пароль сменил другой человек (защита от pre-hijacking).
+	if _, err := s.Session(ctx, otok); err == nil {
+		t.Fatal("сессия до повторной регистрации жива")
+	}
+	otok2, err = s.Login(ctx, "open@example.com", "another password 12", "192.0.2.22")
+	if err != nil {
+		t.Fatal(err)
 	}
 	// Прежняя ссылка погашена.
 	if err := s.CheckConfirm(ctx, ctok); !errors.Is(err, viewer.ErrToken) {
 		t.Fatalf("старая ссылка жива: %v", err)
 	}
 
-	// Занятый подтверждённый — «успех» без сессии и без письма.
+	// Занятый подтверждённый — «успех» без сессии; владельцу уходит уведомление без ссылки.
 	nMail = len(e.mail.msgs)
 	empty, err := s.RegisterOpen(ctx, "invited@example.com", "correct horse battery", "192.0.2.23")
 	if err != nil || empty != "" {
 		t.Fatalf("занятый: %q %v", empty, err)
 	}
-	if len(e.mail.msgs) != nMail {
-		t.Fatal("письмо на занятый подтверждённый")
+	if len(e.mail.msgs) != nMail+1 {
+		t.Fatal("нет уведомления владельцу")
+	}
+	notice := e.mail.msgs[len(e.mail.msgs)-1]
+	if strings.Contains(notice.Text, "?t=") || !strings.Contains(notice.Subject, "Попытка регистрации") {
+		t.Fatalf("уведомление: %+v", notice)
 	}
 
 	// Resend без перечисления.
@@ -101,6 +119,10 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	}
 	if _, err := s.ConfirmEmail(ctx, ctok); !errors.Is(err, viewer.ErrToken) {
 		t.Fatalf("повтор confirm: %v", err)
+	}
+	// Сессии до подтверждения не наследуют подтверждённый доступ.
+	if _, err := s.Session(ctx, otok2); err == nil {
+		t.Fatal("сессия до подтверждения жива")
 	}
 
 	// Без Mail — ErrMail.

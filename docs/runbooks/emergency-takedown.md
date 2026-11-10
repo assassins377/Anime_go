@@ -14,7 +14,7 @@ ADR 0013 (просмотр, обработка, загрузка), ADR 0015 (п�
 Выключатель публикации на снятие не влияет: шаги 2–3 работают и при `APP_PUBLICATION=false`.
 
 ## 2. Всё видео сразу (утечка, массовая жалоба, атака на HLS)
-1. В `/opt/anime_go/.env`: `APP_PLAYBACK=false`; чтобы во время разбора ничего не опубликовали — ещё `APP_PUBLICATION=false`.
+1. В `/opt/anime_go/.env`: `APP_PLAYBACK=false`; чтобы во время разбора ничего не опубликовали — `cd /opt/anime_go && set -a && . ./.env.migrate && set +a && bin/admin publication off` (сразу, без перезапуска, действует и на ручной SQL; журнал `kill_switch.publication_off`, ADR 0028) и/или `APP_PUBLICATION=false`.
 2. `sudo systemctl restart goanime`, затем `systemctl is-active goanime` (выключатели читаются только при старте).
 3. Проверить `journalctl -u goanime -n 20`: записи `просмотр видео` и `публикация` с `on=false`; `/media/hls/...` — 404; на странице серии плеера нет.
 4. Остановить новую обработку: `MEDIA_PROCESSING=false` в `/opt/anime_go/.env.worker`, `sudo systemctl restart goanime-media-worker`. Новые исходники: `MEDIA_UPLOADS=false` в `/opt/anime_go/.env.migrate` (для `bin/admin`).
@@ -22,7 +22,7 @@ ADR 0013 (просмотр, обработка, загрузка), ADR 0015 (п�
 
 ## 3. Возврат
 1. Убедиться, что снятые материалы остаются снятыми (раздел 1 выключателями не откатывается).
-2. Вернуть `APP_PLAYBACK=true`, `APP_PUBLICATION=true`, `MEDIA_PROCESSING=true`, `MEDIA_UPLOADS=true`; перезапустить те же службы.
+2. Вернуть `APP_PLAYBACK=true`, `APP_PUBLICATION=true`, `MEDIA_PROCESSING=true`, `MEDIA_UPLOADS=true`, `bin/admin publication on` (проверка — `bin/admin publication status`); перезапустить те же службы.
 3. Проверить логи старта и выборочно серию с действующими правами.
 
 ## Что делает каждый выключатель
@@ -30,6 +30,7 @@ ADR 0013 (просмотр, обработка, загрузка), ADR 0015 (п�
 | Переменная | Где | Что запрещает | Что не трогает |
 |---|---|---|---|
 | `APP_PLAYBACK=false` | `.env` приложения | выдачу HLS (404), плеер | каталог, публикацию, админку |
-| `APP_PUBLICATION=false` | `.env` приложения | публикацию тайтлов и эпизодов | уже опубликованное, снятие, удаление, отзыв прав, просмотр |
+| `APP_PUBLICATION=false` | `.env` приложения | публикацию тайтлов и эпизодов в админке | уже опубликованное, снятие, удаление, отзыв прав, просмотр |
+| `bin/admin publication off` | БД (`kill_switches`, ADR 0028) | перевод в `published` любой ролью, включая ручной SQL мигратора и суперпользователя (триггер, SQLSTATE `HPP01`); сразу, без перезапуска | то же; обойти может только владелец схемы/суперпользователь отключением триггера (DDL) — остаточный риск ADR 0028 |
 | `MEDIA_PROCESSING=false` | `.env.worker` | взятие задач media-worker | готовый HLS, просмотр |
 | `MEDIA_UPLOADS=false` | `.env.migrate` | `bin/admin media-import` | готовые исходники и HLS |

@@ -32,7 +32,8 @@ var (
 	ErrNoChange = errors.New("manage: без изменений")
 	// ErrNoRights — нет действующей записи прав на материал (ADR 0015).
 	ErrNoRights = errors.New("manage: нет действующих прав на материал")
-	// ErrPublishOff — публикация выключена (APP_PUBLICATION=false, ADR 0020); снятие и удаление работают.
+	// ErrPublishOff — публикация выключена (APP_PUBLICATION=false, ADR 0020, или kill_switches.publication
+	// в БД, ADR 0028); снятие и удаление работают.
 	ErrPublishOff = errors.New("manage: публикация выключена")
 )
 
@@ -204,6 +205,9 @@ func mapErr(err error) error {
 		return ErrNotFound
 	case errors.As(err, &pe) && pe.Code == "23505":
 		return ErrConflict
+	case errors.As(err, &pe) && pe.Code == "HPP01":
+		// Выключатель публикации в БД (kill_switches, миграция 00024, ADR 0028).
+		return ErrPublishOff
 	}
 	return err
 }

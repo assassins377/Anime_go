@@ -24,6 +24,7 @@ import (
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
+	"goanime/internal/logsafe"
 	"goanime/internal/mail"
 )
 
@@ -244,7 +245,8 @@ func audit(ctx context.Context, q *db.Queries, a Actor, action string, objID int
 		ObjectType: "viewer", ObjectID: pgtype.Int8{Int64: objID, Valid: objID != 0}, Ip: a.IP, Details: b})
 }
 
-// send — письмо в фоне (или сразу при SyncMail). Текст письма и адрес в лог не пишутся.
+// send — письмо в фоне (или сразу при SyncMail). Текст письма и адрес в лог не пишутся: ошибка
+// отправителя очищается от адресов (ответ SMTP может их содержать; L3 O2, ADR 0028).
 func (s Service) send(m mail.Message, kind string) bool {
 	if s.Mail == nil {
 		return false
@@ -256,14 +258,14 @@ func (s Service) send(m mail.Message, kind string) bool {
 	}
 	if s.SyncMail {
 		if err := do(); err != nil {
-			slog.Error("viewer mail", "kind", kind, "err", err)
+			slog.Error("viewer mail", "kind", kind, "err", logsafe.Scrub(err.Error()))
 			return false
 		}
 		return true
 	}
 	go func() {
 		if err := do(); err != nil {
-			slog.Error("viewer mail", "kind", kind, "err", err)
+			slog.Error("viewer mail", "kind", kind, "err", logsafe.Scrub(err.Error()))
 		}
 	}()
 	return true

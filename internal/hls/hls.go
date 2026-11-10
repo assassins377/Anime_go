@@ -84,8 +84,9 @@ func Args(in, out string, ps []Profile, audio bool, alt []probe.Track, threads i
 		fmt.Fprintf(&fc, "[s%d]", i)
 	}
 	for i, p := range ps {
-		// Без увеличения: min(высота профиля, исходная); ширина чётная, пропорции сохраняются.
-		fmt.Fprintf(&fc, ";[s%d]scale=-2:'min(%d,ih)':flags=bicubic,setsar=1,format=yuv420p[v%d]", i, p.Height, i)
+		// Без увеличения: min(высота профиля, исходная), вниз до чётной (x264 не принимает нечётную
+		// высоту — исходник ниже профиля с нечётным числом строк); ширина чётная, пропорции сохраняются.
+		fmt.Fprintf(&fc, ";[s%d]scale=-2:'trunc(min(%d,ih)/2)*2':flags=bicubic,setsar=1,format=yuv420p[v%d]", i, p.Height, i)
 	}
 	a := []string{"-nostdin", "-hide_banner", "-v", "error", "-protocol_whitelist", "file",
 		"-i", "file:" + in, "-filter_complex", fc.String(), "-filter_complex_threads", "1"}

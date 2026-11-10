@@ -1,11 +1,15 @@
 package hls
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"goanime/internal/probe"
 )
 
 func names(ps []Profile) string {
@@ -32,8 +36,8 @@ func TestTimeout(t *testing.T) {
 
 func TestArgs(t *testing.T) {
 	a := strings.Join(Args("/m/sources/k", "/m/hls/.tmp-x", Profiles, true, nil, 1), " ")
-	for _, w := range []string{"-protocol_whitelist file", "-i file:/m/sources/k", "split=2[s0][s1]", "scale=-2:'min(480,ih)'",
-		"scale=-2:'min(720,ih)'", "-b:v:0 1000k", "-b:v:1 2500k", "-c:v libx264", "-threads 1", "-hls_playlist_type vod", "-hls_segment_type fmp4",
+	for _, w := range []string{"-protocol_whitelist file", "-i file:/m/sources/k", "split=2[s0][s1]", "scale=-2:'trunc(min(480,ih)/2)*2'",
+		"scale=-2:'trunc(min(720,ih)/2)*2'", "-b:v:0 1000k", "-b:v:1 2500k", "-c:v libx264", "-threads 1", "-hls_playlist_type vod", "-hls_segment_type fmp4",
 		"-var_stream_map v:0,a:0,name:480p v:1,a:1,name:720p", "-map_metadata -1", "/m/hls/.tmp-x/%v/index.m3u8", "-map 0:a:0"} {
 		if !strings.Contains(a, w) {
 			t.Errorf("нет %q в %s", w, a)
@@ -85,5 +89,35 @@ func TestStoreRemoveAndCleanTemp(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(s.Dir, k)); !os.IsNotExist(err) {
 		t.Fatal("каталог не удалён")
+	}
+}
+
+// TestBuildOddHeight — исходник ниже 480 строк с нечётной высотой (322×241, yuv444p) нарезается:
+// высота округляется вниз до чётной, иначе libx264 отказывается кодировать.
+func TestBuildOddHeight(t *testing.T) {
+	fp, e1 := exec.LookPath("ffprobe")
+	fm, e2 := exec.LookPath("ffmpeg")
+	if e1 != nil || e2 != nil {
+		if os.Getenv("REQUIRE_FFMPEG") == "1" {
+			t.Fatal("ffmpeg/ffprobe не найдены, а REQUIRE_FFMPEG=1")
+		}
+		t.Skip("нет ffmpeg/ffprobe")
+	}
+	dir := t.TempDir()
+	in := filepath.Join(dir, "odd.mp4")
+	if out, err := exec.Command(fm, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=322x241:rate=25", "-t", "2",
+		"-pix_fmt", "yuv444p", "-c:v", "libx264", in).CombinedOutput(); err != nil {
+		t.Fatalf("генерация: %v %s", err, out)
+	}
+	st, err := Open(filepath.Join(dir, "hls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := st.Build(context.Background(), probe.Tools{FFprobe: fp, FFmpeg: fm}, in, probe.Summary{Height: 241, DurationS: 2}, 1)
+	if err != nil {
+		t.Fatalf("нарезка нечётной высоты: %v", err)
+	}
+	if res.ProfileNames() != "480p" || res.Bytes == 0 {
+		t.Fatalf("результат: %+v", res)
 	}
 }

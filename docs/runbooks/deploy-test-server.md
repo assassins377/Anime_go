@@ -1,17 +1,19 @@
-# Тестовый сервер: hentaiplus.com.ru (179.66.186.169)
+# Тестовый сервер: lainlinux.ru (177.177.220.198)
+
+Публичный домен задаётся в `/opt/anime_go/.env` (`APP_BASE_URL`, `APP_WEBAUTHN_RP_ID`, `APP_WEBAUTHN_ORIGINS`). Caddyfile в релизе использует `{$SITE_DOMAIN}`: `install.sh` берёт хост из `SITE_DOMAIN` / `APP_DOMAIN` / `PUBLIC_URL` / `APP_BASE_URL` и пишет `/etc/caddy/site-domain.env` (без секретов) для unit Caddy. Бренд на страницах — Hentaiplus. Прежний домен hentaiplus.com.ru на сети фильтруется по Host/SNI, в Caddy его нет (ACME по нему не запрашивается).
 
 SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по паролю выключен).
 ОС Ubuntu 26.04, 1 CPU, 2 ГБ RAM + swap 2 ГБ (`/swapfile`), ufw: открыты 22, 80, 443.
 
 ## Что где
 - `/opt/anime_go` — релиз: `bin/web`, `bin/migrate`, `web/static`, `config`, `docker-compose.yml`, `scripts/backup.sh`.
-- `/opt/anime_go/.env` — секреты (600 root:root, читает только systemd). Не коммитить. APP_ENV=production, APP_BASE_URL=https://hentaiplus.com.ru, APP_HSTS=true, `APP_CONTACT_EMAIL` (контакт владельца на юр. страницах; до публичного запуска обязателен, пока не задан), `APP_DATABASE_URL` (роль `goanime_app`), `POSTGRES_*` (нужны только docker compose).
+- `/opt/anime_go/.env` — секреты (600 root:root, читает только systemd). Не коммитить. APP_ENV=production, APP_BASE_URL=https://lainlinux.ru, APP_HSTS=true, `APP_CONTACT_EMAIL` (контакт владельца на юр. страницах; до публичного запуска обязателен, пока не задан), `APP_DATABASE_URL` (роль `goanime_app`), `POSTGRES_*` (нужны только docker compose).
 - `/opt/anime_go/.env.migrate` — `MIGRATE_DATABASE_URL` (роль `goanime_migrator`), 600 root:root; читают только `deploy.sh`/`bin/migrate`.
 - `/opt/anime_go/.env.worker` — `WORKER_DATABASE_URL` (роль `goanime_worker`), 600 root:root; читает только systemd для `goanime-media-worker` (раздел «Видео»).
 - PostgreSQL 17 — docker compose (`anime_go-db-1`), порт только `127.0.0.1:5433`, том `anime_go_pgdata`.
 - Приложение — systemd `goanime.service` (пользователь `goanime`, 127.0.0.1:8081, Restart=always).
 - Caddy (apt) — `/etc/caddy/Caddyfile` из `deploy/server/Caddyfile`: HTTPS Let's Encrypt, www → apex, HTTP → HTTPS. Лог `/var/log/caddy/goanime.log` (срок 15 дней, см. «Журналы»).
-- Бэкап — `/etc/cron.d/goanime-backup`, ежедневно 03:30 (время сервера), `BACKUP_KEEP=7`, в `/opt/anime_go/backups`, лог `/var/log/goanime-backup.log`.
+- Бэкап — `goanime-backup.timer` (03:15 по Якутску, ADR 0028) запускает `scripts/backup.sh /opt/anime_go/backups`, `BACKUP_KEEP=7`, состояние `/var/lib/goanime/backup.prom`. Если на сервере ещё есть старый `/etc/cron.d/goanime-backup` (03:30) — отключить, чтобы не снимать копию дважды.
 
 ## Обновление
 `deploy/server/deploy.sh` (с машины разработчика): собирает linux/amd64 бинарники, отправляет архив (~10 МБ), ставит unit и Caddyfile, поднимает БД, `migrate up`, перезапускает сервис.
@@ -19,7 +21,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 ## Проверка готовности (автоматически в deploy.sh)
 Решающие проверки — на сервере (`deploy/server/install.sh`): `scripts/smoke.sh http://127.0.0.1:8081` (провал → полный откат комплекта), затем `scripts/smoke.sh $PUBLIC_URL` с сервера через Caddy/HTTPS (3 попытки на страницу; провал → exit 1; откат, только если в релизе менялся Caddyfile). Проверка с машины деплоя (60 с на /readyz, 3 попытки, 30 с на запрос) — только ПРЕДУПРЕЖДЕНИЕ; `STRICT_REMOTE_SMOKE=1` делает её обязательной.
 
-После рестарта `deploy.sh` на сервере запускает `scripts/smoke.sh http://127.0.0.1:8081`: ждёт `/readyz` = 200 до 30 с (`SMOKE_READY_TIMEOUT`), затем проверяет код и маркер в теле у `/`, `/catalog`, `/search?q=вож`, `/anime/frieren` (`SMOKE_SLUG`), `/help`, 404 для несуществующего тайтла и CSS по ссылке с главной (≈8 запросов — лимит частоты, burst 20, не задевается). Затем тот же smoke снаружи через Caddy (`PUBLIC_URL`, по умолчанию https://hentaiplus.com.ru).
+После рестарта `deploy.sh` на сервере запускает `scripts/smoke.sh http://127.0.0.1:8081`: ждёт `/readyz` = 200 до 30 с (`SMOKE_READY_TIMEOUT`), затем проверяет код и маркер в теле у `/`, `/catalog`, `/search?q=вож`, `/anime/frieren` (`SMOKE_SLUG`), `/help`, 404 для несуществующего тайтла и CSS по ссылке с главной (≈8 запросов — лимит частоты, burst 20, не задевается). Затем тот же smoke снаружи через Caddy (`PUBLIC_URL`, по умолчанию https://lainlinux.ru).
 - Провал на сервере: причина, 30 последних строк `journalctl -u goanime`, **автооткат всего комплекта** из `/opt/anime_go/.prev/`, сверка файлов с `.prev/MANIFEST`, повторный smoke, выход с кодом 1. `NO_ROLLBACK=1 deploy/server/deploy.sh` — без автоотката.
 
 ### Релиз — единый комплект (версионируется)
@@ -35,10 +37,10 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 ### Не версионируется (неизменяемая инфраструктура и данные)
 `.env`, `.env.migrate`, `backups/`, `media/`, тома docker (`pgdata`), сам docker/Caddy/systemd, cron бэкапа. Миграции БД — только вперёд: откат релиза их не отменяет, несовместимая миграция требует ручной починки (бэкап, backup-restore.md).
 - Провал снаружи при успехе на сервере: проблема в Caddy/HTTPS/DNS, выход 1, отката нет.
-- Вручную: `ssh iron-179 /opt/anime_go/scripts/smoke.sh` или `scripts/smoke.sh https://hentaiplus.com.ru`. Коды: 1 — не готов `/readyz`, 2 — провалилась страница.
+- Вручную: `ssh iron-179 /opt/anime_go/scripts/smoke.sh` или `scripts/smoke.sh https://lainlinux.ru`. Коды: 1 — не готов `/readyz`, 2 — провалилась страница.
 
 ## Проверка
-`curl -I https://hentaiplus.com.ru/` → 303 на `/age`; `/readyz` → 200.
+`curl -I https://lainlinux.ru/` → 303 на `/age`; `/readyz` → 200.
 Логи: `journalctl -u goanime -f`, `journalctl -u caddy`.
 
 ## Журналы: срок хранения 15 дней (ADR 0009)
@@ -62,7 +64,7 @@ swap 2 ГБ; `ufw allow 22,80,443/tcp && ufw enable`; `apt install docker.io doc
 `useradd -r goanime`; `.env` со случайным паролем (`openssl rand -hex 24`); deploy.sh. Данные на сервер переносятся восстановлением дампа (backup-restore.md). Что `bin/migrate` разрешает в production (seed/reset, down с подтверждениями) — единое описание в [backup-restore.md → «Миграции в production»](backup-restore.md#migrate-prod).
 
 ## Вход администратора (L2 этап 1, ADR 0005)
-Включён только при `APP_ADMIN=true` и `APP_TOTP_KEY` (base64, 32 байта; ключ шифрования секретов TOTP, ADR 0006) в `/opt/anime_go/.env` (на тестовом сервере включён; без переменной `/login` и `/admin` отдают 404). Вход по прямой ссылке `https://hentaiplus.com.ru/login` (после подтверждения возраста), кнопки «Войти» на сайте нет. Учёток по умолчанию нет.
+Включён только при `APP_ADMIN=true` и `APP_TOTP_KEY` (base64, 32 байта; ключ шифрования секретов TOTP, ADR 0006) в `/opt/anime_go/.env` (на тестовом сервере включён; без переменной `/login` и `/admin` отдают 404). Вход по прямой ссылке `https://lainlinux.ru/login` (после подтверждения возраста), кнопки «Войти» на сайте нет. Учёток по умолчанию нет.
 
 Учётки — только `bin/admin` под ролью-мигратором (пароль спрашивается дважды без эха, нигде не печатается):
 ```bash
@@ -78,6 +80,7 @@ bin/admin delete <имя>
 bin/admin passkey-enroll <имя> # код регистрации первого ключа (15 мин, один раз; печатается один раз) → https://<домен>/admin/enroll
 bin/admin passkey-reset <имя>  # утеряны все ключи: удалить ключи, отозвать коды и сессии; затем passkey-enroll
 bin/admin cleanup          # старые сессии и счётчики неудачных входов
+bin/admin publication off  # выключатель публикации в БД: сразу, и для ручного SQL (on — включить, status — состояние; ADR 0028)
 ```
 Второй фактор (ADR 0006): после пароля `/admin` недоступен. Первый вход (или после `totp-reset`) — `/admin/totp/setup`: QR-код для приложения-аутентификатора (или ключ вручную), ввести код, **сохранить 10 кодов восстановления** (показываются один раз). Дальше каждый вход: пароль → `/admin/totp` → код из приложения или код восстановления. 5 неверных кодов за 15 мин — выход и 429.
 
@@ -87,6 +90,8 @@ bin/admin cleanup          # старые сессии и счётчики не�
 
 Постеры, жанры, студии, связи, «Подборка» (ADR 0008): постер загружается на карточке тайтла (JPEG/PNG/WebP до 5 МБ; сохраняется перекодированный WebP до 600×900 в `/opt/anime_go/media/uploads/posters/<случайный ключ>.webp`; старые `.jpg` переводит `bin/admin posters-webp` — его вызывает `install.sh` при деплое, вручную: `set -a; . ./.env.migrate; set +a; APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters bin/admin posters-webp && chown -R goanime:goanime media/uploads/posters`, каталог создаёт `install.sh`, запись — только `goanime`). Каталог входит в `scripts/backup.sh` (`backups/goanime-<UTC>.posters.tar.gz` + `.sha256`); восстановление: `tar -xzf <архив> -C /opt/anime_go/media/uploads/posters && chown -R goanime:goanime /opt/anime_go/media/uploads/posters`. Справочники — `/admin/genres`, `/admin/studios`.
 
+Резервная копия: `systemctl list-timers goanime-backup.timer`, `journalctl -u goanime-backup`.
+
 Обслуживание: `goanime-maintenance.timer` раз в сутки в 04:30 по Якутску (19:30 UTC) запускает `/usr/local/lib/goanime/maintenance.sh` → `bin/admin cleanup`, `audit-purge` и `posters-gc` (файлы постеров без ссылки старше 24 ч; команды, которых нет в откаченном `bin/admin`, пропускаются; журнал старше 365 дней; срок — `systemctl edit goanime-maintenance` → `[Service]` `Environment=AUDIT_RETENTION_DAYS=730`, допустимо 30–36500). Проверка: `systemctl list-timers goanime-maintenance.timer`, `journalctl -u goanime-maintenance`. Вручную: `set -a; . ./.env.migrate; set +a; bin/admin audit-purge`. Каждое действие `bin/admin` (кроме `list`) записывается в журнал с автором `cli:<пользователь>`.
 
 Лимиты: 5 неудач на имя за 15 мин — имя временно заперто (сообщение то же, что при неверном пароле); 20 неудач с адреса за 15 мин — 429. Сессия: 12 ч максимум, 30 мин простоя. Логи: `journalctl -u goanime | grep "admin login"`.
@@ -95,7 +100,7 @@ bin/admin cleanup          # старые сессии и счётчики не�
 `/opt/anime_go/media/posters/<slug>.webp` — обложки с AniList (поиск по idMal, проверка года), webp шириной 480.
 Скачать/обновить: `scp deploy/server/fetch-posters.sh iron-179:/tmp/ && ssh iron-179 bash /tmp/fetch-posters.sh && ssh iron-179 systemctl restart goanime`.
 Приложение читает список при старте (`APP_POSTERS_DIR`); нет файла — SVG-заглушка. Отдаёт **приложение** за возрастным барьером (`/media/posters/*`, `Cache-Control: private`, `Vary: Cookie`); без cookie `age_ok`: картинка/curl → 403, переход в браузере → 303 `/age`. Caddy файлы с диска не раздаёт (R12, ADR 0001). Файлы должны быть читаемы пользователем `goanime`. В git не хранятся.
-Проверка: `curl -so /dev/null -w '%{http_code}' https://hentaiplus.com.ru/media/posters/frieren.webp` → 403; с `-b age_ok=v1` → 200 `image/webp`.
+Проверка: `curl -so /dev/null -w '%{http_code}' https://lainlinux.ru/media/posters/frieren.webp` → 403; с `-b age_ok=v1` → 200 `image/webp`.
 
 ## Роли БД (ADR 0003): текущее состояние
 - Приложение (`goanime.service`) ходит в БД только ролью `goanime_app` через `APP_DATABASE_URL` из `.env`: SELECT на 7 таблиц каталога и `admin_users`; на `anime`/`episodes` дополнительно INSERT, DELETE и UPDATE отдельных колонок (админка, 00010); `admin_audit_log` — только SELECT, INSERT; на `admin_sessions`/`login_throttle`/`admin_recovery_codes` — SELECT, INSERT и UPDATE отдельных колонок, на `admin_users` — UPDATE только TOTP-колонок (миграции 00007/00008, ADR 0005/0006); `rolconnlimit=50`, `statement_timeout=5s`. Вне dev сервис не стартует под ролью шире (`internal/dbrole`). Старой переменной без префикса `APP_` в `.env` нет, релиз её не читает.
@@ -159,6 +164,6 @@ rm /root/incoming/серия.mkv   # копия уже в media/sources/<слу�
 ## GeoIP-база для территорий прав (ADR 0022)
 Не установлена. Без неё (`APP_GEOIP_DB` не задан) зрители видят только материал с правами `WW`. Установка и ежемесячное обновление — вручную: скачать DB-IP «IP to Country Lite» (MMDB, CC BY 4.0) со страницы https://db-ip.com/db/download/ip-to-country-lite, сверить контрольную сумму, положить в `/opt/anime_go/geoip/` через временный файл и `mv`, задать `APP_GEOIP_DB=/opt/anime_go/geoip/dbip-country-lite.mmdb` в `.env`, `systemctl restart goanime`. Битый файл — сервис не стартует; откат — прежний файл и перезапуск. Автоматического скачивания нет.
 ## Ключи доступа администратора (ADR 0023)
-Выключены, пока в `/opt/anime_go/.env` нет `APP_WEBAUTHN_RP_ID=hentaiplus.com.ru` и `APP_WEBAUTHN_ORIGINS=https://hentaiplus.com.ru` (точно схема и хост, без `/`). Неверное значение — сервис не стартует. После `systemctl restart goanime`: войти с кодом → «Ключи доступа» → название + свежий код → подтвердить на устройстве. Перед этим — ручная проверка в браузерах на тестовой учётке (не выполнялась). Утеря устройства: вход по коду TOTP и удаление ключа в «Ключи доступа»; утеря всего — `bin/admin totp-reset` (ключи без TOTP не работают).
+Выключены, пока в `/opt/anime_go/.env` нет `APP_WEBAUTHN_RP_ID=lainlinux.ru` и `APP_WEBAUTHN_ORIGINS=https://lainlinux.ru` (точно схема и хост, без `/`). Неверное значение — сервис не стартует. После `systemctl restart goanime`: войти с кодом → «Ключи доступа» → название + свежий код → подтвердить на устройстве. Перед этим — ручная проверка в браузерах на тестовой учётке (не выполнялась). Утеря устройства: вход по коду TOTP и удаление ключа в «Ключи доступа»; утеря всего — `bin/admin totp-reset` (ключи без TOTP не работают).
 
 Обязательный ключ (ADR 0027): сначала каждому Admin и Moderator — `bin/admin passkey-enroll <имя>` и регистрация ключа на `/admin/enroll` (проверить в `bin/admin list`: «активных без ключа доступа: 0»), затем `APP_ADMIN_PASSKEY_REQUIRED=true` (необязательно `APP_ADMIN_FALLBACK_TTL=1h`) в `/opt/anime_go/.env` и `systemctl restart goanime`. Учётка с ключом после этого входит только ключом; без ключа — по коду, сессия до 1 ч (`auth.mfa_fallback` в журнале). Утеря всех ключей — `bin/admin passkey-reset <имя>`, затем `passkey-enroll`. Модераторов создаёт Admin: «Персонал» → имя + свежий код; пароль показывается один раз; блокировка — `bin/admin disable <имя>`.

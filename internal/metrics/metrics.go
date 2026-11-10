@@ -68,6 +68,8 @@ type Registry struct {
 	Queue func(ctx context.Context) (QueueStat, error)
 	Disks map[string]string // метка → каталог (фиксированный набор из конфига)
 	Ready func(ctx context.Context) bool
+	// BackupFile — файл состояния scripts/backup.sh (APP_BACKUP_STATUS_FILE, ADR 0028); пусто — не публикуется.
+	BackupFile string
 }
 
 // New создаёт реестр.
@@ -243,6 +245,9 @@ func (r *Registry) Write(ctx context.Context, w io.Writer) {
 			gauge(w, "goanime_media_queue_oldest_ready_seconds", "Возраст самой старой готовой к запуску задачи (queue lag).", q.OldestReadySeconds)
 		}
 		gauge(w, "goanime_media_queue_stats_up", "1 — статистика очереди прочитана.", up)
+	}
+	if r.BackupFile != "" {
+		r.writeBackup(w)
 	}
 	if len(r.Disks) > 0 {
 		names := make([]string, 0, len(r.Disks))

@@ -1,0 +1,81 @@
+package metrics
+
+import (
+	"bufio"
+	"io"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Состояние резервного копирования (L3 O4, ADR 0028). scripts/backup.sh после успешной копии атомарно
+// пишет файл в формате textfile Prometheus (его же может читать textfile-коллектор node_exporter);
+// приложение при scrape читает из него только известные числа — сам файл наружу не пересылается.
+
+// BackupMaxFile — предел чтения файла состояния.
+const BackupMaxFile = 4096
+
+// BackupStat — разобранное состояние; OK — файл прочитан и в нём есть время успешной копии.
+type BackupStat struct {
+	LastSuccess, LastFailure, SizeBytes float64
+	OK                                  bool
+}
+
+var backupNames = map[string]bool{
+	"goanime_backup_last_success_timestamp_seconds": true,
+	"goanime_backup_last_failure_timestamp_seconds": true,
+	"goanime_backup_last_size_bytes":                true,
+}
+
+// ReadBackupStatus — разбор файла; ошибка чтения или формата — OK=false (значения не публикуются).
+// Время успеха из будущего (больше now + 1 ч) — тоже OK=false: часы или файл неверны.
+func ReadBackupStatus(path string, now time.Time) BackupStat {
+	f, err := os.Open(path)
+	if err != nil {
+		return BackupStat{}
+	}
+	defer f.Close()
+	var st BackupStat
+	sc := bufio.NewScanner(io.LimitReader(f, BackupMaxFile))
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fs := strings.Fields(line)
+		if len(fs) != 2 || !backupNames[fs[0]] {
+			return BackupStat{}
+		}
+		v, err := strconv.ParseFloat(fs[1], 64)
+		if err != nil || v < 0 || math.IsInf(v, 0) || math.IsNaN(v) {
+			return BackupStat{}
+		}
+		switch fs[0] {
+		case "goanime_backup_last_success_timestamp_seconds":
+			st.LastSuccess = v
+		case "goanime_backup_last_failure_timestamp_seconds":
+			st.LastFailure = v
+		case "goanime_backup_last_size_bytes":
+			st.SizeBytes = v
+		}
+	}
+	if sc.Err() != nil || st.LastSuccess <= 0 || st.LastSuccess > float64(now.Add(time.Hour).Unix()) {
+		return BackupStat{}
+	}
+	st.OK = true
+	return st
+}
+
+func (r *Registry) writeBackup(w io.Writer) {
+	st := ReadBackupStatus(r.BackupFile, time.Now())
+	up := 0.0
+	if st.OK {
+		up = 1
+		gauge(w, "goanime_backup_last_success_timestamp_seconds", "Время последней успешной резервной копии (unix, scripts/backup.sh).", st.LastSuccess)
+		gauge(w, "goanime_backup_last_failure_timestamp_seconds", "Время последнего провала scripts/backup.sh (unix; 0 — не было).", st.LastFailure)
+		gauge(w, "goanime_backup_last_size_bytes", "Размер последней успешной копии, байт.", st.SizeBytes)
+	}
+	gauge(w, "goanime_backup_status_up", "1 — файл состояния бэкапа прочитан (APP_BACKUP_STATUS_FILE).", up)
+}

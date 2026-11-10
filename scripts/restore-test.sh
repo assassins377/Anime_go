@@ -44,7 +44,8 @@ trap 'exit 1' ERR  # уборка — в обработчике EXIT
 
 if [ $# -ge 1 ]; then F=$1; else
   TMPD=$(mktemp -d /tmp/goanime-restore-XXXXXX)
-  BACKUP_KEEP=0 scripts/backup.sh "$TMPD" >/dev/null
+  # Временная копия — не настоящий бэкап: состояние для метрик (ADR 0028) пишется во временный каталог.
+  BACKUP_STATUS_FILE="$TMPD/goanime_backup.prom" BACKUP_KEEP=0 scripts/backup.sh "$TMPD" >/dev/null
   F=$(ls -1 "$TMPD"/goanime-*.dump)
 fi
 start=$(date +%s)
