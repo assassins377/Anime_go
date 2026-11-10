@@ -18,7 +18,7 @@ CADDY=${CADDY:-caddy}
 MIGRATE=${MIGRATE:-./bin/migrate}
 SMOKE=${SMOKE:-scripts/smoke.sh}
 LOCAL_URL=${LOCAL_URL:-http://127.0.0.1:8081}
-PUBLIC_URL=${PUBLIC_URL:-https://hentaiplus.com.ru}
+PUBLIC_URL=${PUBLIC_URL:-}
 NO_ROLLBACK=${NO_ROLLBACK:-0}
 MEDIA_OWNER=${MEDIA_OWNER-goanime}
 MEDIA_GROUP=${MEDIA_GROUP-goanime-media}
@@ -32,6 +32,9 @@ CADDY_LOG=${CADDY_LOG:-/var/log/caddy/goanime.log}
 STATE_DIR=${STATE_DIR:-/var/lib/goanime}
 PROM_RULES=${PROM_RULES:-/etc/prometheus/rules/goanime.yml}
 PROMTOOL=${PROMTOOL:-promtool}
+# Домен сайта для Caddyfile ({$SITE_DOMAIN}). Файл без секретов, его читает systemd-unit Caddy.
+SITE_DOMAIN_FILE=${SITE_DOMAIN_FILE:-/etc/caddy/site-domain.env}
+CADDY_DOMAIN_DROPIN=${CADDY_DOMAIN_DROPIN:-/etc/systemd/system/caddy.service.d/site-domain.conf}
 UNIT_DIR=$(dirname "$UNIT")
 WORKER_UNIT=${WORKER_UNIT:-$UNIT_DIR/goanime-media-worker.service}
 ITEMS=(bin web config scripts deploy docker-compose.yml RELEASE)
@@ -153,7 +156,52 @@ start_media_worker() {
   { $SYSTEMCTL enable goanime-media-worker >/dev/null 2>&1 </dev/null || true; }
   $SYSTEMCTL restart goanime-media-worker </dev/null || echo "предупреждение: media-worker не перезапущен (journalctl -u goanime-media-worker)" >&2
 }
+# Хост из URL вида https://lainlinux.ru или http://127.0.0.1:8081/path.
+host_from_url() {
+  local u=${1-}
+  u=${u#http://}
+  u=${u#https://}
+  u=${u%%/*}
+  u=${u%%:*}
+  printf '%s' "$u"
+}
+# SITE_DOMAIN / APP_DOMAIN / PUBLIC_URL, иначе APP_BASE_URL из .env (только эта строка, файл целиком не подключаем).
+resolve_site_domain() {
+  local u host
+  if [ -n "${SITE_DOMAIN:-}" ]; then host=$SITE_DOMAIN
+  elif [ -n "${APP_DOMAIN:-}" ]; then host=$APP_DOMAIN
+  elif [ -n "${PUBLIC_URL:-}" ]; then host=$(host_from_url "$PUBLIC_URL")
+  elif [ -f .env ]; then
+    u=$(awk -F= '$1=="APP_BASE_URL"{sub(/^[^=]+=/,""); gsub(/\r/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' .env)
+    host=$(host_from_url "$u")
+  else
+    host=
+  fi
+  printf '%s' "$host"
+}
+# Если в Caddyfile есть {$SITE_DOMAIN} — записать домен для validate/reload и для systemd.
+configure_caddy_domain() {
+  grep -qF '{$SITE_DOMAIN}' "$CADDYFILE" 2>/dev/null || return 0
+  local host
+  host=$(resolve_site_domain)
+  if [ -z "$host" ] || ! printf '%s' "$host" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'; then
+    echo "нет SITE_DOMAIN/APP_DOMAIN/PUBLIC_URL и APP_BASE_URL: в Caddyfile нужен домен ({$SITE_DOMAIN})" >&2
+    return 1
+  fi
+  SITE_DOMAIN=$host
+  export SITE_DOMAIN
+  if [ -z "${PUBLIC_URL:-}" ]; then PUBLIC_URL="https://$SITE_DOMAIN"; export PUBLIC_URL; fi
+  umask 022
+  printf 'SITE_DOMAIN=%s\n' "$SITE_DOMAIN" > "$SITE_DOMAIN_FILE"
+  chmod 644 "$SITE_DOMAIN_FILE"
+  if [ -n "$CADDY_DOMAIN_DROPIN" ]; then
+    install -d -m 755 "$(dirname "$CADDY_DOMAIN_DROPIN")"
+    printf '[Service]\nEnvironmentFile=%s\n' "$SITE_DOMAIN_FILE" > "$CADDY_DOMAIN_DROPIN"
+  fi
+}
 reload_caddy() {
+  if [ -f "$SITE_DOMAIN_FILE" ]; then set -a; # shellcheck disable=SC1090
+    . "$SITE_DOMAIN_FILE"; set +a; fi
   $CADDY validate --config "$CADDYFILE" --adapter caddyfile >/dev/null </dev/null &&
     { $SYSTEMCTL reload caddy </dev/null || $SYSTEMCTL restart caddy </dev/null; }
 }
@@ -170,6 +218,7 @@ for i in "${ITEMS[@]}"; do
 done
 install -m 644 deploy/server/goanime.service "$UNIT"
 install -m 644 deploy/server/Caddyfile "$CADDYFILE"
+configure_caddy_domain
 # Обслуживание по таймеру (bin/admin cleanup + audit-purge) и каталог постеров из админки (ADR 0008).
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
 install -m 644 deploy/server/goanime-backup.service deploy/server/goanime-backup.timer "$UNIT_DIR/"

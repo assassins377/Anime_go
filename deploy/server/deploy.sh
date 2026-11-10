@@ -28,7 +28,8 @@ for i in $(seq 1 "${UPLOAD_TRIES:-10}"); do
   echo "выгрузка: попытка $i не удалась, повтор" >&2; sleep 5
 done
 [ "$ok" = 1 ] || { echo "ДЕПЛОЙ ПРОВАЛЕН: не удалось выгрузить релиз" >&2; exit 1; }
-PUBLIC_URL=${PUBLIC_URL:-https://hentaiplus.com.ru}
+# PUBLIC_URL — внешний HTTPS. Пусто: install.sh возьмёт хост из APP_BASE_URL на сервере.
+PUBLIC_URL=${PUBLIC_URL:-}
 # Установка и полный откат комплекта — deploy/server/install.sh на сервере.
 # NO_ROLLBACK=1 — не откатывать автоматически при провале проверки.
 # shellcheck disable=SC2029 # NO_ROLLBACK и PUBLIC_URL намеренно раскрываются локально
@@ -41,6 +42,10 @@ bash "$R/deploy/server/install.sh" "$R"
 REMOTE
 # Снаружи с машины деплоя — только предупреждение: канал до сервера бывает медленным,
 # решающие проверки уже прошли на сервере. STRICT_REMOTE_SMOKE=1 — сделать её обязательной.
+if [ -z "$PUBLIC_URL" ]; then
+  echo "готово (PUBLIC_URL не задан: внешний smoke с машины деплоя пропущен; на сервере проверки пройдены)"
+  exit 0
+fi
 if ! SMOKE_READY_TIMEOUT=60 SMOKE_RETRIES=3 SMOKE_MAX_TIME=30 scripts/smoke.sh "$PUBLIC_URL"; then
   if [ "${STRICT_REMOTE_SMOKE:-0}" = 1 ]; then
     echo "ДЕПЛОЙ ПРОВАЛЕН: с машины деплоя $PUBLIC_URL не отвечает (STRICT_REMOTE_SMOKE=1)" >&2

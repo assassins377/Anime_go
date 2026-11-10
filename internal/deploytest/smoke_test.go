@@ -197,4 +197,10 @@ func TestCaddyfileNoDirectFileServing(t *testing.T) {
 	if !strings.Contains(string(b), "reverse_proxy 127.0.0.1:8081") {
 		t.Error("нет reverse_proxy на приложение")
 	}
+	if !strings.Contains(string(b), "{$SITE_DOMAIN}") {
+		t.Error("домен Caddy должен задаваться {$SITE_DOMAIN}, а не именем хоста в репозитории")
+	}
+	if strings.Contains(string(b), "hentaiplus.com.ru") {
+		t.Error("в Caddyfile не должно быть отфильтрованного домена")
+	}
 }

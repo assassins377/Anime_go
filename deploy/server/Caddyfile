@@ -1,4 +1,6 @@
-# Тестовый сервер hentaiplus.com.ru: автоматический HTTPS (Let's Encrypt), www → apex, HTTP → HTTPS. Ставится в /etc/caddy/Caddyfile.
+# Тестовый сервер: автоматический HTTPS (Let's Encrypt), www → apex, HTTP → HTTPS. Ставится в /etc/caddy/Caddyfile.
+# Домен — {$SITE_DOMAIN}: install.sh берёт его из SITE_DOMAIN / APP_DOMAIN / PUBLIC_URL / APP_BASE_URL
+# и записывает /etc/caddy/site-domain.env (без секретов) для systemd.
 {
 	servers {
 		timeouts {
@@ -11,11 +13,11 @@
 	}
 }
 
-www.hentaiplus.com.ru {
-	redir https://hentaiplus.com.ru{uri} permanent
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
 }
 
-hentaiplus.com.ru {
+{$SITE_DOMAIN} {
 	encode zstd gzip
 	# Загрузка постера в админке — до 5 МБ файл (internal/poster.MaxBytes) плюс поля формы; приложение
 	# проверяет размер само (posterLimit). Всё остальное — 1 МБ, как APP_BODY_LIMIT.
