@@ -283,15 +283,12 @@ func TestIDORRealStack(t *testing.T) {
 	if r := b.do(http.MethodPost, fmt.Sprintf("/account/continue/%d", ep), url.Values{"_csrf": {tok}, "user_id": {fmt.Sprint(ids["a@example.com"])}}); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
 		t.Fatalf("убрать B: %d %s", r.Code, r.Header().Get("Location"))
 	}
-	var hideN int
 	var hiddenA, hiddenB bool
-	_ = owner.QueryRow(ctx, `SELECT count(*), continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hideN, &hiddenA)
-	if hideN != 1 || hiddenA {
-		t.Fatalf("убрать B задело A: count=%d hidden=%v", hideN, hiddenA)
+	if err := owner.QueryRow(ctx, `SELECT continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hiddenA); err != nil || hiddenA {
+		t.Fatalf("убрать B задело A: hidden=%v err=%v", hiddenA, err)
 	}
-	_ = owner.QueryRow(ctx, `SELECT count(*), continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["b@example.com"], ep).Scan(&hideN, &hiddenB)
-	if hideN != 1 || !hiddenB {
-		t.Fatalf("убрать B: count=%d hidden=%v", hideN, hiddenB)
+	if err := owner.QueryRow(ctx, `SELECT continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["b@example.com"], ep).Scan(&hiddenB); err != nil || !hiddenB {
+		t.Fatalf("убрать B: hidden=%v err=%v", hiddenB, err)
 	}
 	if !strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
 		t.Fatal("A потерял блок после убрать B")
@@ -306,9 +303,8 @@ func TestIDORRealStack(t *testing.T) {
 	if r := a.do(http.MethodPost, fmt.Sprintf("/account/continue/%d", ep), url.Values{"_csrf": {tok}}); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
 		t.Fatalf("убрать A: %d %s", r.Code, r.Header().Get("Location"))
 	}
-	_ = owner.QueryRow(ctx, `SELECT count(*), position_sec, continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hideN, &posA, &hiddenA)
-	if hideN != 1 || posA != 300 || !hiddenA {
-		t.Fatalf("убрать A стёрло прогресс: count=%d pos=%d hidden=%v", hideN, posA, hiddenA)
+	if err := owner.QueryRow(ctx, `SELECT position_sec, continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&posA, &hiddenA); err != nil || posA != 300 || !hiddenA {
+		t.Fatalf("убрать A стёрло прогресс: pos=%d hidden=%v err=%v", posA, hiddenA, err)
 	}
 	if strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
 		t.Fatal("карточка A не исчезла")
@@ -322,9 +318,8 @@ func TestIDORRealStack(t *testing.T) {
 	if c := save(a, ep, "300", true); c != http.StatusNoContent {
 		t.Fatalf("вернуть прогресс A: %d", c)
 	}
-	_ = owner.QueryRow(ctx, `SELECT continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hiddenA)
-	if hiddenA {
-		t.Fatal("новое сохранение не вернуло карточку A")
+	if err := owner.QueryRow(ctx, `SELECT continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hiddenA); err != nil || hiddenA {
+		t.Fatalf("новое сохранение не вернуло карточку A: hidden=%v err=%v", hiddenA, err)
 	}
 	if !strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
 		t.Fatal("карточка A не вернулась после нового прогресса")
