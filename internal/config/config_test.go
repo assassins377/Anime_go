@@ -354,3 +354,18 @@ func TestLoadBackupStatusFile(t *testing.T) {
 		}
 	}
 }
+
+func TestBodyLimitBytes(t *testing.T) {
+	cases := map[string]int64{"1": 1, "1B": 1, "1K": 1024, "1M": 1 << 20, "512K": 512 << 10, "2G": 2 << 30}
+	for s, want := range cases {
+		got, err := BodyLimitBytes(s)
+		if err != nil || got != want {
+			t.Errorf("%s: got %d %v, want %d", s, got, err, want)
+		}
+	}
+	for _, s := range []string{"", "0", "1MB", "1.5M", "-1K"} {
+		if _, err := BodyLimitBytes(s); err == nil {
+			t.Errorf("%s: ожидалась ошибка", s)
+		}
+	}
+}

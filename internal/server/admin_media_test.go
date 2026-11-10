@@ -146,7 +146,7 @@ func TestAdminMediaOffWithoutDeps(t *testing.T) {
 	d := deps()
 	d.Admin = &fakeAdmin{sessions: map[string]bool{}}
 	d.AdminCatalog = newFakeAdminCatalog()
-	for _, rt := range New(d).Routes() {
+	for _, rt := range New(d).Router().Routes() {
 		if strings.HasPrefix(rt.Path, "/admin/media") {
 			t.Errorf("без AdminMedia зарегистрирован %s %s", rt.Method, rt.Path)
 		}

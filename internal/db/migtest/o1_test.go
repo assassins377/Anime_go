@@ -528,7 +528,7 @@ func TestModeratorRealStack(t *testing.T) {
 	}
 	// Выключателей в админке нет ни для кого (APP_PLAYBACK/APP_PUBLICATION/MEDIA_* — только окружение сервера).
 	killRe := regexp.MustCompile(`(?i)kill|switch|playback|publication|processing|uploads`)
-	for _, rt := range h.Routes() {
+	for _, rt := range h.Router().Routes() {
 		if strings.HasPrefix(rt.Path, "/admin") && killRe.MatchString(rt.Path) {
 			t.Errorf("в админке появился маршрут выключателя %s %s: добавьте auth.CapKillSwitch в adminRouteCaps", rt.Method, rt.Path)
 		}

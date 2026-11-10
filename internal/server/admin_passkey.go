@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 	"goanime/internal/ratelimit"
@@ -30,24 +30,24 @@ type AdminPasskeys interface {
 const passkeyFailMsg = "Ключ доступа не подтверждён. Попробуйте ещё раз или введите код."
 
 // jsonOptions — параметры WebAuthn для passkey.js (уже сериализованы библиотекой).
-func jsonOptions(c echo.Context, b []byte) error {
+func jsonOptions(c *echo.Context, b []byte) error {
 	return c.Blob(http.StatusOK, "application/json; charset=utf-8", b)
 }
 
-func jsonErr(c echo.Context, code int, e string) error {
+func jsonErr(c *echo.Context, code int, e string) error {
 	return c.JSON(code, map[string]string{"error": e}) // фиксированный словарь, без деталей
 }
 
 // registerPasskeys: вход по ключу после пароля (вместо кода) и управление своими ключами.
 // Все изменения — POST с токеном формы _csrf, Origin и Fetch Metadata (k.mw).
-func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc,
-	verifyPage func(c echo.Context, code int, msg string) error, codeErr func(c echo.Context, err error, show func(code int, msg string) error) error) {
+func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc,
+	verifyPage func(c *echo.Context, code int, msg string) error, codeErr func(c *echo.Context, err error, show func(code int, msg string) error) error) {
 	pk := k.d.Passkeys
 	if pk == nil {
 		return
 	}
-	ip := func(c echo.Context) string { return ratelimit.ClientIP(c.Request(), k.d.TrustLoopbackProxy) }
-	credential := func(c echo.Context) []byte {
+	ip := func(c *echo.Context) string { return ratelimit.ClientIP(c.Request(), k.d.TrustLoopbackProxy) }
+	credential := func(c *echo.Context) []byte {
 		v := c.FormValue("credential")
 		if len(v) > auth.PasskeyBodyMax {
 			return nil
@@ -55,7 +55,7 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 		return []byte(v)
 	}
 	// Вход: параметры и проверка ответа. Сессия повышается (новый токен) только после полной проверки.
-	e.POST("/admin/passkey/options", pre(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/passkey/options", pre(func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		b, err := pk.LoginOptions(ctx, k.token(c))
@@ -69,7 +69,7 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 		}
 		return jsonOptions(c, b)
 	}), k.mw...)
-	e.POST("/admin/passkey", pre(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/passkey", pre(func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		ntok, err := pk.Login(ctx, k.token(c), credential(c))
@@ -83,7 +83,7 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 	}), k.mw...)
 
 	// Управление: только повышенная сессия; добавление и отзыв — со свежим кодом TOTP.
-	page := func(c echo.Context, s auth.Session, code int) error {
+	page := func(c *echo.Context, s auth.Session, code int) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		list, err := pk.List(ctx, k.token(c))
@@ -105,13 +105,13 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 		}
 		return render(c, code, templates.AdminPasskeysPage(view.Page{Title: "Ключи доступа", Flags: k.vf}, m))
 	}
-	e.GET("/admin/passkeys", k.withMFA(func(c echo.Context, s auth.Session) error { return page(c, s, http.StatusOK) }), k.mw...)
+	e.GET("/admin/passkeys", k.withMFA(func(c *echo.Context, s auth.Session) error { return page(c, s, http.StatusOK) }), k.mw...)
 	// throttled — общий лимит второго фактора исчерпан: сессия уже отозвана.
-	throttled := func(c echo.Context) {
+	throttled := func(c *echo.Context) {
 		k.setCookie(c, "", -1)
 		c.Response().Header().Set("Retry-After", "900")
 	}
-	e.POST("/admin/passkeys/options", k.withMFA(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/passkeys/options", k.withMFA(func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		b, err := pk.RegisterOptions(ctx, k.token(c), c.FormValue("code"))
@@ -132,7 +132,7 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 		}
 		return jsonOptions(c, b)
 	}), k.mw...)
-	e.POST("/admin/passkeys", k.withMFA(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/passkeys", k.withMFA(func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		_, err := pk.Register(ctx, k.token(c), c.FormValue("name"), credential(c), auth.Actor{IP: ip(c)})
@@ -151,10 +151,10 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 		}
 		return c.Redirect(http.StatusSeeOther, "/admin/passkeys?ok=passkey_added")
 	}), k.mw...)
-	e.POST("/admin/passkeys/:id/revoke", k.withMFA(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/passkeys/:id/revoke", k.withMFA(func(c *echo.Context, s auth.Session) error {
 		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 		if err != nil || id <= 0 {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		ctx, cancel := k.timeout(c)
 		defer cancel()
@@ -165,7 +165,7 @@ func registerPasskeys(e *echo.Echo, k *adminKit, pre func(h func(c echo.Context,
 		case errors.Is(err, auth.ErrInvalid):
 			return c.Redirect(http.StatusSeeOther, "/admin/passkeys?e=code")
 		case errors.Is(err, auth.ErrNotFound):
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		case errors.Is(err, auth.ErrLastPasskey):
 			return c.Redirect(http.StatusSeeOther, "/admin/passkeys?e=last")
 		case errors.Is(err, auth.ErrNoSession), errors.Is(err, auth.ErrMFAState):

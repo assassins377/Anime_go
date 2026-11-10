@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
@@ -58,28 +58,28 @@ type adminKit struct {
 	vf        view.Flags
 	a         AdminAuth
 	mw        []echo.MiddlewareFunc
-	withMFA   func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc
-	csrf      func(echo.Context) string
-	token     func(echo.Context) string
-	setCookie func(c echo.Context, v string, maxAge int)
-	showLogin func(c echo.Context, code int, msg, user string) error
-	timeout   func(echo.Context) (context.Context, context.CancelFunc)
+	withMFA   func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc
+	csrf      func(*echo.Context) string
+	token     func(*echo.Context) string
+	setCookie func(c *echo.Context, v string, maxAge int)
+	showLogin func(c *echo.Context, code int, msg, user string) error
+	timeout   func(*echo.Context) (context.Context, context.CancelFunc)
 }
 
 // bar — меню админки по роли сессии: пункты, на которые у роли нет права, не показываются.
-func (k *adminKit) bar(c echo.Context, s auth.Session, section string) view.AdminBar {
+func (k *adminKit) bar(c *echo.Context, s auth.Session, section string) view.AdminBar {
 	return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil,
 		ViewersOn: k.d.AdminViewers != nil && auth.Can(s.Role, auth.CapViewers), FeedbackOn: k.d.AdminFeedback != nil,
 		PasskeysOn: k.d.Passkeys != nil, StaffOn: k.d.AdminStaff != nil && auth.Can(s.Role, auth.CapStaff),
 		CanApproveRights: auth.Can(s.Role, auth.CapRightsApprove), Moderator: s.Role == auth.RoleModerator}
 }
 
-func (k *adminKit) actor(c echo.Context, s auth.Session) manage.Actor {
+func (k *adminKit) actor(c *echo.Context, s auth.Session) manage.Actor {
 	return manage.Actor{ID: s.UserID, Name: s.Username, IP: ratelimit.ClientIP(c.Request(), k.d.TrustLoopbackProxy)}
 }
 
 // logAuth — событие входа в журнал (ошибка журнала не ломает вход, но пишется в лог).
-func (k *adminKit) logAuth(c echo.Context, tok, action string) {
+func (k *adminKit) logAuth(c *echo.Context, tok, action string) {
 	if k.d.AdminCatalog == nil || tok == "" {
 		return
 	}
@@ -153,32 +153,32 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	mc := k.d.AdminCatalog
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: k.vf} }
 	bar := k.bar
-	h := func(f func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
-		return k.withMFA(func(c echo.Context, s auth.Session) error {
+	h := func(f func(c *echo.Context, s auth.Session) error) echo.HandlerFunc {
+		return k.withMFA(func(c *echo.Context, s auth.Session) error {
 			if mc == nil {
-				return echo.NewHTTPError(http.StatusServiceUnavailable)
+				return echo.NewHTTPError(http.StatusServiceUnavailable, "")
 			}
 			return f(c, s)
 		})
 	}
-	id := func(c echo.Context, name string) (int64, error) {
+	id := func(c *echo.Context, name string) (int64, error) {
 		v, err := strconv.ParseInt(c.Param(name), 10, 64)
 		if err != nil || v < 1 || strconv.FormatInt(v, 10) != c.Param(name) {
-			return 0, echo.NewHTTPError(http.StatusNotFound)
+			return 0, echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		return v, nil
 	}
 	notFound := func(err error) error {
 		if errors.Is(err, manage.ErrNotFound) {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		return err
 	}
-	redirect := func(c echo.Context, path, key, val string) error {
+	redirect := func(c *echo.Context, path, key, val string) error {
 		return c.Redirect(http.StatusSeeOther, path+sep(path)+url.Values{key: {val}}.Encode())
 	}
 	// reauth — повторная проверка кода; false — ответ уже отправлен.
-	reauth := func(c echo.Context, back string) (bool, error) {
+	reauth := func(c *echo.Context, back string) (bool, error) {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		err := k.a.Reauth(ctx, k.token(c), c.FormValue("code"))
@@ -199,7 +199,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		}
 		return false, err
 	}
-	animeForm := func(c echo.Context, s auth.Session, f view.AdminAnimeForm) view.AdminAnimeForm {
+	animeForm := func(c *echo.Context, s auth.Session, f view.AdminAnimeForm) view.AdminAnimeForm {
 		f.Bar = bar(c, s, "anime")
 		f.Kinds = optionList(manage.Kinds, kindLabels)
 		f.Ratings = optionList(manage.AgeRatings, nil)
@@ -211,7 +211,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return f
 	}
 	// loadAnime — карточка тайтла из БД (поля формы — текущие значения).
-	loadAnime := func(c echo.Context, aid int64) (view.AdminAnimeForm, error) {
+	loadAnime := func(c *echo.Context, aid int64) (view.AdminAnimeForm, error) {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		a, eps, err := mc.Anime(ctx, aid)
@@ -257,7 +257,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		f.RelKinds = optionList(manage.RelationKinds, relationLabels)
 		return f, nil
 	}
-	input := func(c echo.Context) manage.AnimeInput {
+	input := func(c *echo.Context) manage.AnimeInput {
 		return manage.AnimeInput{Slug: c.FormValue("slug"), Title: c.FormValue("title"), AltTitles: c.FormValue("alt_titles"), Synopsis: c.FormValue("synopsis"),
 			Kind: c.FormValue("kind"), Year: c.FormValue("year"), AgeRating: c.FormValue("age_rating"), ReleaseStatus: c.FormValue("release_status")}
 	}
@@ -268,11 +268,11 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		}
 		return f
 	}
-	render422 := func(c echo.Context, title string, comp templ.Component) error {
+	render422 := func(c *echo.Context, title string, comp templ.Component) error {
 		return render(c, http.StatusUnprocessableEntity, comp)
 	}
 
-	e.GET("/admin", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin", h(func(c *echo.Context, s auth.Session) error {
 		q := c.QueryParam("q")
 		pg, _ := strconv.Atoi(c.QueryParam("page"))
 		if pg < 1 {
@@ -305,12 +305,12 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return render(c, http.StatusOK, templates.AdminAnimeList(page("Тайтлы"), l))
 	}), k.mw...)
 
-	e.GET("/admin/anime/new", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/anime/new", h(func(c *echo.Context, s auth.Session) error {
 		f := animeForm(c, s, view.AdminAnimeForm{Kind: "tv", AgeRating: "18+", Release: "completed", Year: strconv.Itoa(time.Now().Year())})
 		return render(c, http.StatusOK, templates.AdminAnimeForm(page("Новый тайтл"), f))
 	}), k.mw...)
 
-	e.POST("/admin/anime", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime", h(func(c *echo.Context, s auth.Session) error {
 		in := input(c)
 		ctx, cancel := k.timeout(c)
 		defer cancel()
@@ -328,7 +328,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return redirect(c, fmt.Sprintf("/admin/anime/%d", nid), "ok", "created")
 	}), k.mw...)
 
-	e.GET("/admin/anime/:id", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/anime/:id", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -340,7 +340,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return render(c, http.StatusOK, templates.AdminAnimeForm(page(f.Title), animeForm(c, s, f)))
 	}), k.mw...)
 
-	e.POST("/admin/anime/:id", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -367,7 +367,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 
 	// Публикация: без повторного кода; снятие и удаление — с кодом (L2: минимум удаление и снятие).
 	setAnime := func(publish bool) echo.HandlerFunc {
-		return h(func(c echo.Context, s auth.Session) error {
+		return h(func(c *echo.Context, s auth.Session) error {
 			aid, err := id(c, "id")
 			if err != nil {
 				return err
@@ -396,7 +396,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	e.POST("/admin/anime/:id/publish", setAnime(true), k.mw...)
 	e.POST("/admin/anime/:id/unpublish", setAnime(false), k.mw...)
 
-	e.POST("/admin/anime/:id/delete", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/delete", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -412,7 +412,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return redirect(c, "/admin", "ok", "deleted")
 	}), k.mw...)
 
-	e.POST("/admin/anime/:id/episodes", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/episodes", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -440,7 +440,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return redirect(c, fmt.Sprintf("/admin/anime/%d", aid), "ok", "ep_created")
 	}), k.mw...)
 
-	episodeForm := func(c echo.Context, s auth.Session, e db.AdminGetEpisodeRow) view.AdminEpisodeForm {
+	episodeForm := func(c *echo.Context, s auth.Session, e db.AdminGetEpisodeRow) view.AdminEpisodeForm {
 		f := view.AdminEpisodeForm{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
 			ID: e.ID, AnimeID: e.AnimeID, AnimeTitle: e.AnimeTitle, Number: strconv.Itoa(int(e.Number)), Title: e.Title, Published: e.Status == db.ContentStatusPublished}
 		if am := k.d.AdminMedia; am != nil {
@@ -450,7 +450,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		}
 		return f
 	}
-	loadEpisode := func(c echo.Context) (db.AdminGetEpisodeRow, error) {
+	loadEpisode := func(c *echo.Context) (db.AdminGetEpisodeRow, error) {
 		eid, err := id(c, "id")
 		if err != nil {
 			return db.AdminGetEpisodeRow{}, err
@@ -460,14 +460,14 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		ep, err := mc.Episode(ctx, eid)
 		return ep, notFound(err)
 	}
-	e.GET("/admin/episodes/:id", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/episodes/:id", h(func(c *echo.Context, s auth.Session) error {
 		ep, err := loadEpisode(c)
 		if err != nil {
 			return err
 		}
 		return render(c, http.StatusOK, templates.AdminEpisodeForm(page("Эпизод"), episodeForm(c, s, ep)))
 	}), k.mw...)
-	e.POST("/admin/episodes/:id", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/episodes/:id", h(func(c *echo.Context, s auth.Session) error {
 		ep, err := loadEpisode(c)
 		if err != nil {
 			return err
@@ -492,7 +492,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return redirect(c, fmt.Sprintf("/admin/episodes/%d", ep.ID), "ok", "saved")
 	}), k.mw...)
 	setEpisode := func(publish bool) echo.HandlerFunc {
-		return h(func(c echo.Context, s auth.Session) error {
+		return h(func(c *echo.Context, s auth.Session) error {
 			eid, err := id(c, "id")
 			if err != nil {
 				return err
@@ -523,7 +523,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	}
 	e.POST("/admin/episodes/:id/publish", setEpisode(true), k.mw...)
 	e.POST("/admin/episodes/:id/unpublish", setEpisode(false), k.mw...)
-	e.POST("/admin/episodes/:id/delete", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/episodes/:id/delete", h(func(c *echo.Context, s auth.Session) error {
 		eid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -540,7 +540,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return redirect(c, fmt.Sprintf("/admin/anime/%d", aid), "ok", "deleted")
 	}), k.mw...)
 
-	e.GET("/admin/audit", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/audit", h(func(c *echo.Context, s auth.Session) error {
 		before, _ := strconv.ParseInt(c.QueryParam("before"), 10, 64)
 		if before < 0 {
 			before = 0

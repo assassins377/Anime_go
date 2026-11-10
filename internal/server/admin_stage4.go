@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 	"goanime/internal/manage"
@@ -23,14 +23,14 @@ var posterUploadPath = regexp.MustCompile(`^/admin/anime/[0-9]+/poster$`)
 // posterBodyMax — файл + поля формы multipart.
 const posterBodyMax = poster.MaxBytes + 64<<10
 
-func isPosterUpload(c echo.Context) bool {
+func isPosterUpload(c *echo.Context) bool {
 	return c.Request().Method == http.MethodPost && posterUploadPath.MatchString(c.Request().URL.Path)
 }
 
 // posterLimit — до разбора формы (CSRF читает multipart): явный Content-Length больше лимита → 303 с сообщением,
 // тело в любом случае ограничено MaxBytesReader.
 func posterLimit(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		r := c.Request()
 		if r.ContentLength > posterBodyMax {
 			return c.Redirect(http.StatusSeeOther, strings.TrimSuffix(r.URL.Path, "/poster")+"?e=poster_big")
@@ -41,20 +41,20 @@ func posterLimit(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 func registerAdminStage4(e *echo.Echo, k *adminKit,
-	h func(func(echo.Context, auth.Session) error) echo.HandlerFunc,
-	id func(echo.Context, string) (int64, error),
+	h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc,
+	id func(*echo.Context, string) (int64, error),
 	notFound func(error) error,
-	redirect func(echo.Context, string, string, string) error,
-	reauth func(echo.Context, string) (bool, error),
-	loadAnime func(echo.Context, int64) (view.AdminAnimeForm, error),
-	animeForm func(echo.Context, auth.Session, view.AdminAnimeForm) view.AdminAnimeForm,
-	bar func(echo.Context, auth.Session, string) view.AdminBar,
+	redirect func(*echo.Context, string, string, string) error,
+	reauth func(*echo.Context, string) (bool, error),
+	loadAnime func(*echo.Context, int64) (view.AdminAnimeForm, error),
+	animeForm func(*echo.Context, auth.Session, view.AdminAnimeForm) view.AdminAnimeForm,
+	bar func(*echo.Context, auth.Session, string) view.AdminBar,
 	page func(string) view.Page,
 ) {
 	mc := k.d.AdminCatalog
 	animePath := func(aid int64) string { return fmt.Sprintf("/admin/anime/%d", aid) }
 	// rerender — карточка тайтла с ошибками блока связей (422).
-	rerender := func(c echo.Context, s auth.Session, aid int64, errs map[string]string, mod func(*view.AdminAnimeForm)) error {
+	rerender := func(c *echo.Context, s auth.Session, aid int64, errs map[string]string, mod func(*view.AdminAnimeForm)) error {
 		f, err := loadAnime(c, aid)
 		if err != nil {
 			return err
@@ -77,16 +77,16 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 		return out, true
 	}
 
-	e.POST("/admin/anime/:id/terms", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/terms", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
 		}
-		fp, _ := c.FormParams()
+		fp, _ := c.FormValues()
 		g, ok1 := ids(fp["genre"])
 		st, ok2 := ids(fp["studio"])
 		if !ok1 || !ok2 {
-			return echo.NewHTTPError(http.StatusBadRequest)
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		}
 		ctx, cancel := k.timeout(c)
 		defer cancel()
@@ -101,7 +101,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 		return redirect(c, animePath(aid), "ok", "terms")
 	}), k.mw...)
 
-	e.POST("/admin/anime/:id/featured", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/featured", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -128,7 +128,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 		return redirect(c, animePath(aid), "ok", "featured")
 	}), k.mw...)
 
-	e.POST("/admin/anime/:id/relations", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/relations", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -151,7 +151,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 		return redirect(c, animePath(aid), "ok", "related")
 	}), k.mw...)
 
-	e.POST("/admin/anime/:id/relations/:rid/delete", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/relations/:rid/delete", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -169,7 +169,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 	}), k.mw...)
 
 	posterMW := append([]echo.MiddlewareFunc{posterLimit}, k.mw...)
-	e.POST("/admin/anime/:id/poster", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/poster", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -214,7 +214,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 		return redirect(c, back, "ok", "poster")
 	}), posterMW...)
 
-	e.POST("/admin/anime/:id/poster/delete", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/poster/delete", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -244,7 +244,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 		section string
 	}{{manage.Genre, "/admin/genres", "Жанры", "genres"}, {manage.Studio, "/admin/studios", "Студии", "studios"}} {
 		tk := tk
-		show := func(c echo.Context, s auth.Session, code int, t view.AdminTerms) error {
+		show := func(c *echo.Context, s auth.Session, code int, t view.AdminTerms) error {
 			ctx, cancel := k.timeout(c)
 			defer cancel()
 			terms, err := mc.Terms(ctx, tk.kind)
@@ -263,10 +263,10 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 			}
 			return render(c, code, templates.AdminTerms(page(tk.title), t))
 		}
-		e.GET(tk.base, h(func(c echo.Context, s auth.Session) error {
+		e.GET(tk.base, h(func(c *echo.Context, s auth.Session) error {
 			return show(c, s, http.StatusOK, view.AdminTerms{})
 		}), k.mw...)
-		e.POST(tk.base, h(func(c echo.Context, s auth.Session) error {
+		e.POST(tk.base, h(func(c *echo.Context, s auth.Session) error {
 			slug, name := c.FormValue("slug"), c.FormValue("name")
 			ctx, cancel := k.timeout(c)
 			defer cancel()
@@ -282,7 +282,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 			}
 			return redirect(c, tk.base, "ok", "created")
 		}), k.mw...)
-		e.POST(tk.base+"/:id", h(func(c echo.Context, s auth.Session) error {
+		e.POST(tk.base+"/:id", h(func(c *echo.Context, s auth.Session) error {
 			tid, err := id(c, "id")
 			if err != nil {
 				return err
@@ -299,7 +299,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 			}
 			return redirect(c, tk.base, "ok", "renamed")
 		}), k.mw...)
-		e.POST(tk.base+"/:id/delete", h(func(c echo.Context, s auth.Session) error {
+		e.POST(tk.base+"/:id/delete", h(func(c *echo.Context, s auth.Session) error {
 			tid, err := id(c, "id")
 			if err != nil {
 				return err
