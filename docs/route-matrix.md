@@ -99,7 +99,7 @@
 | `/admin/viewers/{id}/sessions/revoke` | POST | сессия с подтверждённым TOTP; отзыв всех сессий зрителя + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
 | `/account` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); адрес, никнейм, смена пароля, свои сессии, выход (ADR 0014, 0016) | — | `APP_ADMIN` | L2 | staging |
 | `/account/login` | GET | age gate; с сессией → 303 `/account`; `?next=` — только локальный путь | — | `APP_ADMIN` | L2 | staging |
-| `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса и неверного пароля | да | `APP_ADMIN` | L2 | staging |
+| `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса, неверного пароля, заблокированного и неподтверждённого (ADR 0018) | да | `APP_ADMIN` | L2 | staging |
 | `/account/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
 | `/account/invite` | GET | ссылка из письма (вне age gate): `?t=` переносится в HttpOnly cookie на час, 303 `/account/register` | — | `APP_ADMIN` | L2 | staging |
 | `/account/register` | GET | age gate; приглашение из cookie или (флаг `open_registration`) открытая форма; иначе 404 | — | `APP_ADMIN` | L2 | staging |

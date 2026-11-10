@@ -350,7 +350,14 @@ func TestViewerOpenRegistrationNoEnumeration(t *testing.T) {
 		httpOnly  bool
 		secure    bool
 		sameSite  http.SameSite
+		login     struct {
+			code   int
+			fail   bool
+			cookie bool
+			retry  string
+		}
 	}
+	const attackerPW = "attacker chosen 12"
 	run := func(email string) snap {
 		t.Helper()
 		// Чистый клиент, чтобы cookie прошлого исхода не путались.
@@ -360,7 +367,7 @@ func TestViewerOpenRegistrationNoEnumeration(t *testing.T) {
 		})
 		g := c2.get("/account/register")
 		r := c2.post("/account/register", url.Values{
-			"_csrf": {csrfFrom(t, g.Body.String())}, "email": {email}, "password": {"correct horse battery"}, "adult": {"1"},
+			"_csrf": {csrfFrom(t, g.Body.String())}, "email": {email}, "password": {attackerPW}, "adult": {"1"},
 		}, nil)
 		ck := c2.cookies[viewerCookieSecure]
 		s := snap{code: r.Code, loc: r.Header().Get("Location"), hasSess: ck != nil}
@@ -369,6 +376,8 @@ func TestViewerOpenRegistrationNoEnumeration(t *testing.T) {
 				s.setCookie, s.maxAge, s.httpOnly, s.secure, s.sameSite = true, set.MaxAge, set.HttpOnly, set.Secure, set.SameSite
 			}
 		}
+		// Вход с только что введённым паролем не должен выдавать, был ли адрес уже занят.
+		s.login = loginFailSnap(c2.viewerLogin(email, attackerPW, ""))
 		return s
 	}
 	a := run("fresh@example.com")
@@ -380,6 +389,9 @@ func TestViewerOpenRegistrationNoEnumeration(t *testing.T) {
 	}
 	if a.code != http.StatusSeeOther || a.loc != "/account/login?ok=checkmail" || a.hasSess || a.setCookie {
 		t.Fatalf("не тот эталон: %+v", a)
+	}
+	if a.login.code != http.StatusUnauthorized || !a.login.fail || a.login.cookie || a.login.retry != "" {
+		t.Fatalf("вход после регистрации: %+v", a.login)
 	}
 }
 

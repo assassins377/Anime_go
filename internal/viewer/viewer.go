@@ -402,7 +402,11 @@ func (s Service) Register(ctx context.Context, tok, password, ip string) (string
 	return stok, nil
 }
 
-// Login — вход по адресу и паролю; неизвестный адрес проверяется о «пустой» хеш (то же время и ответ).
+// Login — вход по адресу и паролю. Неизвестный адрес, неверный пароль, заблокированный
+// и неподтверждённый аккаунт дают один ответ (ErrInvalid). Неизвестный адрес проверяется
+// о «пустой» хеш (сопоставимое время). Сессию неподтверждённый получает только по ссылке
+// из письма (ADR 0018): иначе после открытой регистрации вход с только что заданным
+// паролем выдавал бы, занят ли уже подтверждённый адрес.
 func (s Service) Login(ctx context.Context, email, password, ip string) (string, error) {
 	p := s.Policy.withDefaults()
 	ik := ipKey("vip:", ip)
@@ -433,7 +437,7 @@ func (s Service) Login(ctx context.Context, email, password, ip string) (string,
 		hash = dummy()
 	}
 	match, verr := s.verify(password, hash)
-	if err != nil || verr != nil || !match || u.Disabled {
+	if err != nil || verr != nil || !match || u.Disabled || !u.EmailConfirmed {
 		return "", ErrInvalid
 	}
 	tok, err := s.newSession(ctx, q, u.ID)

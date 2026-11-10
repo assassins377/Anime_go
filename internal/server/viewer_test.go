@@ -66,7 +66,7 @@ func (f *fakeViewers) Login(_ context.Context, email, pw, _ string) (string, err
 	if f.throttle {
 		return "", viewer.ErrThrottled
 	}
-	if p, ok := f.pass[email]; !ok || p != pw || f.disabled[email] {
+	if p, ok := f.pass[email]; !ok || p != pw || f.disabled[email] || f.unconf[email] {
 		return "", viewer.ErrInvalid
 	}
 	t := f.tok()
@@ -361,14 +361,43 @@ func (c *adminClient) viewerLogin(email, pw, next string) *httptest.ResponseReco
 	return c.post("/account/login", url.Values{"_csrf": {csrfFrom(c.t, g.Body.String())}, "email": {email}, "password": {pw}, "next": {next}}, nil)
 }
 
+func loginFailSnap(r *httptest.ResponseRecorder) struct {
+	code   int
+	fail   bool
+	cookie bool
+	retry  string
+} {
+	ck := false
+	for _, set := range r.Result().Cookies() {
+		if set.Name == viewerCookieSecure && set.MaxAge >= 0 && set.Value != "" {
+			ck = true
+		}
+	}
+	return struct {
+		code   int
+		fail   bool
+		cookie bool
+		retry  string
+	}{r.Code, strings.Contains(r.Body.String(), viewerFailMsg), ck, r.Header().Get("Retry-After")}
+}
+
 func TestViewerLoginCookieAndEnumeration(t *testing.T) {
 	c, fv := viewerClient(t, nil)
 	fv.add("a@example.com", "correct horse battery")
-	// Неизвестный адрес и неверный пароль — одинаковый ответ.
-	r1 := c.viewerLogin("nobody@example.com", "whatever password", "")
-	r2 := c.viewerLogin("a@example.com", "wrong password!!", "")
-	if r1.Code != http.StatusUnauthorized || r2.Code != http.StatusUnauthorized || !strings.Contains(r1.Body.String(), viewerFailMsg) || !strings.Contains(r2.Body.String(), viewerFailMsg) {
-		t.Fatalf("ответы: %d %d", r1.Code, r2.Code)
+	fv.add("off@example.com", "correct horse battery")
+	fv.disabled["off@example.com"] = true
+	fv.add("wait@example.com", "correct horse battery")
+	fv.unconf["wait@example.com"] = true
+	// Неизвестный адрес, неверный пароль, заблокированный и неподтверждённый — один ответ.
+	unknown := loginFailSnap(c.viewerLogin("nobody@example.com", "whatever password", ""))
+	wrong := loginFailSnap(c.viewerLogin("a@example.com", "wrong password!!", ""))
+	disabled := loginFailSnap(c.viewerLogin("off@example.com", "correct horse battery", ""))
+	unconf := loginFailSnap(c.viewerLogin("wait@example.com", "correct horse battery", ""))
+	if unknown != wrong || unknown != disabled || unknown != unconf {
+		t.Fatalf("ответы различаются: unknown=%+v wrong=%+v disabled=%+v unconf=%+v", unknown, wrong, disabled, unconf)
+	}
+	if unknown.code != http.StatusUnauthorized || !unknown.fail || unknown.cookie || unknown.retry != "" {
+		t.Fatalf("не тот эталон отказа: %+v", unknown)
 	}
 	r := c.viewerLogin("a@example.com", "correct horse battery", "/anime/x/1")
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/anime/x/1" {
