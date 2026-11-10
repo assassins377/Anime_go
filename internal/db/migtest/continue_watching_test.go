@@ -162,28 +162,44 @@ func TestContinueWatchingAsAppRole(t *testing.T) {
 		t.Fatal("обновление A задело B")
 	}
 
-	// «Убрать»: удаляет только свою строку; повторное сохранение возвращает карточку.
-	nDel, err := q.DeleteWatchProgress(ctx, db.DeleteWatchProgressParams{UserID: uidA, EpisodeID: ep})
-	if err != nil || nDel != 1 {
-		t.Fatalf("delete A: %d %v", nDel, err)
+	// «Убрать»: скрывает только свою карточку; прогресс остаётся; новое сохранение возвращает её.
+	nHide, err := q.HideContinueWatching(ctx, db.HideContinueWatchingParams{UserID: uidA, EpisodeID: ep})
+	if err != nil || nHide != 1 {
+		t.Fatalf("hide A: %d %v", nHide, err)
 	}
 	if ids := list(uidA, "JP"); has(ids, ep) {
-		t.Fatal("удалённая карточка осталась")
+		t.Fatal("скрытая карточка осталась")
+	}
+	var pos int32
+	var hidden bool
+	if err := app.QueryRow(ctx, `SELECT position_sec, continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, uidA, ep).Scan(&pos, &hidden); err != nil || pos != 120 || !hidden {
+		t.Fatalf("прогресс после скрытия: pos=%d hidden=%v err=%v", pos, hidden, err)
+	}
+	hist, err := q.ListWatchHistory(ctx, db.ListWatchHistoryParams{UserID: uidA, Lim: viewer.HistoryLimit})
+	if err != nil || len(hist) == 0 || hist[0].EpisodeID != ep {
+		t.Fatalf("история после скрытия: %+v %v", hist, err)
+	}
+	// Колоночный грант: скрытие можно, чужие колонки — нет.
+	if _, err := app.Exec(ctx, `UPDATE viewer_watch_progress SET user_id = user_id WHERE user_id = $1`, uidA); err == nil {
+		t.Fatal("приложение обновило user_id")
 	}
 	save(uidA, ep, 120, 1440, "JP")
+	if err := app.QueryRow(ctx, `SELECT continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, uidA, ep).Scan(&hidden); err != nil || hidden {
+		t.Fatalf("флаг не сброшен после сохранения: hidden=%v err=%v", hidden, err)
+	}
 	if ids := list(uidA, "JP"); !has(ids, ep) {
 		t.Fatal("карточка не вернулась после нового просмотра")
 	}
 	save(uidB, ep, 200, 1440, "JP")
-	nDel, err = q.DeleteWatchProgress(ctx, db.DeleteWatchProgressParams{UserID: uidA, EpisodeID: ep})
-	if err != nil || nDel != 1 {
-		t.Fatalf("delete A again: %d %v", nDel, err)
+	nHide, err = q.HideContinueWatching(ctx, db.HideContinueWatchingParams{UserID: uidA, EpisodeID: ep})
+	if err != nil || nHide != 1 {
+		t.Fatalf("hide A again: %d %v", nHide, err)
 	}
 	if ids := list(uidB, "JP"); !has(ids, ep) {
-		t.Fatal("удаление A задело B")
+		t.Fatal("скрытие A задело B")
 	}
-	nDel, err = q.DeleteWatchProgress(ctx, db.DeleteWatchProgressParams{UserID: uidA, EpisodeID: ep})
-	if err != nil || nDel != 0 {
-		t.Fatalf("повторное удаление: %d %v", nDel, err)
+	nHide, err = q.HideContinueWatching(ctx, db.HideContinueWatchingParams{UserID: uidA, EpisodeID: other})
+	if err != nil || nHide != 0 {
+		t.Fatalf("скрытие чужой/отсутствующей строки: %d %v", nHide, err)
 	}
 }

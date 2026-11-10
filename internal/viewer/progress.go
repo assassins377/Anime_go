@@ -121,9 +121,9 @@ func (s Service) ClearHistory(ctx context.Context, tok string) (int64, error) {
 	return db.New(s.DB).ClearWatchHistory(ctx, se.UserID)
 }
 
-// RemoveProgress — удалить одну свою запись прогресса (кнопка «Убрать» на главной, ADR 0030).
+// HideProgress — скрыть карточку на главной, не удаляя прогресс и историю (ADR 0030).
 // Чужую строку затронуть нельзя: в условии всегда user_id сессии. Нет строки — тихий успех.
-func (s Service) RemoveProgress(ctx context.Context, tok string, episodeID int64) error {
+func (s Service) HideProgress(ctx context.Context, tok string, episodeID int64) error {
 	if episodeID <= 0 {
 		return nil
 	}
@@ -131,7 +131,7 @@ func (s Service) RemoveProgress(ctx context.Context, tok string, episodeID int64
 	if err != nil {
 		return err
 	}
-	_, err = db.New(s.DB).DeleteWatchProgress(ctx, db.DeleteWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID})
+	_, err = db.New(s.DB).HideContinueWatching(ctx, db.HideContinueWatchingParams{UserID: se.UserID, EpisodeID: episodeID})
 	return err
 }
 

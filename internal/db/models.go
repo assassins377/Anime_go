@@ -501,9 +501,10 @@ type ViewerUser struct {
 }
 
 type ViewerWatchProgress struct {
-	UserID      int64
-	EpisodeID   int64
-	PositionSec int32
-	DurationSec int32
-	UpdatedAt   pgtype.Timestamptz
+	UserID           int64
+	EpisodeID        int64
+	PositionSec      int32
+	DurationSec      int32
+	UpdatedAt        pgtype.Timestamptz
+	ContinueHiddenAt pgtype.Timestamptz
 }

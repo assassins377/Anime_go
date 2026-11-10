@@ -43,6 +43,9 @@ func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos,
 		f.progress[u] = map[int64][2]int{}
 	}
 	f.progress[u][ep] = [2]int{pos, dur}
+	if f.hidden != nil {
+		delete(f.hidden[u], ep)
+	}
 	return nil
 }
 
@@ -83,16 +86,26 @@ func (f *fakeViewers) ClearHistory(_ context.Context, tok string) (int64, error)
 	return n, nil
 }
 
-func (f *fakeViewers) RemoveProgress(_ context.Context, tok string, ep int64) error {
+func (f *fakeViewers) HideProgress(_ context.Context, tok string, ep int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	u, ok := f.uid(tok)
 	if !ok {
 		return viewer.ErrNoSession
 	}
-	if f.progress[u] != nil {
-		delete(f.progress[u], ep)
+	if f.progress[u] == nil {
+		return nil
 	}
+	if _, ok := f.progress[u][ep]; !ok {
+		return nil
+	}
+	if f.hidden == nil {
+		f.hidden = map[int64]map[int64]bool{}
+	}
+	if f.hidden[u] == nil {
+		f.hidden[u] = map[int64]bool{}
+	}
+	f.hidden[u][ep] = true
 	return nil
 }
 
@@ -105,7 +118,7 @@ func (f *fakeViewers) ContinueWatching(_ context.Context, tok, _ string) ([]view
 	}
 	var out []viewer.ContinueItem
 	for ep, p := range f.progress[u] {
-		if ep != 1 || viewer.ResumeAt(p[0], p[1]) == 0 {
+		if ep != 1 || viewer.ResumeAt(p[0], p[1]) == 0 || f.hidden[u][ep] {
 			continue
 		}
 		out = append(out, viewer.ContinueItem{EpisodeID: ep, AnimeID: 1, AnimeSlug: "lantern", AnimeTitle: "Фонарь <b>", Number: int(ep), Position: p[0], Duration: p[1]})
@@ -322,21 +335,28 @@ func TestContinueWatchingHomeCacheAndIsolation(t *testing.T) {
 		t.Fatalf("B убирает чужую карточку: %d %s", r.Code, r.Header().Get("Location"))
 	}
 	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{120, 1440} {
-		t.Fatalf("B удалил прогресс A: %v", fv.progress)
+		t.Fatalf("B изменил прогресс A: %v", fv.progress)
 	}
 	c.cookies[viewerCookieSecure] = ca
 
-	// Убрать свою карточку: исчезает, повторное сохранение прогресса возвращает её.
+	// Убрать свою карточку: исчезает с главной, история и позиция остаются; новое сохранение возвращает карточку.
 	csrfHide := csrfFrom(t, c.get("/").Body.String())
 	if r := c.post("/account/continue/1", url.Values{"_csrf": {csrfHide}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
 		t.Fatalf("убрать: %d %s", r.Code, r.Header().Get("Location"))
 	}
-	if _, ok := fv.progress[fv.ids["a@example.com"]][1]; ok {
-		t.Fatal("запись прогресса осталась")
+	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{120, 1440} {
+		t.Fatalf("прогресс стёрт: %v", fv.progress)
 	}
 	gone := c.get("/")
 	if strings.Contains(gone.Body.String(), `id="continue"`) || gone.Header().Get("Cache-Control") != "private, no-store" {
-		t.Fatalf("карточка после удаления:\n%s", gone.Body.String())
+		t.Fatalf("карточка после скрытия:\n%s", gone.Body.String())
+	}
+	hb = c.get("/account/history").Body.String()
+	if !strings.Contains(hb, "2:00 · 8%") || !strings.Contains(hb, `href="/anime/lantern/episodes/1"`) {
+		t.Fatalf("история после скрытия:\n%s", hb)
+	}
+	if b := c.get("/anime/lantern/episodes/1").Body.String(); !strings.Contains(b, `data-resume="120"`) {
+		t.Fatalf("позиция после скрытия:\n%s", b)
 	}
 	if r := c.post("/account/progress/1", url.Values{"pos": {"120"}, "dur": {"1440"}}, progressHdr); r.Code != http.StatusNoContent {
 		t.Fatal(r.Code)

@@ -284,13 +284,14 @@ func TestIDORRealStack(t *testing.T) {
 		t.Fatalf("убрать B: %d %s", r.Code, r.Header().Get("Location"))
 	}
 	var hideN int
-	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["a@example.com"]).Scan(&hideN)
-	if hideN != 1 {
-		t.Fatalf("убрать B задело A: %d", hideN)
+	var hiddenA, hiddenB bool
+	_ = owner.QueryRow(ctx, `SELECT count(*), continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hideN, &hiddenA)
+	if hideN != 1 || hiddenA {
+		t.Fatalf("убрать B задело A: count=%d hidden=%v", hideN, hiddenA)
 	}
-	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["b@example.com"]).Scan(&hideN)
-	if hideN != 0 {
-		t.Fatalf("убрать B: осталось %d", hideN)
+	_ = owner.QueryRow(ctx, `SELECT count(*), continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["b@example.com"], ep).Scan(&hideN, &hiddenB)
+	if hideN != 1 || !hiddenB {
+		t.Fatalf("убрать B: count=%d hidden=%v", hideN, hiddenB)
 	}
 	if !strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
 		t.Fatal("A потерял блок после убрать B")
@@ -298,22 +299,37 @@ func TestIDORRealStack(t *testing.T) {
 	if strings.Contains(b.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
 		t.Fatal("B всё ещё видит блок")
 	}
+	if body := b.do(http.MethodGet, "/account/history", nil).Body.String(); !strings.Contains(body, "0:45 ·") {
+		t.Fatal("B потерял историю после убрать")
+	}
 	tok = a.csrf("/")
 	if r := a.do(http.MethodPost, fmt.Sprintf("/account/continue/%d", ep), url.Values{"_csrf": {tok}}); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
 		t.Fatalf("убрать A: %d %s", r.Code, r.Header().Get("Location"))
 	}
-	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["a@example.com"]).Scan(&hideN)
-	if hideN != 0 {
-		t.Fatalf("убрать A: осталось %d", hideN)
+	_ = owner.QueryRow(ctx, `SELECT count(*), position_sec, continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hideN, &posA, &hiddenA)
+	if hideN != 1 || posA != 300 || !hiddenA {
+		t.Fatalf("убрать A стёрло прогресс: count=%d pos=%d hidden=%v", hideN, posA, hiddenA)
 	}
 	if strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
 		t.Fatal("карточка A не исчезла")
 	}
+	if body := a.do(http.MethodGet, epPath, nil).Body.String(); !strings.Contains(body, `data-resume="300"`) {
+		t.Fatal("A потерял позицию после убрать")
+	}
+	if body := a.do(http.MethodGet, "/account/history", nil).Body.String(); !strings.Contains(body, "5:00 ·") {
+		t.Fatal("A потерял историю после убрать")
+	}
 	if c := save(a, ep, "300", true); c != http.StatusNoContent {
 		t.Fatalf("вернуть прогресс A: %d", c)
 	}
-	// У B история уже пуста (карточка убрана) — формы очистки нет, токен берём со страницы аккаунта.
-	tok = b.csrf("/account")
+	_ = owner.QueryRow(ctx, `SELECT continue_hidden_at IS NOT NULL FROM viewer_watch_progress WHERE user_id = $1 AND episode_id = $2`, ids["a@example.com"], ep).Scan(&hiddenA)
+	if hiddenA {
+		t.Fatal("новое сохранение не вернуло карточку A")
+	}
+	if !strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
+		t.Fatal("карточка A не вернулась после нового прогресса")
+	}
+	tok = b.csrf("/account/history")
 	if r := b.do(http.MethodPost, "/account/history/clear", url.Values{"_csrf": {tok}, "user_id": {fmt.Sprint(ids["a@example.com"])}}); r.Code != http.StatusSeeOther {
 		t.Fatalf("очистка B: %d", r.Code)
 	}

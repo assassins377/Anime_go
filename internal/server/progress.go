@@ -27,7 +27,7 @@ type WatchHistory interface {
 	History(ctx context.Context, tok string) ([]viewer.HistoryItem, error)
 	ClearHistory(ctx context.Context, tok string) (int64, error)
 	ContinueWatching(ctx context.Context, tok, country string) ([]viewer.ContinueItem, error)
-	RemoveProgress(ctx context.Context, tok string, episodeID int64) error
+	HideProgress(ctx context.Context, tok string, episodeID int64) error
 }
 
 // ProgressPrefix — POST /account/progress/<id эпизода> (из player.js).
@@ -161,7 +161,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		return c.Redirect(http.StatusSeeOther, "/account/history?ok=cleared")
 	}, mw...)
 
-	// «Убрать» на главной: удаляет одну свою запись прогресса (ADR 0030).
+	// «Убрать» на главной: скрывает карточку, прогресс и историю оставляет (ADR 0030).
 	e.POST("/account/continue/:episode", func(c *echo.Context) error {
 		if _, ok := viewerSession(c, d); !ok {
 			return c.Redirect(http.StatusSeeOther, "/account/login")
@@ -172,7 +172,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		}
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
 		defer cancel()
-		if err := w.RemoveProgress(ctx, viewerToken(c, d), id); err != nil && !errors.Is(err, viewer.ErrNoSession) {
+		if err := w.HideProgress(ctx, viewerToken(c, d), id); err != nil && !errors.Is(err, viewer.ErrNoSession) {
 			return err
 		}
 		return c.Redirect(http.StatusSeeOther, "/")
