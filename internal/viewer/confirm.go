@@ -47,15 +47,8 @@ func (s Service) RegisterOpen(ctx context.Context, email, password, ip string) (
 	err = s.tx(ctx, func(q *db.Queries) error {
 		u, err := q.GetViewerByEmail(ctx, e)
 		if err == nil {
-			if u.Disabled {
-				// Как «успех»: письмо не шлём, сессию не выдаём — ниже вернём пустой токен? Нет:
-				// вызывающий ждёт сессию. Для disabled — тот же путь, что и для confirmed: dummy session?
-				// Лучше: не создавать сессию, но вернуть «успех» с пустым? Handler ожидает tok.
-				// Для confirmed занятого — создаём сессию? Нет, ADR: без письма, ответ «проверьте почту».
-				// Handler: всегда редирект на /account?ok=checkmail без установки cookie если tok=="".
-				return errOpenExists
-			}
-			if u.EmailConfirmed {
+			// Заблокированный или подтверждённый — как «успех», без письма и без сессии (пустой токен).
+			if u.Disabled || u.EmailConfirmed {
 				return errOpenExists
 			}
 			n, err := q.SetViewerPasswordIfUnconfirmed(ctx, db.SetViewerPasswordIfUnconfirmedParams{ID: u.ID, PasswordHash: hash})
@@ -64,6 +57,11 @@ func (s Service) RegisterOpen(ctx context.Context, email, password, ip string) (
 			}
 			if n != 1 {
 				return errOpenExists
+			}
+			// Пароль сменился: прежние сессии (того, кто регистрировался раньше) больше не действуют,
+			// иначе они станут подтверждёнными после перехода владельца почты по ссылке (pre-hijacking).
+			if _, err := q.RevokeViewerSessions(ctx, u.ID); err != nil {
+				return err
 			}
 			uid, sendTo = u.ID, u.ID
 			return q.CreateViewerSession(ctx, db.CreateViewerSessionParams{
@@ -206,7 +204,14 @@ func (s Service) ConfirmEmail(ctx context.Context, tok string) (string, error) {
 		if _, err := q.ConfirmViewerEmail(ctx, uid); err != nil {
 			return err
 		}
-		_ = q.ExpireViewerEmailConfirms(ctx, uid)
+		if err := q.ExpireViewerEmailConfirms(ctx, uid); err != nil {
+			return err
+		}
+		// После подтверждения действует только сессия владельца почты, полученная по ссылке:
+		// сессии, выданные до подтверждения, не наследуют доступ к HLS.
+		if _, err := q.RevokeViewerSessions(ctx, uid); err != nil {
+			return err
+		}
 		return q.CreateViewerSession(ctx, db.CreateViewerSessionParams{
 			TokenHash: auth.HashToken(stok), UserID: uid, ExpiresAt: ts(s.now().Add(p.SessionTTL)), Device: deviceFrom(ctx)})
 	})
