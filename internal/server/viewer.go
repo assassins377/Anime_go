@@ -334,12 +334,10 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		if old := token(c); old != "" {
 			_ = v.Logout(ctx, old)
 		}
-		if stok != "" {
-			setCookie(c, stok, 0)
-			slog.Info("viewer open registered", "ip", ip(c))
-			return c.Redirect(http.StatusSeeOther, "/account?ok=checkmail")
-		}
-		// Занятый подтверждённый адрес — тот же ответ, без сессии.
+		// Сессию не ставим ни в одном исходе (ADR 0018): иначе занятый подтверждённый адрес
+		// отличался бы другим Location и отсутствием cookie. stok зарезервирован интерфейсом и всегда пуст.
+		_ = stok
+		slog.Info("viewer open registered", "ip", ip(c))
 		return c.Redirect(http.StatusSeeOther, "/account/login?ok=checkmail")
 	}, mw...)
 
