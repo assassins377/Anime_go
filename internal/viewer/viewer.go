@@ -125,6 +125,9 @@ type Session struct {
 	Email     string
 	Nickname  string // пусто — не задан
 	Confirmed bool   // email подтверждён (приглашение или ссылка); иначе HLS закрыт
+	// RememberProgress / ShowContinue — настройки истории (ADR 0030); в БД по умолчанию true.
+	RememberProgress bool
+	ShowContinue     bool
 }
 
 // Invite — созданное приглашение.
@@ -483,7 +486,8 @@ func (s Service) Session(ctx context.Context, tok string) (Session, error) {
 			return Session{}, fmt.Errorf("viewer: touch: %w", err)
 		}
 	}
-	return Session{ID: r.ID, UserID: r.UserID, Email: r.Email, Nickname: r.Nickname, Confirmed: r.EmailConfirmed}, nil
+	return Session{ID: r.ID, UserID: r.UserID, Email: r.Email, Nickname: r.Nickname, Confirmed: r.EmailConfirmed,
+		RememberProgress: r.RememberProgress, ShowContinue: r.ShowContinueWatching}, nil
 }
 
 // Logout отзывает сессию (идемпотентно).

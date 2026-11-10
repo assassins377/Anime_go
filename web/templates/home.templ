@@ -11,6 +11,29 @@ templ Home(p view.Page, h view.Home) {
 		<h1 class="sr">Hentaiplus — каталог аниме 18+</h1>
 		<div class="home-grid">
 			<div class="home-main">
+				if len(h.Continue) > 0 {
+					<section class="block" id="continue" aria-labelledby="continue-h">
+						<div class="block-head">
+							<div>
+								<h2 id="continue-h">Продолжить просмотр</h2>
+								<p class="block-sub">Серии, на которых вы остановились.</p>
+							</div>
+							<a class="all-link" href="/account/history">Вся история</a>
+						</div>
+						<ol class="cards ep-cards continue-cards">
+							for _, e := range h.Continue {
+								<li class="card">
+									<a href={ templ.SafeURL(e.URL) }>
+										<img src={ e.CoverURL } alt="" width="200" height="300" loading="lazy"/>
+										<progress class="history-bar continue-bar" max="100" value={ strconv.Itoa(e.Percent) }>{ strconv.Itoa(e.Percent) }%</progress>
+										<strong class="card-title" title={ e.AnimeTitle }>{ e.AnimeTitle }</strong>
+										<small>серия { strconv.Itoa(e.Number) }</small>
+									</a>
+								</li>
+							}
+						</ol>
+					</section>
+				}
 				<section class="block" aria-labelledby="latest-h">
 					@blockHead("latest-h", "Последние серии", "Недавно опубликованные серии.", false)
 					if len(h.LatestEpisodes) == 0 {

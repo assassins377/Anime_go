@@ -45,6 +45,78 @@ func (q *Queries) GetWatchProgress(ctx context.Context, arg GetWatchProgressPara
 	return i, err
 }
 
+const listContinueWatching = `-- name: ListContinueWatching :many
+SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
+       e.number AS episode_number, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
+FROM viewer_watch_progress p
+JOIN episodes e ON e.id = p.episode_id
+JOIN anime a ON a.id = e.anime_id
+JOIN media_sources s ON s.episode_id = e.id
+WHERE p.user_id = $1
+  AND e.status = 'published' AND a.status = 'published'
+  AND s.hls_key IS NOT NULL
+  AND p.position_sec >= 10
+  AND (p.duration_sec = 0 OR p.position_sec <= p.duration_sec - 30)
+  AND EXISTS (
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ','))
+      AND (r.territories = 'WW'
+           OR ($2::text ~ '^[A-Z]{2}$' AND $2::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO')
+               AND $2::text = ANY (string_to_array(r.territories, ',')))))
+ORDER BY p.updated_at DESC, p.episode_id DESC
+LIMIT $3
+`
+
+type ListContinueWatchingParams struct {
+	UserID  int64
+	Country string
+	Lim     int32
+}
+
+type ListContinueWatchingRow struct {
+	EpisodeID     int64
+	PositionSec   int32
+	DurationSec   int32
+	UpdatedAt     pgtype.Timestamptz
+	EpisodeNumber int32
+	AnimeID       int64
+	AnimeSlug     string
+	AnimeTitle    string
+}
+
+// Незавершённые серии для блока «Продолжить просмотр» (ADR 0030): те же пороги, что ResumeAt,
+// и та же проверка «сейчас можно смотреть», что у UpsertWatchProgress / PlayableHLS.
+func (q *Queries) ListContinueWatching(ctx context.Context, arg ListContinueWatchingParams) ([]ListContinueWatchingRow, error) {
+	rows, err := q.db.Query(ctx, listContinueWatching, arg.UserID, arg.Country, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListContinueWatchingRow{}
+	for rows.Next() {
+		var i ListContinueWatchingRow
+		if err := rows.Scan(
+			&i.EpisodeID,
+			&i.PositionSec,
+			&i.DurationSec,
+			&i.UpdatedAt,
+			&i.EpisodeNumber,
+			&i.AnimeID,
+			&i.AnimeSlug,
+			&i.AnimeTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWatchHistory = `-- name: ListWatchHistory :many
 SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
        e.number AS episode_number, a.slug AS anime_slug, a.title AS anime_title

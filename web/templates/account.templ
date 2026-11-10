@@ -150,8 +150,18 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required/>
 				<button type="submit">Сменить пароль</button>
 			</form>
+			<h2>Главная страница</h2>
+			<form method="post" action="/account/watch-prefs" class="auth-form">
+				<input type="hidden" name="_csrf" value={ h.CSRF }/>
+				<label class="account-check"><input type="checkbox" name="show_continue" value="1" checked?={ h.ShowContinue }/> <span>Показывать «Продолжить просмотр»</span></label>
+				<label class="account-check"><input type="checkbox" name="remember" value="1" checked?={ h.RememberProgress }/> <span>Запоминать, на чём остановился просмотр</span></label>
+				<button type="submit">Сохранить</button>
+			</form>
 			<h2>История просмотра</h2>
 			<p><a href="/account/history">Открыть историю</a> — серии, которые вы смотрели, и где остановились. Видна только вам.</p>
+			if !h.RememberProgress {
+				<p class="meta">Сохранение прогресса выключено. Уже записанную историю можно <a href="/account/history">очистить</a>.</p>
+			}
 			<h2>Где выполнен вход</h2>
 			<ul class="account-sessions">
 				for _, s := range h.Sessions {

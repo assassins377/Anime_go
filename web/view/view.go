@@ -59,6 +59,15 @@ type Facet struct {
 }
 
 // Home — данные главной.
+// ContinueItem — карточка блока «Продолжить просмотр» на главной (ADR 0030).
+type ContinueItem struct {
+	AnimeTitle string
+	Number     int
+	Percent    int
+	CoverURL   string
+	URL        string
+}
+
 type Home struct {
 	LatestEpisodes []EpisodeItem
 	Featured       []Card
@@ -66,6 +75,8 @@ type Home struct {
 	Genres         []Facet
 	Years          []Facet
 	Kinds          []Facet
+	// Continue — незавершённые серии текущего зрителя; пусто у гостя и при выключенном показе.
+	Continue []ContinueItem
 }
 
 // Page — общие данные layout.

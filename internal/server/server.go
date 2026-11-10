@@ -216,6 +216,8 @@ func New(d Deps) *echo.Echo {
 				h = loaded
 			}
 		}
+		personalized := fillContinue(c, d, &h)
+		setHomeCache(c, personalized)
 		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf, Section: "home"}, h))
 	})
 	// listing: каталог, поиск, жанр и год. fix задаёт фильтр из пути.

@@ -39,6 +39,8 @@ type fakeViewers struct {
 	sessIDs   map[string]int64           // токен → номер сессии (L3)
 	nicks     map[string]string          // email → никнейм (L3)
 	progress  map[int64]map[int64][2]int // зритель → серия → {позиция, длительность} (ADR 0017)
+	forget    map[string]bool            // email → не запоминать прогресс (ADR 0030)
+	hideCont  map[string]bool            // email → скрыть блок на главной
 }
 
 func newFakeViewers() *fakeViewers {
@@ -79,7 +81,8 @@ func (f *fakeViewers) Session(_ context.Context, tok string) (viewer.Session, er
 	if !ok || f.disabled[e] {
 		return viewer.Session{}, viewer.ErrNoSession
 	}
-	return viewer.Session{ID: f.sid(tok), UserID: f.ids[e], Email: e, Nickname: f.nicks[e], Confirmed: !f.unconf[e]}, nil
+	return viewer.Session{ID: f.sid(tok), UserID: f.ids[e], Email: e, Nickname: f.nicks[e], Confirmed: !f.unconf[e],
+		RememberProgress: !f.forget[e], ShowContinue: !f.hideCont[e]}, nil
 }
 
 func (f *fakeViewers) Logout(_ context.Context, tok string) error {

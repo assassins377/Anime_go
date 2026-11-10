@@ -279,20 +279,23 @@ func (q *Queries) GetViewerInvite(ctx context.Context, tokenHash []byte) (GetVie
 const getViewerSession = `-- name: GetViewerSession :one
 SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname,
        (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed,
+       u.remember_progress, u.show_continue_watching,
        s.created_at, s.last_seen_at, s.expires_at
 FROM viewer_sessions s JOIN viewer_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled
 `
 
 type GetViewerSessionRow struct {
-	ID             int64
-	UserID         int64
-	Email          string
-	Nickname       string
-	EmailConfirmed bool
-	CreatedAt      pgtype.Timestamptz
-	LastSeenAt     pgtype.Timestamptz
-	ExpiresAt      pgtype.Timestamptz
+	ID                   int64
+	UserID               int64
+	Email                string
+	Nickname             string
+	EmailConfirmed       bool
+	RememberProgress     bool
+	ShowContinueWatching bool
+	CreatedAt            pgtype.Timestamptz
+	LastSeenAt           pgtype.Timestamptz
+	ExpiresAt            pgtype.Timestamptz
 }
 
 // Действующая сессия: не отозвана, учётка не заблокирована (сроки проверяет код).
@@ -305,6 +308,8 @@ func (q *Queries) GetViewerSession(ctx context.Context, tokenHash []byte) (GetVi
 		&i.Email,
 		&i.Nickname,
 		&i.EmailConfirmed,
+		&i.RememberProgress,
+		&i.ShowContinueWatching,
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
@@ -615,6 +620,28 @@ UPDATE viewer_sessions SET last_seen_at = now() WHERE token_hash = $1 AND revoke
 func (q *Queries) TouchViewerSession(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, touchViewerSession, tokenHash)
 	return err
+}
+
+const updateViewerWatchPrefs = `-- name: UpdateViewerWatchPrefs :execrows
+UPDATE viewer_users
+   SET remember_progress = $1,
+       show_continue_watching = $2
+ WHERE id = $3 AND NOT disabled
+`
+
+type UpdateViewerWatchPrefsParams struct {
+	RememberProgress     bool
+	ShowContinueWatching bool
+	ID                   int64
+}
+
+// Настройки истории и блока на главной (ADR 0030). Владелец — id из сессии.
+func (q *Queries) UpdateViewerWatchPrefs(ctx context.Context, arg UpdateViewerWatchPrefsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateViewerWatchPrefs, arg.RememberProgress, arg.ShowContinueWatching, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const useViewerEmailConfirm = `-- name: UseViewerEmailConfirm :one

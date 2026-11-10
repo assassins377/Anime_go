@@ -49,6 +49,13 @@ FROM viewer_users WHERE id = $1;
 -- name: SetViewerNickname :execrows
 UPDATE viewer_users SET nickname = sqlc.narg(nickname) WHERE id = sqlc.arg(id) AND NOT disabled;
 
+-- Настройки истории и блока на главной (ADR 0030). Владелец — id из сессии.
+-- name: UpdateViewerWatchPrefs :execrows
+UPDATE viewer_users
+   SET remember_progress = sqlc.arg(remember_progress),
+       show_continue_watching = sqlc.arg(show_continue_watching)
+ WHERE id = sqlc.arg(id) AND NOT disabled;
+
 -- name: SetViewerPassword :execrows
 UPDATE viewer_users SET password_hash = $2, password_changed_at = now() WHERE id = $1;
 
@@ -69,6 +76,7 @@ INSERT INTO viewer_sessions (token_hash, user_id, expires_at, device) VALUES ($1
 -- name: GetViewerSession :one
 SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname,
        (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed,
+       u.remember_progress, u.show_continue_watching,
        s.created_at, s.last_seen_at, s.expires_at
 FROM viewer_sessions s JOIN viewer_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled;

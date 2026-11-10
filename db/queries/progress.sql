@@ -36,3 +36,29 @@ LIMIT sqlc.arg(lim);
 
 -- name: ClearWatchHistory :execrows
 DELETE FROM viewer_watch_progress WHERE user_id = sqlc.arg(user_id);
+
+
+-- Незавершённые серии для блока «Продолжить просмотр» (ADR 0030): те же пороги, что ResumeAt,
+-- и та же проверка «сейчас можно смотреть», что у UpsertWatchProgress / PlayableHLS.
+-- name: ListContinueWatching :many
+SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
+       e.number AS episode_number, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
+FROM viewer_watch_progress p
+JOIN episodes e ON e.id = p.episode_id
+JOIN anime a ON a.id = e.anime_id
+JOIN media_sources s ON s.episode_id = e.id
+WHERE p.user_id = sqlc.arg(user_id)
+  AND e.status = 'published' AND a.status = 'published'
+  AND s.hls_key IS NOT NULL
+  AND p.position_sec >= 10
+  AND (p.duration_sec = 0 OR p.position_sec <= p.duration_sec - 30)
+  AND EXISTS (
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ','))
+      AND (r.territories = 'WW'
+           OR (sqlc.arg(country)::text ~ '^[A-Z]{2}$' AND sqlc.arg(country)::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO')
+               AND sqlc.arg(country)::text = ANY (string_to_array(r.territories, ',')))))
+ORDER BY p.updated_at DESC, p.episode_id DESC
+LIMIT sqlc.arg(lim);
