@@ -2,10 +2,13 @@ package migtest
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
 
+	"goanime/internal/auth"
 	"goanime/internal/viewer"
 )
 
@@ -42,11 +45,15 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	if len(e.mail.msgs) != nMail+1 {
 		t.Fatalf("писем confirm: %d", len(e.mail.msgs)-nMail)
 	}
-	// Вход неподтверждённого ещё разрешён (не путь регистрации) — так проверяем отзыв сессий.
-	otok, err = s.Login(ctx, "open@example.com", "correct horse battery", "192.0.2.21")
-	if err != nil {
-		t.Fatal(err)
+	// Вход неподтверждённого — тот же отказ, что у неизвестного адреса (нет перечисления через форму входа).
+	if _, err := s.Login(ctx, "open@example.com", "correct horse battery", "192.0.2.21"); !errors.Is(err, viewer.ErrInvalid) {
+		t.Fatalf("вход неподтверждённого: %v", err)
 	}
+	if _, err := s.Login(ctx, "nobody@example.com", "correct horse battery", "192.0.2.21"); !errors.Is(err, viewer.ErrInvalid) {
+		t.Fatalf("вход неизвестного: %v", err)
+	}
+	// Сессию сажаем напрямую, чтобы проверить отзыв при повторной регистрации (pre-hijacking).
+	otok = plantViewerSession(t, e, "open@example.com")
 	ose, err := s.Session(ctx, otok)
 	if err != nil || ose.Confirmed || ose.Email != "open@example.com" {
 		t.Fatalf("open session: %+v %v", ose, err)
@@ -66,10 +73,10 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	if _, err := s.Session(ctx, otok); err == nil {
 		t.Fatal("сессия до повторной регистрации жива")
 	}
-	otok2, err = s.Login(ctx, "open@example.com", "another password 12", "192.0.2.22")
-	if err != nil {
-		t.Fatal(err)
+	if _, err := s.Login(ctx, "open@example.com", "another password 12", "192.0.2.22"); !errors.Is(err, viewer.ErrInvalid) {
+		t.Fatalf("вход после повторной регистрации: %v", err)
 	}
+	otok2 = plantViewerSession(t, e, "open@example.com")
 	// Прежняя ссылка погашена.
 	if err := s.CheckConfirm(ctx, ctok); !errors.Is(err, viewer.ErrToken) {
 		t.Fatalf("старая ссылка жива: %v", err)
@@ -87,6 +94,14 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	notice := e.mail.msgs[len(e.mail.msgs)-1]
 	if strings.Contains(notice.Text, "?t=") || !strings.Contains(notice.Subject, "Попытка регистрации") {
 		t.Fatalf("уведомление: %+v", notice)
+	}
+	// Владелец занятого адреса по-прежнему входит своим паролем.
+	// Пароль, которого у него нет — тот же отказ, что у неподтверждённого.
+	if _, err := s.Login(ctx, "invited@example.com", "correct horse battery", "192.0.2.23"); err != nil {
+		t.Fatalf("владелец занятого не вошёл своим паролем: %v", err)
+	}
+	if _, err := s.Login(ctx, "invited@example.com", "attacker password12", "192.0.2.23"); !errors.Is(err, viewer.ErrInvalid) {
+		t.Fatalf("вход с паролем из формы регистрации на занятый: %v", err)
 	}
 
 	// Resend без перечисления.
@@ -124,6 +139,10 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	if _, err := s.Session(ctx, otok2); err == nil {
 		t.Fatal("сессия до подтверждения жива")
 	}
+	// После подтверждения вход по паролю работает.
+	if _, err := s.Login(ctx, "open@example.com", "another password 12", "192.0.2.22"); err != nil {
+		t.Fatalf("вход после confirm: %v", err)
+	}
 
 	// Без Mail — ErrMail.
 	s2 := s
@@ -140,4 +159,26 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	if confirmed < 2 {
 		t.Fatalf("confirmed rows: %d", confirmed)
 	}
+}
+
+// plantViewerSession вставляет сессию неподтверждённого через те же права goanime_app,
+// что и обычный вход. Нужна, чтобы проверить отзыв сессий, не открывая вход до подтверждения.
+func plantViewerSession(t *testing.T, e viewerEnv, email string) string {
+	t.Helper()
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	tok := base64.RawURLEncoding.EncodeToString(b)
+	tag, err := e.app.Exec(context.Background(),
+		`INSERT INTO viewer_sessions (token_hash, user_id, expires_at)
+		 SELECT $1, id, now() + interval '30 days' FROM viewer_users WHERE email = $2`,
+		auth.HashToken(tok), email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag.RowsAffected() != 1 {
+		t.Fatalf("не удалось создать сессию для %s", email)
+	}
+	return tok
 }
