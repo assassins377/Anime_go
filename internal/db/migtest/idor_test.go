@@ -312,7 +312,8 @@ func TestIDORRealStack(t *testing.T) {
 	if c := save(a, ep, "300", true); c != http.StatusNoContent {
 		t.Fatalf("вернуть прогресс A: %d", c)
 	}
-	tok = b.csrf("/account/history")
+	// У B история уже пуста (карточка убрана) — формы очистки нет, токен берём со страницы аккаунта.
+	tok = b.csrf("/account")
 	if r := b.do(http.MethodPost, "/account/history/clear", url.Values{"_csrf": {tok}, "user_id": {fmt.Sprint(ids["a@example.com"])}}); r.Code != http.StatusSeeOther {
 		t.Fatalf("очистка B: %d", r.Code)
 	}
