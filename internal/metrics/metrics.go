@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 // Buckets — границы гистограммы длительности HTTP, секунды.
@@ -77,10 +77,10 @@ func New() *Registry {
 	return &Registry{reqs: map[key]uint64{}, lat: map[string]*hist{}, started: time.Now()}
 }
 
-// SetRoutes фиксирует допустимые метки маршрутов (шаблоны e.Routes()).
+// SetRoutes фиксирует допустимые метки маршрутов (шаблоны e.Router().Routes()).
 func (r *Registry) SetRoutes(e *echo.Echo) {
 	m := map[string]bool{}
-	for _, rt := range e.Routes() {
+	for _, rt := range e.Router().Routes() {
 		if strings.HasPrefix(rt.Path, "/") && !strings.Contains(rt.Path, "*") {
 			m[rt.Path] = true
 		}
@@ -102,16 +102,20 @@ func (r *Registry) Route(path string) string {
 
 // Middleware считает запросы. Ставится первым после Pre: видит ответы ageGate, Recover и 404.
 func (r *Registry) Middleware(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		r.inflight.Add(1)
 		start := time.Now()
 		err := next(c)
 		if err != nil {
-			c.Error(err) // статус выставляет HTTPErrorHandler; дальше ошибку не передаём
+			c.Echo().HTTPErrorHandler(c, err) // статус выставляет HTTPErrorHandler; дальше ошибку не передаём
 			err = nil
 		}
 		r.inflight.Add(-1)
-		r.Observe(c.Path(), c.Request().Method, c.Response().Status, time.Since(start))
+		status := 0
+		if resp, uerr := echo.UnwrapResponse(c.Response()); uerr == nil {
+			status = resp.Status
+		}
+		r.Observe(c.Path(), c.Request().Method, status, time.Since(start))
 		return err
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"encoding/xml"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 // IndexablePaths — единственные индексируемые страницы (ADR 0001, решение по robots от 2026-10-30).
@@ -26,7 +26,7 @@ func registerSEO(e *echo.Echo, baseURL string) {
 	if baseURL == "" {
 		baseURL = "http://127.0.0.1:8081"
 	}
-	e.GET("/robots.txt", func(c echo.Context) error {
+	e.GET("/robots.txt", func(c *echo.Context) error {
 		body := "User-agent: *\n"
 		for _, p := range IndexablePaths {
 			body += "Allow: " + p + "$\n"
@@ -35,7 +35,7 @@ func registerSEO(e *echo.Echo, baseURL string) {
 		c.Response().Header().Set("Cache-Control", "public, max-age=3600")
 		return c.Blob(http.StatusOK, "text/plain; charset=utf-8", []byte(body))
 	})
-	e.GET("/sitemap.xml", func(c echo.Context) error {
+	e.GET("/sitemap.xml", func(c *echo.Context) error {
 		s := urlset{XMLNS: "http://www.sitemaps.org/schemas/sitemap/0.9"}
 		for _, p := range IndexablePaths {
 			s.URLs = append(s.URLs, sitemapURL{Loc: baseURL + p})

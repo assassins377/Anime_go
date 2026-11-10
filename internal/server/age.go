@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"goanime/web/templates"
 	"goanime/web/view"
@@ -35,7 +35,7 @@ func ageExemptPath(p string) bool {
 	return false
 }
 
-func ageConfirmed(c echo.Context) bool {
+func ageConfirmed(c *echo.Context) bool {
 	ck, err := c.Cookie(AgeCookie)
 	return err == nil && ck.Value == ageCookieVal
 }
@@ -54,19 +54,19 @@ func SafeNext(next string) string {
 
 // ageGate: без подтверждения GET/HEAD → 303 на /age?next=…, прочие методы → 403.
 func ageGate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		r := c.Request()
 		if ageExemptPath(r.URL.Path) || ageConfirmed(c) {
 			return next(c)
 		}
 		if r.Method != http.MethodGet { // HEAD уже переведён в GET (headAsGet)
-			return echo.NewHTTPError(http.StatusForbidden)
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		}
 		c.Response().Header().Set("Cache-Control", "no-store")
 		c.Response().Header().Add("Vary", "Cookie")
 		// Закрытые ресурсы (/media/): загрузка картинкой → 403, переход в браузере → 303 на /age.
 		if strings.HasPrefix(r.URL.Path, "/media/") && !isNavigation(r) {
-			return echo.NewHTTPError(http.StatusForbidden)
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		}
 		return c.Redirect(http.StatusSeeOther, "/age?next="+url.QueryEscape(SafeNext(r.URL.RequestURI())))
 	}
@@ -81,19 +81,19 @@ func registerAge(e *echo.Echo, vf view.Flags, secure bool) {
 		CookieSecure:   secure,
 		CookieSameSite: http.SameSiteStrictMode,
 		CookieMaxAge:   3600,
-		ErrorHandler: func(error, echo.Context) error {
-			return echo.NewHTTPError(http.StatusForbidden)
+		ErrorHandler: func(c *echo.Context, err error) error {
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		},
 	})
-	show := func(c echo.Context, nextURL string) error {
+	show := func(c *echo.Context, nextURL string) error {
 		tok, _ := c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
 		c.Response().Header().Set("Cache-Control", "no-store")
 		return render(c, http.StatusOK, templates.Age(view.Page{Title: "Подтверждение возраста", Flags: vf, Description: "Hentaiplus — каталог аниме для взрослых. Вход только для лиц старше 18 лет: подтвердите возраст, чтобы продолжить."}, view.AgePage{Next: nextURL, CSRF: tok}))
 	}
-	e.GET("/age", func(c echo.Context) error {
+	e.GET("/age", func(c *echo.Context) error {
 		return show(c, SafeNext(c.QueryParam("next")))
 	}, csrf)
-	e.POST("/age", func(c echo.Context) error {
+	e.POST("/age", func(c *echo.Context) error {
 		nextURL := SafeNext(c.FormValue("next"))
 		if c.FormValue("confirm") != "yes" {
 			return show(c, nextURL)

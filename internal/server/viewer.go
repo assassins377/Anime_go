@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
@@ -74,7 +74,7 @@ func viewerCookieName(secure bool) string {
 }
 
 // viewerSession — сессия зрителя из cookie; ошибка БД — как отсутствие сессии (fail closed).
-func viewerSession(c echo.Context, d Deps) (viewer.Session, bool) {
+func viewerSession(c *echo.Context, d Deps) (viewer.Session, bool) {
 	if d.Viewers == nil {
 		return viewer.Session{}, false
 	}
@@ -110,49 +110,49 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		CookieSecure:   secure,
 		CookieSameSite: http.SameSiteStrictMode,
 		CookieMaxAge:   3600,
-		ErrorHandler: func(error, echo.Context) error {
-			return echo.NewHTTPError(http.StatusForbidden)
+		ErrorHandler: func(c *echo.Context, err error) error {
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		},
 	})
 	mw := []echo.MiddlewareFunc{noStore, sameOrigin(d.BaseURL), csrf}
-	setCookie := func(c echo.Context, val string, maxAge int) {
+	setCookie := func(c *echo.Context, val string, maxAge int) {
 		c.SetCookie(&http.Cookie{Name: name, Value: val, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
 	}
-	token := func(c echo.Context) string {
+	token := func(c *echo.Context) string {
 		if ck, err := c.Cookie(name); err == nil {
 			return ck.Value
 		}
 		return ""
 	}
 	// link: kind i — приглашение, r — сброс, c — подтверждение email. Cookie на час.
-	setLink := func(c echo.Context, kind, tok string, maxAge int) {
+	setLink := func(c *echo.Context, kind, tok string, maxAge int) {
 		val := ""
 		if tok != "" {
 			val = kind + "." + tok
 		}
 		c.SetCookie(&http.Cookie{Name: linkName, Value: val, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
 	}
-	link := func(c echo.Context, kind string) string {
+	link := func(c *echo.Context, kind string) string {
 		ck, err := c.Cookie(linkName)
 		if err != nil || len(ck.Value) < 3 || ck.Value[:2] != kind+"." {
 			return ""
 		}
 		return ck.Value[2:]
 	}
-	csrfTok := func(c echo.Context) string {
+	csrfTok := func(c *echo.Context) string {
 		t, _ := c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
 		return t
 	}
-	timeout := func(c echo.Context) (context.Context, context.CancelFunc) {
+	timeout := func(c *echo.Context) (context.Context, context.CancelFunc) {
 		// Метка устройства для новой сессии (вход, регистрация, смена пароля); полный UA не хранится.
 		return context.WithTimeout(viewer.WithDevice(c.Request().Context(), c.Request().UserAgent()), 10*time.Second)
 	}
-	ip := func(c echo.Context) string { return ipKey(c.Request(), d.TrustLoopbackProxy) }
+	ip := func(c *echo.Context) string { return ipKey(c.Request(), d.TrustLoopbackProxy) }
 	page := func(title string) view.Page { return view.Page{Title: title, Flags: vf} }
-	throttled := func(c echo.Context) {
+	throttled := func(c *echo.Context) {
 		c.Response().Header().Set("Retry-After", "900")
 	}
-	nextOf := func(c echo.Context) string {
+	nextOf := func(c *echo.Context) string {
 		n := c.FormValue("next")
 		if n == "" {
 			n = c.QueryParam("next")
@@ -166,12 +166,12 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		return ""
 	}
 
-	showLogin := func(c echo.Context, code int, f view.AccountForm) error {
+	showLogin := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
 		f.OpenReg = vf.OpenRegistration
 		return render(c, code, templates.AccountLogin(page("Вход"), f))
 	}
-	e.GET("/account/login", func(c echo.Context) error {
+	e.GET("/account/login", func(c *echo.Context) error {
 		if _, ok := viewerSession(c, d); ok {
 			return c.Redirect(http.StatusSeeOther, "/account")
 		}
@@ -188,7 +188,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return showLogin(c, http.StatusOK, f)
 	}, mw...)
-	e.POST("/account/login", func(c echo.Context) error {
+	e.POST("/account/login", func(c *echo.Context) error {
 		email, pass := c.FormValue("email"), c.FormValue("password")
 		if len(email) > 254 {
 			email = email[:254]
@@ -220,7 +220,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return c.Redirect(http.StatusSeeOther, "/")
 	}, mw...)
-	e.POST("/account/logout", func(c echo.Context) error {
+	e.POST("/account/logout", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		if err := v.Logout(ctx, token(c)); err != nil {
@@ -232,7 +232,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 
 	// Ссылки из писем: токен переносится в cookie, адрес без токена (не попадает в историю и Referer).
 	linkHandler := func(kind, to string) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			t := c.QueryParam("t")
 			if len(t) != 43 {
 				t = ""
@@ -245,11 +245,11 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	e.GET(viewer.ResetPath, linkHandler("r", "/account/password/reset"), noStore)
 	e.GET(viewer.ConfirmPath, linkHandler("c", "/account/email/confirm"), noStore)
 
-	showRegister := func(c echo.Context, code int, f view.AccountForm) error {
+	showRegister := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
 		return render(c, code, templates.AccountRegister(page("Регистрация"), f))
 	}
-	e.GET("/account/register", func(c echo.Context) error {
+	e.GET("/account/register", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		email, err := v.InviteEmail(ctx, link(c, "i"))
@@ -264,7 +264,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			return err
 		}
 	}, mw...)
-	e.POST("/account/register", func(c echo.Context) error {
+	e.POST("/account/register", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		tok := link(c, "i")
@@ -344,7 +344,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	// Подтверждение email (ADR 0018). GET ничего не меняет — только показывает кнопку: подтверждение
 	// и вход выполняет POST с CSRF-токеном. Иначе чужой сайт переходом по ссылке злоумышленника
 	// вошёл бы за посетителя в чужой аккаунт (login CSRF), а предпросмотр ссылки погасил бы её.
-	e.GET("/account/email/confirm", func(c echo.Context) error {
+	e.GET("/account/email/confirm", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		if err := v.CheckConfirm(ctx, link(c, "c")); errors.Is(err, viewer.ErrToken) {
@@ -355,7 +355,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return render(c, http.StatusOK, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{CSRF: csrfTok(c)}))
 	}, mw...)
-	e.POST("/account/email/confirm", func(c echo.Context) error {
+	e.POST("/account/email/confirm", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		tok := link(c, "c")
@@ -373,18 +373,18 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		setCookie(c, stok, 0)
 		return c.Redirect(http.StatusSeeOther, "/account?ok=confirmed")
 	}, mw...)
-	showResend := func(c echo.Context, code int, f view.AccountForm) error {
+	showResend := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
 		return render(c, code, templates.AccountConfirmResend(page("Подтверждение почты"), f))
 	}
-	e.GET("/account/confirm/resend", func(c echo.Context) error {
+	e.GET("/account/confirm/resend", func(c *echo.Context) error {
 		f := view.AccountForm{}
 		if c.QueryParam("ok") == "sent" {
 			f.Notice = "Если аккаунт ждёт подтверждения, мы отправили письмо со ссылкой."
 		}
 		return showResend(c, http.StatusOK, f)
 	}, mw...)
-	e.POST("/account/confirm/resend", func(c echo.Context) error {
+	e.POST("/account/confirm/resend", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		// Вошедший неподтверждённый — resend по сессии (без поля email).
@@ -410,14 +410,14 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		return c.Redirect(http.StatusSeeOther, "/account/confirm/resend?ok=sent")
 	}, mw...)
 
-	showForgot := func(c echo.Context, code int, f view.AccountForm) error {
+	showForgot := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
 		return render(c, code, templates.AccountForgot(page("Сброс пароля"), f))
 	}
-	e.GET("/account/password/forgot", func(c echo.Context) error {
+	e.GET("/account/password/forgot", func(c *echo.Context) error {
 		return showForgot(c, http.StatusOK, view.AccountForm{})
 	}, mw...)
-	e.POST("/account/password/forgot", func(c echo.Context) error {
+	e.POST("/account/password/forgot", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		err := v.RequestReset(ctx, c.FormValue("email"), ip(c))
@@ -432,11 +432,11 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		return showForgot(c, http.StatusOK, view.AccountForm{Notice: "Если такой аккаунт есть, на почту придёт письмо со ссылкой. Ссылка действует час."})
 	}, mw...)
 
-	showReset := func(c echo.Context, code int, f view.AccountForm) error {
+	showReset := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
 		return render(c, code, templates.AccountReset(page("Новый пароль"), f))
 	}
-	e.GET("/account/password/reset", func(c echo.Context) error {
+	e.GET("/account/password/reset", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		if err := v.CheckReset(ctx, link(c, "r")); errors.Is(err, viewer.ErrToken) {
@@ -446,7 +446,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return showReset(c, http.StatusOK, view.AccountForm{})
 	}, mw...)
-	e.POST("/account/password/reset", func(c echo.Context) error {
+	e.POST("/account/password/reset", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		err := v.ResetPassword(ctx, link(c, "r"), c.FormValue("password"), ip(c))
@@ -467,7 +467,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		return c.Redirect(http.StatusSeeOther, "/account/login?ok=reset")
 	}, mw...)
 
-	showHome := func(c echo.Context, code int, s viewer.Session, h view.AccountHome) error {
+	showHome := func(c *echo.Context, code int, s viewer.Session, h view.AccountHome) error {
 		h.CSRF, h.Email, h.Nickname, h.Confirmed = csrfTok(c), s.Email, s.Nickname, s.Confirmed
 		if h.NickInput == "" && code == http.StatusOK {
 			h.NickInput = s.Nickname
@@ -489,7 +489,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		pg.Viewer = displayName(s)
 		return render(c, code, templates.AccountHomePage(pg, h))
 	}
-	e.GET("/account", func(c echo.Context) error {
+	e.GET("/account", func(c *echo.Context) error {
 		s, ok := viewerSession(c, d)
 		if !ok {
 			return c.Redirect(http.StatusSeeOther, "/account/login")
@@ -521,7 +521,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return showHome(c, http.StatusOK, s, h)
 	}, mw...)
-	e.POST("/account/password", func(c echo.Context) error {
+	e.POST("/account/password", func(c *echo.Context) error {
 		s, ok := viewerSession(c, d)
 		if !ok {
 			return c.Redirect(http.StatusSeeOther, "/account/login")
@@ -548,8 +548,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	}, mw...)
 
 	// L3, этап 1 (ADR 0016): никнейм и свои сессии. Без сессии — на вход; владелец только из cookie.
-	withSession := func(f func(c echo.Context, s viewer.Session) error) echo.HandlerFunc {
-		return func(c echo.Context) error {
+	withSession := func(f func(c *echo.Context, s viewer.Session) error) echo.HandlerFunc {
+		return func(c *echo.Context) error {
 			s, ok := viewerSession(c, d)
 			if !ok {
 				setCookie(c, "", -1)
@@ -559,7 +559,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 	}
 	registerProgress(e, vf, d, mw, csrfTok)
-	e.POST("/account/nickname", withSession(func(c echo.Context, s viewer.Session) error {
+	e.POST("/account/nickname", withSession(func(c *echo.Context, s viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		in := c.FormValue("nickname")
@@ -580,7 +580,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return c.Redirect(http.StatusSeeOther, "/account?ok=nick")
 	}), mw...)
-	e.POST("/account/sessions/:id/revoke", withSession(func(c echo.Context, _ viewer.Session) error {
+	e.POST("/account/sessions/:id/revoke", withSession(func(c *echo.Context, _ viewer.Session) error {
 		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 		if err != nil || id <= 0 {
 			return c.Redirect(http.StatusSeeOther, "/account?e=session")
@@ -603,7 +603,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return c.Redirect(http.StatusSeeOther, "/account?ok=session")
 	}), mw...)
-	e.POST("/account/sessions/revoke-others", withSession(func(c echo.Context, _ viewer.Session) error {
+	e.POST("/account/sessions/revoke-others", withSession(func(c *echo.Context, _ viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		if _, err := v.RevokeOtherSessions(ctx, token(c)); err != nil && !errors.Is(err, viewer.ErrNoSession) {
@@ -611,7 +611,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return c.Redirect(http.StatusSeeOther, "/account?ok=others")
 	}), mw...)
-	e.POST("/account/logout-all", withSession(func(c echo.Context, _ viewer.Session) error {
+	e.POST("/account/logout-all", withSession(func(c *echo.Context, _ viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		if _, err := v.LogoutAll(ctx, token(c)); err != nil && !errors.Is(err, viewer.ErrNoSession) {
@@ -635,22 +635,22 @@ func displayName(s viewer.Session) string {
 var inviteStates = map[string]string{"open": "ждёт регистрации", "used": "использовано", "revoked": "отозвано", "expired": "истекло"}
 
 func registerAdminViewers(e *echo.Echo, k *adminKit,
-	h func(func(echo.Context, auth.Session) error) echo.HandlerFunc,
-	id func(echo.Context, string) (int64, error),
-	redirect func(echo.Context, string, string, string) error,
-	bar func(echo.Context, auth.Session, string) view.AdminBar,
+	h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc,
+	id func(*echo.Context, string) (int64, error),
+	redirect func(*echo.Context, string, string, string) error,
+	bar func(*echo.Context, auth.Session, string) view.AdminBar,
 	page func(string) view.Page,
-	reauth func(echo.Context, string) (bool, error),
+	reauth func(*echo.Context, string) (bool, error),
 ) {
 	av := k.d.AdminViewers
 	if av == nil {
 		return
 	}
-	actor := func(c echo.Context, s auth.Session) viewer.Actor {
+	actor := func(c *echo.Context, s auth.Session) viewer.Actor {
 		a := k.actor(c, s)
 		return viewer.Actor{ID: a.ID, Name: a.Name, IP: a.IP}
 	}
-	show := func(c echo.Context, s auth.Session, code int, m view.AdminViewers) error {
+	show := func(c *echo.Context, s auth.Session, code int, m view.AdminViewers) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		inv, err := av.Invites(ctx)
@@ -688,10 +688,10 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 		}
 		return render(c, code, templates.AdminViewersPage(page("Зрители"), m))
 	}
-	e.GET("/admin/viewers", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/viewers", h(func(c *echo.Context, s auth.Session) error {
 		return show(c, s, http.StatusOK, view.AdminViewers{})
 	}), k.mw...)
-	e.POST("/admin/viewers/invites", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/viewers/invites", h(func(c *echo.Context, s auth.Session) error {
 		// ADR 0021: приглашение выдаёт доступ к просмотру — повторный код до любых изменений.
 		if ok, err := reauth(c, "/admin/viewers"); !ok {
 			return err
@@ -712,7 +712,7 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 	}), k.mw...)
 	// code — действие требует повторного кода TOTP (ADR 0021).
 	act := func(do func(ctx context.Context, a viewer.Actor, id int64) error, ok string, code bool) echo.HandlerFunc {
-		return h(func(c echo.Context, s auth.Session) error {
+		return h(func(c *echo.Context, s auth.Session) error {
 			vid, err := id(c, "id")
 			if err != nil {
 				return err
@@ -748,7 +748,7 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 }
 
 // loginURL — вход зрителя с возвратом на текущую страницу.
-func loginURL(c echo.Context) string {
+func loginURL(c *echo.Context) string {
 	return "/account/login?" + url.Values{"next": {SafeNext(c.Request().URL.RequestURI())}}.Encode()
 }
 
@@ -756,7 +756,7 @@ func loginURL(c echo.Context) string {
 // показала «Аккаунт»/никнейм вместо «Войти» (ADR 0016). Персональная страница не кэшируется общими кэшами.
 func headerViewer(d Deps) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			p := c.Request().URL.Path
 			if c.Request().Method != http.MethodGet || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/admin") {
 				return next(c)

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 	"goanime/internal/ratelimit"
@@ -45,22 +45,22 @@ func registerEnroll(e *echo.Echo, k *adminKit) {
 		return
 	}
 	secure := k.d.SecureCookies
-	setCode := func(c echo.Context, v string, maxAge int) {
+	setCode := func(c *echo.Context, v string, maxAge int) {
 		c.SetCookie(&http.Cookie{Name: enrollCookie, Value: v, Path: enrollPath, MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 	}
-	code := func(c echo.Context) string {
+	code := func(c *echo.Context) string {
 		if ck, err := c.Cookie(enrollCookie); err == nil {
 			return ck.Value
 		}
 		return ""
 	}
 	pg := view.Page{Title: "Регистрация ключа доступа", Flags: k.vf}
-	showCode := func(c echo.Context, status int, msg string) error {
+	showCode := func(c *echo.Context, status int, msg string) error {
 		return render(c, status, templates.EnrollCode(pg, view.EnrollCode{CSRF: k.csrf(c), Error: msg}))
 	}
-	ipk := func(c echo.Context) string { return ipKey(c.Request(), k.d.TrustLoopbackProxy) }
+	ipk := func(c *echo.Context) string { return ipKey(c.Request(), k.d.TrustLoopbackProxy) }
 	// guard — лимит по адресу; false — ответ 429 уже отправлен.
-	guard := func(c echo.Context, ctx context.Context, asJSON bool) (bool, error) {
+	guard := func(c *echo.Context, ctx context.Context, asJSON bool) (bool, error) {
 		err := en.EnrollGuard(ctx, ipk(c))
 		if errors.Is(err, auth.ErrThrottled) {
 			slog.Warn("admin enroll throttled", "ip", ipk(c))
@@ -72,8 +72,8 @@ func registerEnroll(e *echo.Echo, k *adminKit) {
 		}
 		return err == nil, err
 	}
-	e.GET(enrollPath, func(c echo.Context) error { return showCode(c, http.StatusOK, "") }, k.mw...)
-	e.POST(enrollPath, func(c echo.Context) error {
+	e.GET(enrollPath, func(c *echo.Context) error { return showCode(c, http.StatusOK, "") }, k.mw...)
+	e.POST(enrollPath, func(c *echo.Context) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		if ok, err := guard(c, ctx, false); !ok {
@@ -93,8 +93,8 @@ func registerEnroll(e *echo.Echo, k *adminKit) {
 		return c.Redirect(http.StatusSeeOther, enrollPath+"/key")
 	}, k.mw...)
 	// withCode — действующий код из cookie; иначе cookie удаляется и форма кода.
-	withCode := func(asJSON bool, h func(c echo.Context, ctx context.Context, code string, u auth.EnrollUser) error) echo.HandlerFunc {
-		return func(c echo.Context) error {
+	withCode := func(asJSON bool, h func(c *echo.Context, ctx context.Context, code string, u auth.EnrollUser) error) echo.HandlerFunc {
+		return func(c *echo.Context) error {
 			ctx, cancel := k.timeout(c)
 			defer cancel()
 			if ok, err := guard(c, ctx, asJSON); !ok {
@@ -118,14 +118,14 @@ func registerEnroll(e *echo.Echo, k *adminKit) {
 			return h(c, ctx, v, u)
 		}
 	}
-	keyPage := func(c echo.Context, status int, u auth.EnrollUser, m view.EnrollKey) error {
+	keyPage := func(c *echo.Context, status int, u auth.EnrollUser, m view.EnrollKey) error {
 		m.CSRF, m.Username, m.Expires = k.csrf(c), u.Username, fmtTime(u.Expires)+" UTC"
 		return render(c, status, templates.EnrollKey(pg, m))
 	}
-	e.GET(enrollPath+"/key", withCode(false, func(c echo.Context, _ context.Context, _ string, u auth.EnrollUser) error {
+	e.GET(enrollPath+"/key", withCode(false, func(c *echo.Context, _ context.Context, _ string, u auth.EnrollUser) error {
 		return keyPage(c, http.StatusOK, u, view.EnrollKey{Error: enrollErrors[c.QueryParam("e")]})
 	}), k.mw...)
-	e.POST(enrollPath+"/options", withCode(true, func(c echo.Context, ctx context.Context, v string, _ auth.EnrollUser) error {
+	e.POST(enrollPath+"/options", withCode(true, func(c *echo.Context, ctx context.Context, v string, _ auth.EnrollUser) error {
 		b, err := en.EnrollOptions(ctx, v)
 		switch {
 		case errors.Is(err, auth.ErrPasskeyLimit):
@@ -137,7 +137,7 @@ func registerEnroll(e *echo.Echo, k *adminKit) {
 		}
 		return jsonOptions(c, b)
 	}), k.mw...)
-	e.POST(enrollPath+"/key", withCode(false, func(c echo.Context, ctx context.Context, v string, u auth.EnrollUser) error {
+	e.POST(enrollPath+"/key", withCode(false, func(c *echo.Context, ctx context.Context, v string, u auth.EnrollUser) error {
 		body := c.FormValue("credential")
 		if len(body) > auth.PasskeyBodyMax {
 			body = ""

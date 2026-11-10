@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
@@ -131,18 +131,18 @@ func loadSource(ctx context.Context, am AdminMedia, episodeID int64) view.AdminS
 }
 
 func registerAdminMedia(e *echo.Echo, k *adminKit,
-	h func(func(echo.Context, auth.Session) error) echo.HandlerFunc,
-	id func(echo.Context, string) (int64, error),
+	h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc,
+	id func(*echo.Context, string) (int64, error),
 	notFound func(error) error,
-	redirect func(echo.Context, string, string, string) error,
-	bar func(echo.Context, auth.Session, string) view.AdminBar,
+	redirect func(*echo.Context, string, string, string) error,
+	bar func(*echo.Context, auth.Session, string) view.AdminBar,
 	page func(string) view.Page,
 ) {
 	am := k.d.AdminMedia
 	if am == nil {
 		return
 	}
-	e.GET("/admin/media", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/media", h(func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		failed := c.QueryParam("state") == "failed"
@@ -166,7 +166,7 @@ func registerAdminMedia(e *echo.Echo, k *adminKit,
 		return render(c, http.StatusOK, templates.AdminMedia(page(title), m))
 	}), k.mw...)
 	action := func(do func(ctx context.Context, a manage.Actor, id int64) (int64, error), ok string) echo.HandlerFunc {
-		return h(func(c echo.Context, s auth.Session) error {
+		return h(func(c *echo.Context, s auth.Session) error {
 			jid, err := id(c, "id")
 			if err != nil {
 				return err

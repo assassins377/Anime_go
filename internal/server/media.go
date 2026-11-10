@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 // PosterPrefix — URL постеров. Файлы отдаёт приложение за ageGate (ADR 0001), не Caddy.
@@ -33,7 +33,7 @@ func registerPosters(e *echo.Echo, dir string, uploads *os.Root) {
 			root = r
 		}
 	}
-	e.GET(PosterPrefix+"*", func(c echo.Context) error {
+	e.GET(PosterPrefix+"*", func(c *echo.Context) error {
 		req := c.Request()
 		name := strings.TrimPrefix(req.URL.Path, PosterPrefix)
 		// RawPath задаётся, только если в пути были экранированные символы — для имени постера они не нужны.
@@ -42,7 +42,7 @@ func registerPosters(e *echo.Echo, dir string, uploads *os.Root) {
 			src = uploads
 		}
 		if src == nil || req.URL.RawPath != "" || !posterName.MatchString(name) {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		f, err := src.Open(name)
 		if err != nil && src == uploads && errors.Is(err, fs.ErrNotExist) && path.Ext(name) == ".webp" {
@@ -51,14 +51,14 @@ func registerPosters(e *echo.Echo, dir string, uploads *os.Root) {
 		}
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
-				return echo.NewHTTPError(http.StatusNotFound)
+				return echo.NewHTTPError(http.StatusNotFound, "")
 			}
-			return echo.NewHTTPError(http.StatusNotFound) // в т.ч. выход симлинка за корень
+			return echo.NewHTTPError(http.StatusNotFound, "") // в т.ч. выход симлинка за корень
 		}
 		defer f.Close()
 		st, err := f.Stat()
 		if err != nil || !st.Mode().IsRegular() {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		h := c.Response().Header()
 		h.Set("Content-Type", posterTypes[path.Ext(name)])

@@ -91,7 +91,7 @@ func TestAdminRouteCapsComplete(t *testing.T) {
 		d.AdminRights = &fakeAdminRights{}
 		fullAdminDeps(&d)
 		return d
-	}()).Routes() {
+	}()).Router().Routes() {
 		key := r.Method + " " + r.Path
 		if !strings.HasPrefix(r.Path, "/admin") || isPreMFA(key) {
 			continue

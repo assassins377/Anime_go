@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 func scrape(t *testing.T, r *Registry) string {
@@ -24,7 +24,7 @@ func scrape(t *testing.T, r *Registry) string {
 
 func TestNormalizedLabels(t *testing.T) {
 	e := echo.New()
-	e.GET("/anime/:slug", func(c echo.Context) error { return c.NoContent(200) })
+	e.GET("/anime/:slug", func(c *echo.Context) error { return c.NoContent(200) })
 	r := New()
 	r.SetRoutes(e)
 	r.Observe("/anime/:slug", http.MethodGet, 200, 3*time.Millisecond)

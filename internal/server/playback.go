@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/geoip"
 	"goanime/internal/hls"
@@ -59,7 +59,7 @@ var hlsKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // viewer — кто может смотреть: зритель с действующей сессией (ADR 0014) или администратор
 // с подтверждённым вторым фактором. Проверка на каждом запросе: выход, отзыв сессии, блокировка
 // учётки и истечение срока действуют сразу. who — ключ лимита частоты (v:<id> / a:<id>).
-func viewerOK(c echo.Context, d Deps) (who string, ok bool) {
+func viewerOK(c *echo.Context, d Deps) (who string, ok bool) {
 	if d.Admin == nil {
 		return "", false
 	}
@@ -93,17 +93,17 @@ func registerHLS(e *echo.Echo, d Deps) {
 	if d.Admin == nil {
 		return
 	}
-	e.GET(HLSPrefix+":episode/*", func(c echo.Context) error {
+	e.GET(HLSPrefix+":episode/*", func(c *echo.Context) error {
 		h := c.Response().Header()
 		// Ни общий кэш, ни браузер не хранят ответ: доступ проверяется заново на каждый запрос.
 		h.Set("Cache-Control", "private, no-store")
 		h.Add("Vary", "Cookie")
 		if !playbackOn(d) {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		who, ok := viewerOK(c, d)
 		if !ok {
-			return echo.NewHTTPError(http.StatusForbidden)
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		}
 		req := c.Request()
 		// Лимит частоты на учётку и на адрес (ADR 0014): защита от выкачивания и перебора.
@@ -112,31 +112,31 @@ func registerHLS(e *echo.Echo, d Deps) {
 			ok2, wait2 := l.Allow("ip:" + ipKey(req, d.TrustLoopbackProxy))
 			if !ok1 || !ok2 {
 				h.Set("Retry-After", ratelimit.RetryAfterSeconds(max(wait1, wait2)))
-				return echo.NewHTTPError(http.StatusTooManyRequests)
+				return echo.NewHTTPError(http.StatusTooManyRequests, "")
 			}
 		}
 		id, err := strconv.ParseInt(c.Param("episode"), 10, 64)
 		name := c.Param("*")
 		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != c.Param("episode") || req.URL.RawPath != "" || !hlsFile.MatchString(name) {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
 		key, err := d.Playback.PlayableHLS(ctx, id, viewerCountry(req, d))
 		cancel()
 		if errors.Is(err, manage.ErrNotFound) || (err == nil && !hlsKeyRe.MatchString(key)) {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		if err != nil {
 			return err
 		}
 		f, err := d.HLS.Open(key + "/" + name) // os.Root: симлинки и «..» за пределы каталога не открываются
 		if err != nil {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		defer f.Close()
 		st, err := f.Stat()
 		if err != nil || !st.Mode().IsRegular() {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		h.Set("Content-Type", hlsTypes[path.Ext(name)])
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -148,7 +148,7 @@ func registerHLS(e *echo.Echo, d Deps) {
 }
 
 // playerFor — блок плеера на странице серии; страница при этом не кэшируется общими кэшами.
-func playerFor(c echo.Context, d Deps, episodeID int64) view.Player {
+func playerFor(c *echo.Context, d Deps, episodeID int64) view.Player {
 	if d.Admin == nil {
 		return view.Player{}
 	}

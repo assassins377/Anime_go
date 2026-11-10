@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/ratelimit"
 	"goanime/internal/viewer"
@@ -50,7 +50,7 @@ func strictSameOrigin(r *http.Request, baseURL string) bool {
 	return err == nil && b.Host != "" && u.Scheme+"://"+u.Host == b.Scheme+"://"+b.Host
 }
 
-func viewerToken(c echo.Context, d Deps) string {
+func viewerToken(c *echo.Context, d Deps) string {
 	if ck, err := c.Cookie(viewerCookieName(d.SecureCookies)); err == nil {
 		return ck.Value
 	}
@@ -59,58 +59,58 @@ func viewerToken(c echo.Context, d Deps) string {
 
 // registerProgress — сохранение позиции (JSON-клиент player.js) и страница истории.
 // mw — общий набор /account (no-store, Origin, CSRF) для формы очистки.
-func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareFunc, csrfTok func(echo.Context) string) {
+func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareFunc, csrfTok func(*echo.Context) string) {
 	w := d.Watch
 	if w == nil {
 		return
 	}
-	e.POST(ProgressPrefix+":episode", func(c echo.Context) error {
+	e.POST(ProgressPrefix+":episode", func(c *echo.Context) error {
 		h := c.Response().Header()
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 		req := c.Request()
 		if !strictSameOrigin(req, d.BaseURL) || req.Header.Get(progressHeader) != "1" {
-			return echo.NewHTTPError(http.StatusForbidden)
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		}
 		if !playbackOn(d) {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		s, ok := viewerSession(c, d)
 		// Как выдача HLS (viewerOK): неподтверждённый зритель видео не смотрит и прогресс не пишет.
 		if !ok || !s.Confirmed {
-			return echo.NewHTTPError(http.StatusForbidden)
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		}
 		if l := d.HLSLimiter; l != nil {
 			if ok, wait := l.Allow(fmt.Sprintf("p:%d", s.UserID)); !ok {
 				h.Set("Retry-After", ratelimit.RetryAfterSeconds(wait))
-				return echo.NewHTTPError(http.StatusTooManyRequests)
+				return echo.NewHTTPError(http.StatusTooManyRequests, "")
 			}
 		}
 		id, err := strconv.ParseInt(c.Param("episode"), 10, 64)
 		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != c.Param("episode") {
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		}
 		pos, err1 := strconv.Atoi(c.FormValue("pos"))
 		dur, err2 := strconv.Atoi(c.FormValue("dur"))
 		if err1 != nil || err2 != nil {
-			return echo.NewHTTPError(http.StatusBadRequest)
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		}
 		ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
 		defer cancel()
 		switch err := w.SaveProgress(ctx, viewerToken(c, d), id, pos, dur, viewerCountry(req, d)); {
 		case errors.Is(err, viewer.ErrProgress):
-			return echo.NewHTTPError(http.StatusBadRequest)
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		case errors.Is(err, viewer.ErrNotFound):
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		case errors.Is(err, viewer.ErrNoSession):
-			return echo.NewHTTPError(http.StatusForbidden)
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		case err != nil:
 			return err
 		}
 		return c.NoContent(http.StatusNoContent)
 	})
 
-	show := func(c echo.Context, s viewer.Session, notice string) error {
+	show := func(c *echo.Context, s viewer.Session, notice string) error {
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
 		defer cancel()
 		items, err := w.History(ctx, viewerToken(c, d))
@@ -135,7 +135,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		pg := view.Page{Title: "История просмотра", Flags: vf, Viewer: displayName(s)}
 		return render(c, http.StatusOK, templates.HistoryPage(pg, hp))
 	}
-	e.GET("/account/history", func(c echo.Context) error {
+	e.GET("/account/history", func(c *echo.Context) error {
 		s, ok := viewerSession(c, d)
 		if !ok {
 			return c.Redirect(http.StatusSeeOther, "/account/login?next=%2Faccount%2Fhistory")
@@ -146,7 +146,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		}
 		return show(c, s, notice)
 	}, mw...)
-	e.POST("/account/history/clear", func(c echo.Context) error {
+	e.POST("/account/history/clear", func(c *echo.Context) error {
 		if _, ok := viewerSession(c, d); !ok {
 			return c.Redirect(http.StatusSeeOther, "/account/login")
 		}
@@ -160,7 +160,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 }
 
 // resumeFor — позиция продолжения для зрителя (не администратора); ошибка — с начала.
-func resumeFor(c echo.Context, d Deps, episodeID int64) (resume int, save string) {
+func resumeFor(c *echo.Context, d Deps, episodeID int64) (resume int, save string) {
 	if d.Watch == nil {
 		return 0, ""
 	}

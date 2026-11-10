@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
@@ -60,14 +60,14 @@ func rightsRow(r db.AdminListRightsRow) view.AdminRightsRow {
 	return it
 }
 
-func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, auth.Session) error) echo.HandlerFunc,
-	id func(echo.Context, string) (int64, error), notFound func(error) error, redirect func(echo.Context, string, string, string) error,
-	reauth func(echo.Context, string) (bool, error), bar func(echo.Context, auth.Session, string) view.AdminBar, page func(string) view.Page) {
+func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc,
+	id func(*echo.Context, string) (int64, error), notFound func(error) error, redirect func(*echo.Context, string, string, string) error,
+	reauth func(*echo.Context, string) (bool, error), bar func(*echo.Context, auth.Session, string) view.AdminBar, page func(string) view.Page) {
 	ar, mc := k.d.AdminRights, k.d.AdminCatalog
 	if ar == nil {
 		return
 	}
-	show := func(c echo.Context, s auth.Session, aid int64, code int, f view.AdminRightsForm, bad map[string]string) error {
+	show := func(c *echo.Context, s auth.Session, aid int64, code int, f view.AdminRightsForm, bad map[string]string) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		a, _, err := mc.Anime(ctx, aid)
@@ -95,14 +95,14 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 		}
 		return render(c, code, templates.AdminRightsPage(page("Права: "+a.Title), m))
 	}
-	e.GET("/admin/anime/:id/rights", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/anime/:id/rights", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
 		}
 		return show(c, s, aid, http.StatusOK, view.AdminRightsForm{Basis: "own", State: "approved", Territories: "WW", Uses: map[string]bool{"stream": true}}, nil)
 	}), k.mw...)
-	e.POST("/admin/anime/:id/rights", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/anime/:id/rights", h(func(c *echo.Context, s auth.Session) error {
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -117,7 +117,7 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 				return err
 			}
 		}
-		fv, _ := c.FormParams()
+		fv, _ := c.FormValues()
 		in := manage.RightsInput{Episode: c.FormValue("episode"), Basis: c.FormValue("basis"), Holder: c.FormValue("holder"),
 			ContractRef: c.FormValue("contract_ref"), Territories: c.FormValue("territories"), Uses: fv["uses"],
 			ValidFrom: c.FormValue("valid_from"), ValidUntil: c.FormValue("valid_until"), State: c.FormValue("state"), Note: c.FormValue("note")}
@@ -140,7 +140,7 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 	}), k.mw...)
 	// Подтверждение — с кодом (ADR 0021: открывает публикацию и просмотр); отклонение — с причиной; отзыв — с причиной и кодом.
 	move := func(t manage.RightsTransition) echo.HandlerFunc {
-		return h(func(c echo.Context, s auth.Session) error {
+		return h(func(c *echo.Context, s auth.Session) error {
 			rid, err := id(c, "id")
 			if err != nil {
 				return err

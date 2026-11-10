@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"goanime/internal/auth"
 	"goanime/internal/ratelimit"
@@ -66,18 +66,18 @@ func ipKey(r *http.Request, trustProxy bool) string {
 func sameOrigin(baseURL string) echo.MiddlewareFunc {
 	base, _ := url.Parse(baseURL)
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			r := c.Request()
 			if r.Method == http.MethodGet {
 				return next(c)
 			}
 			if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" && s != "none" {
-				return echo.NewHTTPError(http.StatusForbidden)
+				return echo.NewHTTPError(http.StatusForbidden, "")
 			}
 			if o := r.Header.Get("Origin"); o != "" {
 				u, err := url.Parse(o)
 				if err != nil || u.Host == "" || (u.Host != r.Host && (base == nil || u.Scheme+"://"+u.Host != base.Scheme+"://"+base.Host)) {
-					return echo.NewHTTPError(http.StatusForbidden)
+					return echo.NewHTTPError(http.StatusForbidden, "")
 				}
 			}
 			return next(c)
@@ -86,7 +86,7 @@ func sameOrigin(baseURL string) echo.MiddlewareFunc {
 }
 
 func noStore(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		h := c.Response().Header()
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Robots-Tag", "noindex, nofollow")
@@ -109,27 +109,27 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		CookieSecure:   secure,
 		CookieSameSite: http.SameSiteStrictMode,
 		CookieMaxAge:   3600,
-		ErrorHandler: func(error, echo.Context) error {
-			return echo.NewHTTPError(http.StatusForbidden)
+		ErrorHandler: func(c *echo.Context, err error) error {
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		},
 	})
-	setCookie := func(c echo.Context, v string, maxAge int) {
+	setCookie := func(c *echo.Context, v string, maxAge int) {
 		c.SetCookie(&http.Cookie{Name: name, Value: v, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
 	}
-	token := func(c echo.Context) string {
+	token := func(c *echo.Context) string {
 		if ck, err := c.Cookie(name); err == nil {
 			return ck.Value
 		}
 		return ""
 	}
-	csrfTok := func(c echo.Context) string {
+	csrfTok := func(c *echo.Context) string {
 		t, _ := c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
 		return t
 	}
-	timeout := func(c echo.Context) (context.Context, context.CancelFunc) {
+	timeout := func(c *echo.Context) (context.Context, context.CancelFunc) {
 		return context.WithTimeout(c.Request().Context(), 5*time.Second)
 	}
-	session := func(c echo.Context) (auth.Session, bool, error) {
+	session := func(c *echo.Context) (auth.Session, bool, error) {
 		tok := token(c)
 		if tok == "" {
 			return auth.Session{}, false, nil
@@ -144,13 +144,13 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		return s, err == nil, err
 	}
 	page := view.Page{Title: "Вход", Flags: vf}
-	showLogin := func(c echo.Context, code int, msg, user string) error {
+	showLogin := func(c *echo.Context, code int, msg, user string) error {
 		return render(c, code, templates.Login(page, view.LoginPage{CSRF: csrfTok(c), Error: msg, Username: user}))
 	}
 	k := &adminKit{d: d, vf: vf, a: a, csrf: csrfTok, token: token, setCookie: setCookie, showLogin: showLogin, timeout: timeout}
 	// Middleware на каждом маршруте (не Group: группа с middleware перехватила бы 404 всего сайта).
 	mw := []echo.MiddlewareFunc{noStore, sameOrigin(d.BaseURL), csrf}
-	e.GET("/login", func(c echo.Context) error {
+	e.GET("/login", func(c *echo.Context) error {
 		if _, ok, err := session(c); err != nil {
 			return err
 		} else if ok {
@@ -158,7 +158,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return showLogin(c, http.StatusOK, "", "")
 	}, mw...)
-	e.POST("/login", func(c echo.Context) error {
+	e.POST("/login", func(c *echo.Context) error {
 		user, pass := c.FormValue("username"), c.FormValue("password")
 		if len(user) > 64 {
 			user = user[:64]
@@ -187,7 +187,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		k.logAuth(c, tok, "auth.login")
 		return c.Redirect(http.StatusSeeOther, "/admin")
 	}, mw...)
-	e.POST("/logout", func(c echo.Context) error {
+	e.POST("/logout", func(c *echo.Context) error {
 		k.logAuth(c, token(c), "auth.logout")
 		ctx, cancel := timeout(c)
 		defer cancel()
@@ -205,8 +205,8 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		return "/admin/totp/setup"
 	}
 	// withSession: нет сессии → /login; mfa=true — нужна повышенная сессия, mfa=false — ещё не повышенная.
-	withSession := func(mfa bool, h func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
-		return func(c echo.Context) error {
+	withSession := func(mfa bool, h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc {
+		return func(c *echo.Context) error {
 			s, ok, err := session(c)
 			if err != nil {
 				return err
@@ -229,7 +229,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 			return h(c, s)
 		}
 	}
-	codeErr := func(c echo.Context, err error, show func(code int, msg string) error) error {
+	codeErr := func(c *echo.Context, err error, show func(code int, msg string) error) error {
 		switch {
 		case errors.Is(err, auth.ErrThrottled):
 			setCookie(c, "", -1)
@@ -247,7 +247,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return err
 	}
-	verifyPage := func(c echo.Context, code int, msg string) error {
+	verifyPage := func(c *echo.Context, code int, msg string) error {
 		v := view.TOTPVerify{CSRF: csrfTok(c), Error: msg}
 		if d.Passkeys != nil {
 			ctx, cancel := timeout(c)
@@ -257,13 +257,13 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return render(c, code, templates.TOTPVerify(view.Page{Title: "Код подтверждения", Flags: vf}, v))
 	}
-	e.GET("/admin/totp", withSession(false, func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/totp", withSession(false, func(c *echo.Context, s auth.Session) error {
 		if !s.HasTOTP {
 			return c.Redirect(http.StatusSeeOther, "/admin/totp/setup")
 		}
 		return verifyPage(c, http.StatusOK, "")
 	}), mw...)
-	e.POST("/admin/totp", withSession(false, func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/totp", withSession(false, func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		ntok, err := a.VerifyMFA(ctx, token(c), c.FormValue("code"))
@@ -279,7 +279,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		k.logAuth(c, ntok, "auth.mfa")
 		return c.Redirect(http.StatusSeeOther, "/admin")
 	}), mw...)
-	setupPage := func(c echo.Context, code int, msg string) error {
+	setupPage := func(c *echo.Context, code int, msg string) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		en, err := a.BeginEnroll(ctx, token(c))
@@ -292,13 +292,13 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return render(c, code, templates.TOTPSetup(view.Page{Title: "Настройка входа по коду", Flags: vf}, view.TOTPSetup{CSRF: csrfTok(c), Error: msg, Secret: en.Secret, QR: qr}))
 	}
-	e.GET("/admin/totp/setup", withSession(false, func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/totp/setup", withSession(false, func(c *echo.Context, s auth.Session) error {
 		if s.HasTOTP {
 			return c.Redirect(http.StatusSeeOther, "/admin/totp")
 		}
 		return setupPage(c, http.StatusOK, "")
 	}), mw...)
-	e.POST("/admin/totp/setup", withSession(false, func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/totp/setup", withSession(false, func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		ntok, codes, err := a.CompleteEnroll(ctx, token(c), c.FormValue("code"))
@@ -311,10 +311,10 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		return render(c, http.StatusOK, templates.RecoveryCodes(view.Page{Title: "Коды восстановления", Flags: vf}, view.RecoveryCodes{Codes: codes}))
 	}), mw...)
 	k.mw = mw
-	k.withMFA = func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc { return withSession(true, h) }
+	k.withMFA = func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc { return withSession(true, h) }
 	// Ключ доступа — альтернатива коду на этом же шаге (ADR 0023); TOTP остаётся.
-	registerPasskeys(e, k, func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
-		return withSession(false, func(c echo.Context, s auth.Session) error {
+	registerPasskeys(e, k, func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc {
+		return withSession(false, func(c *echo.Context, s auth.Session) error {
 			if !s.HasTOTP {
 				return c.Redirect(http.StatusSeeOther, "/admin/totp/setup")
 			}

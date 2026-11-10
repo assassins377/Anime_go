@@ -15,10 +15,11 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"goanime/internal/catalog"
+	"goanime/internal/config"
 	"goanime/internal/flags"
 	"goanime/internal/geoip"
 	"goanime/internal/logsafe"
@@ -162,9 +163,7 @@ func New(d Deps) *echo.Echo {
 	}
 	vf := ViewFlags(d.Flags)
 	e := echo.New()
-	e.HideBanner = true
-	e.Logger.SetOutput(logsafe.Writer(os.Stderr)) // журнал Echo без адресов email (L3 O2)
-	e.HidePort = true
+	e.Logger = logsafe.New(os.Stderr, slog.LevelInfo) // журнал Echo без адресов email (L3 O2)
 	e.Pre(headAsGet)
 	if d.Metrics != nil {
 		e.Use(d.Metrics.Middleware)
@@ -174,7 +173,11 @@ func New(d Deps) *echo.Echo {
 	// Заголовки безопасности — раньше BodyLimit: страница ошибки 413 тоже отдаётся с CSP и запретом фреймов.
 	e.Use(securityHeaders(d.HSTS))
 	// Загрузка постера (админка) — свой предел (posterLimit), остальное — общий BodyLimit.
-	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{Limit: d.BodyLimit, Skipper: isPosterUpload}))
+	limit, err := config.BodyLimitBytes(d.BodyLimit)
+	if err != nil {
+		panic(err)
+	}
+	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{LimitBytes: limit, Skipper: isPosterUpload}))
 	e.Use(ageGate)
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
 		e.Use(headerViewer(d))
@@ -182,12 +185,12 @@ func New(d Deps) *echo.Echo {
 	e.HTTPErrorHandler = errorHandler(vf)
 
 	// Liveness — только «процесс отвечает»: без БД и внешних сервисов, чтобы их сбой не вызывал перезапусков.
-	e.GET("/livez", func(c echo.Context) error {
+	e.GET("/livez", func(c *echo.Context) error {
 		probeHeaders(c)
 		return c.String(http.StatusOK, "ok")
 	})
 	// Readiness — БД (единственная критическая зависимость публичных страниц), не дольше 2 с; без деталей ошибки.
-	e.GET("/readyz", func(c echo.Context) error {
+	e.GET("/readyz", func(c *echo.Context) error {
 		probeHeaders(c)
 		if d.DB == nil {
 			return c.String(http.StatusServiceUnavailable, "db not configured")
@@ -200,7 +203,7 @@ func New(d Deps) *echo.Echo {
 		}
 		return c.String(http.StatusOK, "ok")
 	})
-	e.GET("/", func(c echo.Context) error {
+	e.GET("/", func(c *echo.Context) error {
 		var h view.Home
 		if d.Home != nil {
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
@@ -216,17 +219,17 @@ func New(d Deps) *echo.Echo {
 		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf, Section: "home"}, h))
 	})
 	// listing: каталог, поиск, жанр и год. fix задаёт фильтр из пути.
-	listing := func(action string, fix func(c echo.Context, q *catalog.Query) (string, error)) echo.HandlerFunc {
-		return func(c echo.Context) error {
+	listing := func(action string, fix func(c *echo.Context, q *catalog.Query) (string, error)) echo.HandlerFunc {
+		return func(c *echo.Context) error {
 			if d.ListLimiter != nil {
 				if ok, wait := d.ListLimiter.Allow(ratelimit.ClientIP(c.Request(), d.TrustLoopbackProxy)); !ok {
 					c.Response().Header().Set("Retry-After", ratelimit.RetryAfterSeconds(wait))
-					return echo.NewHTTPError(http.StatusTooManyRequests)
+					return echo.NewHTTPError(http.StatusTooManyRequests, "")
 				}
 			}
 			q, err := catalog.Parse(c.QueryParams())
 			if err != nil {
-				return echo.NewHTTPError(http.StatusBadRequest)
+				return echo.NewHTTPError(http.StatusBadRequest, "")
 			}
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
@@ -257,15 +260,15 @@ func New(d Deps) *echo.Echo {
 			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf, Section: section}, cp))
 		}
 	}
-	notFound := echo.NewHTTPError(http.StatusNotFound)
+	notFound := echo.NewHTTPError(http.StatusNotFound, "")
 	pageErr := func(err error) error {
 		if errors.Is(err, catalog.ErrNotFound) {
 			return notFound
 		}
 		return err
 	}
-	withPages := func(h func(c echo.Context, ctx context.Context, p PagesLoader) error) echo.HandlerFunc {
-		return func(c echo.Context) error {
+	withPages := func(h func(c *echo.Context, ctx context.Context, p PagesLoader) error) echo.HandlerFunc {
+		return func(c *echo.Context) error {
 			if d.Pages == nil {
 				return notFound
 			}
@@ -276,14 +279,14 @@ func New(d Deps) *echo.Echo {
 	}
 	e.GET("/catalog", listing("/catalog", nil))
 	e.GET("/search", listing("/search", nil))
-	e.GET("/genres", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
+	e.GET("/genres", withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
 		gs, err := p.Genres(ctx)
 		if err != nil {
 			return err
 		}
 		return render(c, http.StatusOK, templates.Genres(view.Page{Title: "Жанры", Flags: vf, Section: "genres"}, gs))
 	}))
-	e.GET("/genres/:slug", listing("/catalog", func(c echo.Context, q *catalog.Query) (string, error) {
+	e.GET("/genres/:slug", listing("/catalog", func(c *echo.Context, q *catalog.Query) (string, error) {
 		slug := c.Param("slug")
 		if !catalog.ValidGenreSlug(slug) || d.Pages == nil {
 			return "", notFound
@@ -297,7 +300,7 @@ func New(d Deps) *echo.Echo {
 		q.Genre = slug
 		return "Жанр: " + name, nil
 	}))
-	e.GET("/years/:year", listing("/catalog", func(c echo.Context, q *catalog.Query) (string, error) {
+	e.GET("/years/:year", listing("/catalog", func(c *echo.Context, q *catalog.Query) (string, error) {
 		y, ok := catalog.ParseIntStrict(c.Param("year"), catalog.MinYear, catalog.MaxYear)
 		if !ok {
 			return "", notFound
@@ -305,7 +308,7 @@ func New(d Deps) *echo.Echo {
 		q.Year = y
 		return "Аниме " + c.Param("year") + " года", nil
 	}))
-	e.GET("/anime/:slug", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
+	e.GET("/anime/:slug", withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
 		if !catalog.ValidAnimeSlug(slug) {
 			return notFound
@@ -316,7 +319,7 @@ func New(d Deps) *echo.Echo {
 		}
 		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
 	}))
-	e.GET("/anime/:slug/episodes/:n", withPages(func(c echo.Context, ctx context.Context, p PagesLoader) error {
+	e.GET("/anime/:slug/episodes/:n", withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
 		n, ok := catalog.ParseIntStrict(c.Param("n"), 1, 10000)
 		if !catalog.ValidAnimeSlug(slug) || !ok {
@@ -331,7 +334,7 @@ func New(d Deps) *echo.Echo {
 	}))
 	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
 		kind, t := path[1:], title
-		e.GET(path, func(c echo.Context) error {
+		e.GET(path, func(c *echo.Context) error {
 			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf, Indexable: true, Description: legalDesc[path]}, kind, d.ContactEmail))
 		})
 	}
@@ -350,13 +353,13 @@ func New(d Deps) *echo.Echo {
 }
 
 // probeHeaders: ответы проб не кэшируются и не индексируются.
-func probeHeaders(c echo.Context) {
+func probeHeaders(c *echo.Context) {
 	h := c.Response().Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Robots-Tag", "noindex")
 }
 
-func render(c echo.Context, code int, t templ.Component) error {
+func render(c *echo.Context, code int, t templ.Component) error {
 	// Рендер в буфер: ошибка шаблона превращается в 500, а не в обрезанную страницу с 200.
 	var buf bytes.Buffer
 	if err := t.Render(c.Request().Context(), &buf); err != nil {
@@ -367,11 +370,11 @@ func render(c echo.Context, code int, t templ.Component) error {
 
 // headAsGet обслуживает HEAD обработчиками GET без тела ответа (мониторинг, краулеры, кэши).
 func headAsGet(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		r := c.Request()
 		if r.Method == http.MethodHead {
 			r.Method = http.MethodGet
-			c.Response().Writer = headWriter{c.Response().Writer}
+			c.SetResponse(headWriter{c.Response()})
 		}
 		return next(c)
 	}
@@ -381,19 +384,24 @@ type headWriter struct{ http.ResponseWriter }
 
 func (w headWriter) Write(b []byte) (int, error) { return len(b), nil }
 
+// Unwrap сохраняет цепочку до *echo.Response (статус, Committed) для обработчика ошибок и метрик.
+func (w headWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // errorHandler отдаёт HTML-страницы 404/405/500 без внутренних деталей.
 func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
-	return func(err error, c echo.Context) {
-		if c.Response().Committed {
+	return func(c *echo.Context, err error) {
+		if resp, _ := echo.UnwrapResponse(c.Response()); resp != nil && resp.Committed {
 			return
 		}
-		code := http.StatusInternalServerError
-		var he *echo.HTTPError
-		if errors.As(err, &he) {
-			code = he.Code
-		} else if dbUnavailable(err) {
-			code = http.StatusServiceUnavailable
-			c.Response().Header().Set("Retry-After", RetryAfterSeconds)
+		// StatusCode покрывает и *HTTPError, и сторожевые ErrNotFound/ErrMethodNotAllowed роутера v5.
+		code := echo.StatusCode(err)
+		if code == 0 {
+			if dbUnavailable(err) {
+				code = http.StatusServiceUnavailable
+				c.Response().Header().Set("Retry-After", RetryAfterSeconds)
+			} else {
+				code = http.StatusInternalServerError
+			}
 		}
 		title, msg := "Ошибка сервера", "Что-то пошло не так. Попробуйте позже."
 		switch code {
@@ -434,7 +442,7 @@ const PermissionsPolicy = "camera=(), microphone=(), geolocation=(), payment=(),
 // (TLS напрямую или X-Forwarded-Proto от Caddy; приложение слушает только 127.0.0.1).
 func securityHeaders(hsts bool) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			h := c.Response().Header()
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -454,7 +462,7 @@ func securityHeaders(hsts bool) echo.MiddlewareFunc {
 
 // staticCacheControl: версионированные ресурсы (/static/...?v=хеш) кэшируются надолго, прочие — с ревалидацией.
 func staticCacheControl(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		if strings.HasPrefix(c.Request().URL.Path, "/static/") {
 			if c.QueryParam("v") != "" {
 				c.Response().Header().Set("Cache-Control", "public, max-age=31536000, immutable")

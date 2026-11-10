@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 	"goanime/internal/manage"
@@ -23,13 +23,13 @@ type AdminStaff interface {
 
 var roleLabels = map[string]string{auth.RoleAdmin: "администратор", auth.RoleModerator: "модератор"}
 
-func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(echo.Context, auth.Session) error) echo.HandlerFunc,
-	reauth func(echo.Context, string) (bool, error), bar func(echo.Context, auth.Session, string) view.AdminBar, page func(string) view.Page) {
+func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc,
+	reauth func(*echo.Context, string) (bool, error), bar func(*echo.Context, auth.Session, string) view.AdminBar, page func(string) view.Page) {
 	st := k.d.AdminStaff
 	if st == nil {
 		return
 	}
-	show := func(c echo.Context, s auth.Session, code int, m view.AdminStaff) error {
+	show := func(c *echo.Context, s auth.Session, code int, m view.AdminStaff) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		list, err := st.Staff(ctx)
@@ -45,10 +45,10 @@ func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(echo.Context, aut
 		}
 		return render(c, code, templates.AdminStaffPage(page("Персонал"), m))
 	}
-	e.GET("/admin/staff", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/staff", h(func(c *echo.Context, s auth.Session) error {
 		return show(c, s, http.StatusOK, view.AdminStaff{})
 	}), k.mw...)
-	e.POST("/admin/staff", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/staff", h(func(c *echo.Context, s auth.Session) error {
 		// Повторный код до любых изменений (ADR 0021): новая учётка персонала — критическое действие.
 		if ok, err := reauth(c, "/admin/staff"); !ok {
 			return err

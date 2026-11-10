@@ -106,8 +106,40 @@ var Envs = map[string]bool{"dev": true, "staging": true, "production": true}
 // contactEmailRe — адрес владельца без имени, комментариев и кавычек: выводится в mailto: ссылке.
 var contactEmailRe = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})+$`)
 
-// bodyLimitRe совпадает с форматом middleware.BodyLimit Echo (например 1M, 512K).
+// bodyLimitRe совпадает с форматом BodyLimit Echo v4 (например 1M, 512K); v5 принимает байты.
 var bodyLimitRe = regexp.MustCompile(`^[1-9][0-9]*[BKMGTP]?$`)
+
+// BodyLimitBytes переводит APP_BODY_LIMIT в байты (суффиксы как у Echo v4 / gommon: 1K=1024).
+func BodyLimitBytes(s string) (int64, error) {
+	if !bodyLimitRe.MatchString(s) {
+		return 0, fmt.Errorf("config: APP_BODY_LIMIT %q: ожидается число с суффиксом B/K/M/G/T/P", s)
+	}
+	mult := int64(1)
+	switch s[len(s)-1] {
+	case 'K':
+		mult = 1 << 10
+		s = s[:len(s)-1]
+	case 'M':
+		mult = 1 << 20
+		s = s[:len(s)-1]
+	case 'G':
+		mult = 1 << 30
+		s = s[:len(s)-1]
+	case 'T':
+		mult = 1 << 40
+		s = s[:len(s)-1]
+	case 'P':
+		mult = 1 << 50
+		s = s[:len(s)-1]
+	case 'B':
+		s = s[:len(s)-1]
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0, err
+	}
+	return n * mult, nil
+}
 
 // Load reads configuration from the environment and validates it.
 func Load() (Config, error) {
@@ -140,8 +172,8 @@ func Load() (Config, error) {
 	if !Envs[c.Env] {
 		return c, fmt.Errorf("config: APP_ENV должен быть dev, staging или production, получено %q", c.Env)
 	}
-	if !bodyLimitRe.MatchString(c.BodyLimit) {
-		return c, fmt.Errorf("config: APP_BODY_LIMIT %q: ожидается число с суффиксом B/K/M/G/T/P", c.BodyLimit)
+	if _, err := BodyLimitBytes(c.BodyLimit); err != nil {
+		return c, err
 	}
 	for _, d := range []struct {
 		k   string

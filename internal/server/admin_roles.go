@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"goanime/internal/auth"
 )
@@ -75,7 +75,7 @@ var adminRouteCaps = map[string]auth.Capability{
 }
 
 // routeCap — право маршрута запроса; нет в таблице — CapStaff (только Admin).
-func routeCap(c echo.Context) auth.Capability {
+func routeCap(c *echo.Context) auth.Capability {
 	if v, ok := adminRouteCaps[c.Request().Method+" "+c.Path()]; ok {
 		return v
 	}
@@ -83,7 +83,7 @@ func routeCap(c echo.Context) auth.Capability {
 }
 
 // forbidRole — роль сессии не имеет права маршрута: 403 без деталей, предупреждение в лог (без токенов).
-func forbidRole(c echo.Context, s auth.Session, cp auth.Capability) error {
+func forbidRole(c *echo.Context, s auth.Session, cp auth.Capability) error {
 	slog.Warn("admin forbidden by role", "role", s.Role, "cap", string(cp), "route", c.Request().Method+" "+c.Path())
-	return echo.NewHTTPError(http.StatusForbidden)
+	return echo.NewHTTPError(http.StatusForbidden, "")
 }

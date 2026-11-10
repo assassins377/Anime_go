@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
@@ -57,22 +57,22 @@ func registerFeedback(e *echo.Echo, vf view.Flags, d Deps) {
 		CookieSecure:   d.SecureCookies,
 		CookieSameSite: http.SameSiteStrictMode,
 		CookieMaxAge:   3600,
-		ErrorHandler: func(error, echo.Context) error {
-			return echo.NewHTTPError(http.StatusForbidden)
+		ErrorHandler: func(c *echo.Context, err error) error {
+			return echo.NewHTTPError(http.StatusForbidden, "")
 		},
 	})
 	mw := []echo.MiddlewareFunc{noStore, sameOrigin(d.BaseURL), csrf}
 	page := view.Page{Title: "Обратная связь", Flags: vf, Description: "Вопрос, предложение или сообщение об ошибке."}
-	form := func(c echo.Context, f view.FeedbackForm) view.FeedbackForm {
+	form := func(c *echo.Context, f view.FeedbackForm) view.FeedbackForm {
 		f.CSRF, _ = c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
 		f.Categories = optionList(feedback.Categories, feedbackCategoryLabels)
 		_, f.SignedIn = viewerSession(c, d)
 		return f
 	}
-	e.GET("/feedback", func(c echo.Context) error {
+	e.GET("/feedback", func(c *echo.Context) error {
 		return render(c, http.StatusOK, templates.Feedback(page, form(c, view.FeedbackForm{Category: "question"})))
 	}, mw...)
-	e.POST("/feedback", func(c echo.Context) error {
+	e.POST("/feedback", func(c *echo.Context) error {
 		in := feedback.Input{Category: c.FormValue("category"), Subject: c.FormValue("subject"), Body: c.FormValue("body"), Email: c.FormValue("email")}
 		// Владелец обращения — только из сессии зрителя; из формы не принимается.
 		var uid int64
@@ -103,9 +103,9 @@ func registerFeedback(e *echo.Echo, vf view.Flags, d Deps) {
 	}, mw...)
 }
 
-func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, auth.Session) error) echo.HandlerFunc,
-	id func(echo.Context, string) (int64, error), notFound func(error) error, redirect func(echo.Context, string, string, string) error,
-	bar func(echo.Context, auth.Session, string) view.AdminBar, page func(string) view.Page) {
+func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc,
+	id func(*echo.Context, string) (int64, error), notFound func(error) error, redirect func(*echo.Context, string, string, string) error,
+	bar func(*echo.Context, auth.Session, string) view.AdminBar, page func(string) view.Page) {
 	af := k.d.AdminFeedback
 	if af == nil {
 		return
@@ -116,7 +116,7 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, 
 		}
 		return v
 	}
-	e.GET("/admin/feedback", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/feedback", h(func(c *echo.Context, s auth.Session) error {
 		cat, st := c.QueryParam("category"), c.QueryParam("state")
 		if _, ok := feedbackCategoryLabels[cat]; !ok {
 			cat = ""
@@ -128,7 +128,7 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, 
 		if v := c.QueryParam("before"); v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
 			if err != nil || n < 1 {
-				return echo.NewHTTPError(http.StatusBadRequest)
+				return echo.NewHTTPError(http.StatusBadRequest, "")
 			}
 			before = n
 		}
@@ -149,7 +149,7 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, 
 		}
 		return render(c, http.StatusOK, templates.AdminFeedbackPage(page("Обратная связь"), m))
 	}), k.mw...)
-	show := func(c echo.Context, s auth.Session, fid int64, code int, noteInput *string, noteErr string) error {
+	show := func(c *echo.Context, s auth.Session, fid int64, code int, noteInput *string, noteErr string) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		r, err := af.Feedback(ctx, fid)
@@ -165,14 +165,14 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, 
 		}
 		return render(c, code, templates.AdminFeedbackItemPage(page("Обращение "+r.Ref), m))
 	}
-	e.GET("/admin/feedback/:id", h(func(c echo.Context, s auth.Session) error {
+	e.GET("/admin/feedback/:id", h(func(c *echo.Context, s auth.Session) error {
 		fid, err := id(c, "id")
 		if err != nil {
 			return err
 		}
 		return show(c, s, fid, http.StatusOK, nil, "")
 	}), k.mw...)
-	e.POST("/admin/feedback/:id/state", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/feedback/:id/state", h(func(c *echo.Context, s auth.Session) error {
 		fid, err := id(c, "id")
 		if err != nil {
 			return err
@@ -184,7 +184,7 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, 
 		var bad manage.Invalid
 		switch {
 		case errors.As(err, &bad):
-			return echo.NewHTTPError(http.StatusBadRequest)
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		case errors.Is(err, manage.ErrNoChange):
 			return redirect(c, back, "e", "nochange")
 		case err != nil:
@@ -192,7 +192,7 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(echo.Context, 
 		}
 		return redirect(c, back, "ok", "feedback_state")
 	}), k.mw...)
-	e.POST("/admin/feedback/:id/note", h(func(c echo.Context, s auth.Session) error {
+	e.POST("/admin/feedback/:id/note", h(func(c *echo.Context, s auth.Session) error {
 		fid, err := id(c, "id")
 		if err != nil {
 			return err
