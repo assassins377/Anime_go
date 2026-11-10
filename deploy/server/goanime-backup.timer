@@ -1,0 +1,11 @@
+[Unit]
+Description=GO_anime_1: ежедневная резервная копия (scripts/backup.sh)
+
+[Timer]
+# До обслуживания (04:30 Якутск): копия снимается, пока ещё не чистили журнал.
+OnCalendar=*-*-* 03:15:00 Asia/Yakutsk
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

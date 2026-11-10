@@ -9,11 +9,47 @@
 # проверка ссылок БД → файлы — в scripts/restore-test.sh.
 # Использование: scripts/backup.sh [каталог]   (по умолчанию backups/, в .gitignore)
 # Ротация: хранится BACKUP_KEEP последних копий (по умолчанию 7); 0 — не удалять.
+# Состояние для метрик (L3 O4, ADR 0028): BACKUP_STATUS_FILE (по умолчанию APP_BACKUP_STATUS_FILE из .env,
+# иначе <каталог>/goanime_backup.prom) — textfile Prometheus: время последнего успеха и провала, размер копии.
+# Пишется атомарно (0644): успех — в конце, провал — при любом ненулевом выходе (время успеха сохраняется).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
 OUT=${1:-backups}
 mkdir -p "$OUT"
+STATUS=${BACKUP_STATUS_FILE:-${APP_BACKUP_STATUS_FILE:-$OUT/goanime_backup.prom}}
+# write_status <успех unix|""> <провал unix|""> <размер|"">: пустое — прежнее значение из файла.
+write_status() {
+  local ok=0 fail=0 size=0
+  if [ -f "$STATUS" ]; then
+    ok=$(awk '$1=="goanime_backup_last_success_timestamp_seconds"{print $2}' "$STATUS" 2>/dev/null || true)
+    fail=$(awk '$1=="goanime_backup_last_failure_timestamp_seconds"{print $2}' "$STATUS" 2>/dev/null || true)
+    size=$(awk '$1=="goanime_backup_last_size_bytes"{print $2}' "$STATUS" 2>/dev/null || true)
+  fi
+  ok=${1:-${ok:-0}}; fail=${2:-${fail:-0}}; size=${3:-${size:-0}}
+  mkdir -p "$(dirname "$STATUS")"
+  {
+    echo "# HELP goanime_backup_last_success_timestamp_seconds Время последней успешной резервной копии (unix)."
+    echo "# TYPE goanime_backup_last_success_timestamp_seconds gauge"
+    echo "goanime_backup_last_success_timestamp_seconds $ok"
+    echo "# HELP goanime_backup_last_failure_timestamp_seconds Время последнего провала scripts/backup.sh (unix)."
+    echo "# TYPE goanime_backup_last_failure_timestamp_seconds gauge"
+    echo "goanime_backup_last_failure_timestamp_seconds $fail"
+    echo "# HELP goanime_backup_last_size_bytes Размер последней успешной копии, байт."
+    echo "# TYPE goanime_backup_last_size_bytes gauge"
+    echo "goanime_backup_last_size_bytes $size"
+  } > "$STATUS.part"
+  chmod 644 "$STATUS.part"
+  mv -f "$STATUS.part" "$STATUS"
+}
+on_exit() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    write_status "" "$(date +%s)" "" || true
+    echo "бэкап ПРОВАЛЕН (код $rc): $STATUS" >&2
+  fi
+}
+trap on_exit EXIT
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 F="$OUT/goanime-$TS.dump"
 docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-privileges > "$F.part"
@@ -52,3 +88,7 @@ if [ "$KEEP" -gt 0 ]; then
       "${old%.dump}.media.tar" "${old%.dump}.media.tar.sha256" "${old%.dump}.media.sha256sums"; echo "ротация: удалена $old"
   done
 fi
+# Успех: время и размер копии этого запуска.
+SIZE=$(find "$OUT" -maxdepth 1 -type f -name "goanime-$TS.*" -printf '%s\n' | awk '{s+=$1} END {print s+0}')
+write_status "$(date +%s)" "" "$SIZE"
+echo "состояние: $STATUS"

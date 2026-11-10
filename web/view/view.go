@@ -424,6 +424,23 @@ type TOTPVerify struct {
 	CSRF    string
 	Error   string
 	Passkey bool // у учётки есть ключи доступа: кнопка «Войти с ключом» (ADR 0023), код остаётся
+	// PasskeyOnly — APP_ADMIN_PASSKEY_REQUIRED и у учётки есть ключ: формы кода нет (ADR 0027).
+	PasskeyOnly bool
+}
+
+// EnrollCode — /admin/enroll: ввод кода регистрации первого ключа (ADR 0027).
+type EnrollCode struct {
+	CSRF  string
+	Error string
+}
+
+// EnrollKey — /admin/enroll/key: регистрация ключа по принятому коду.
+type EnrollKey struct {
+	CSRF     string
+	Username string
+	Expires  string
+	Error    string
+	Done     bool // ключ добавлен, сессии учётки завершены
 }
 
 // TOTPSetup — настройка TOTP: QR (SVG на сервере), секрет для ручного ввода, форма кода.
@@ -442,8 +459,8 @@ type RecoveryCodes struct {
 // hls.js — своя копия (web/static/vendor, без CDN), версия закреплена; SRI — sha384 файла
 // (сверяется тестом TestVendoredHLSJS). Обновление — ADR 0013.
 const (
-	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.light.min.js"
-	HLSJSIntegrity = "sha384-GMRZjjumhWPywgLYrubnh5qVhHY0BpD+pxIL57uwAenrOEYDLZ/z+8s/rFIjS+yO"
+	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.min.js" // полная сборка: WebVTT и альтернативные аудиодорожки (ADR 0026)
+	HLSJSIntegrity = "sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr"
 )
 
 // PasskeyVersion — короткий хеш web/static/passkey.js (задаётся при старте сервера).

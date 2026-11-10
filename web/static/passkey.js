@@ -89,13 +89,19 @@
     var submit = reg.querySelector('[data-passkey-submit]');
     submit.disabled = false;
     rstatus.textContent = '';
-    var msgs = { code: 'Неверный код.', limit: 'Достигнут предел ключей.', throttled: 'Слишком много попыток. Войдите снова.' };
+    var msgs = { code: 'Неверный код.', limit: 'Достигнут предел ключей.', throttled: 'Слишком много попыток. Войдите снова.',
+      enroll_code: 'Первый ключ добавляется по коду регистрации от администратора сервера.' };
+    // Регистрация по коду из bin/admin passkey-enroll (ADR 0027): свой адрес параметров, без поля кода TOTP.
+    var optionsURL = reg.getAttribute('data-options') || '/admin/passkeys/options';
+    var codeField = reg.elements.code;
     reg.addEventListener('submit', function (ev) {
       if (reg.elements.credential.value) return;
       ev.preventDefault();
       submit.disabled = true;
       rstatus.textContent = 'Подтвердите создание ключа на устройстве…';
-      post('/admin/passkeys/options', { _csrf: reg.elements._csrf.value, code: reg.elements.code.value }).then(function (r) {
+      var fields = { _csrf: reg.elements._csrf.value };
+      if (codeField) fields.code = codeField.value;
+      post(optionsURL, fields).then(function (r) {
         if (!r.ok || !r.json.publicKey) {
           var e = new Error('options'); e.msg = msgs[r.json.error]; e.status = r.status; throw e;
         }
@@ -103,13 +109,13 @@
       }).then(function (cred) {
         if (!cred) throw new Error('cancel');
         reg.elements.credential.value = toJSON(cred);
-        reg.elements.code.value = '';
+        if (codeField) codeField.value = '';
         reg.submit();
       }).catch(function (e) {
-        if (e && e.status === 429) { window.location.assign('/login'); return; }
+        if (e && e.status === 429) { window.location.assign(codeField ? '/login' : '/admin/enroll'); return; }
         submit.disabled = false;
-        reg.elements.code.value = '';
-        rstatus.textContent = (e && e.msg) || 'Ключ не добавлен. Введите новый код и попробуйте ещё раз.';
+        if (codeField) codeField.value = '';
+        rstatus.textContent = (e && e.msg) || (codeField ? 'Ключ не добавлен. Введите новый код и попробуйте ещё раз.' : 'Ключ не добавлен. Попробуйте ещё раз.');
       });
     });
   }

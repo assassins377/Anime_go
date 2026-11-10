@@ -1,0 +1,89 @@
+package server
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/labstack/echo/v4"
+
+	"goanime/internal/auth"
+)
+
+// adminRouteCaps — право для каждого маршрута админки с повышенной сессией (ADR 0027). Проверяется в
+// withMFA на каждом запросе по шаблону маршрута Echo (c.Path()) и методу; маршрут без записи —
+// только Admin (CapStaff, fail-closed). TestAdminRouteCapsComplete сверяет таблицу с зарегистрированными
+// маршрутами, docs/route-matrix.md — столбец «Доступ».
+var adminRouteCaps = map[string]auth.Capability{
+	// Каталог и эпизоды.
+	"GET /admin":                                  auth.CapContent,
+	"GET /admin/anime/new":                        auth.CapContent,
+	"POST /admin/anime":                           auth.CapContent,
+	"GET /admin/anime/:id":                        auth.CapContent,
+	"POST /admin/anime/:id":                       auth.CapContent,
+	"POST /admin/anime/:id/publish":               auth.CapContent,
+	"POST /admin/anime/:id/unpublish":             auth.CapContent,
+	"POST /admin/anime/:id/delete":                auth.CapContent,
+	"POST /admin/anime/:id/episodes":              auth.CapContent,
+	"GET /admin/episodes/:id":                     auth.CapContent,
+	"POST /admin/episodes/:id":                    auth.CapContent,
+	"POST /admin/episodes/:id/publish":            auth.CapContent,
+	"POST /admin/episodes/:id/unpublish":          auth.CapContent,
+	"POST /admin/episodes/:id/delete":             auth.CapContent,
+	"POST /admin/anime/:id/terms":                 auth.CapContent,
+	"POST /admin/anime/:id/featured":              auth.CapContent,
+	"POST /admin/anime/:id/relations":             auth.CapContent,
+	"POST /admin/anime/:id/relations/:rid/delete": auth.CapContent,
+	"POST /admin/anime/:id/poster":                auth.CapContent,
+	"POST /admin/anime/:id/poster/delete":         auth.CapContent,
+	"GET /admin/genres":                           auth.CapContent,
+	"POST /admin/genres":                          auth.CapContent,
+	"POST /admin/genres/:id":                      auth.CapContent,
+	"POST /admin/genres/:id/delete":               auth.CapContent,
+	"GET /admin/studios":                          auth.CapContent,
+	"POST /admin/studios":                         auth.CapContent,
+	"POST /admin/studios/:id":                     auth.CapContent,
+	"POST /admin/studios/:id/delete":              auth.CapContent,
+	"GET /admin/audit":                            auth.CapContent,
+	"GET /admin/media":                            auth.CapContent,
+	"POST /admin/media/jobs/:id/retry":            auth.CapContent,
+	"POST /admin/media/jobs/:id/cancel":           auth.CapContent,
+	"GET /admin/feedback":                         auth.CapContent,
+	"GET /admin/feedback/:id":                     auth.CapContent,
+	"POST /admin/feedback/:id/state":              auth.CapContent,
+	"POST /admin/feedback/:id/note":               auth.CapContent,
+	"GET /admin/passkeys":                         auth.CapContent,
+	"POST /admin/passkeys/options":                auth.CapContent,
+	"POST /admin/passkeys":                        auth.CapContent,
+	"POST /admin/passkeys/:id/revoke":             auth.CapContent,
+	// Права на материал: запись (в состоянии pending; approved — ещё и CapRightsApprove в обработчике),
+	// отклонение и отзыв — модератору можно; подтверждение — только Admin.
+	"GET /admin/anime/:id/rights":    auth.CapContent,
+	"POST /admin/anime/:id/rights":   auth.CapContent,
+	"POST /admin/rights/:id/reject":  auth.CapContent,
+	"POST /admin/rights/:id/revoke":  auth.CapContent,
+	"POST /admin/rights/:id/approve": auth.CapRightsApprove,
+	// Учётки зрителей — только Admin.
+	"GET /admin/viewers":                      auth.CapViewers,
+	"POST /admin/viewers/invites":             auth.CapViewers,
+	"POST /admin/viewers/invites/:id/revoke":  auth.CapViewers,
+	"POST /admin/viewers/:id/disable":         auth.CapViewers,
+	"POST /admin/viewers/:id/enable":          auth.CapViewers,
+	"POST /admin/viewers/:id/sessions/revoke": auth.CapViewers,
+	// Персонал — только Admin.
+	"GET /admin/staff":  auth.CapStaff,
+	"POST /admin/staff": auth.CapStaff,
+}
+
+// routeCap — право маршрута запроса; нет в таблице — CapStaff (только Admin).
+func routeCap(c echo.Context) auth.Capability {
+	if v, ok := adminRouteCaps[c.Request().Method+" "+c.Path()]; ok {
+		return v
+	}
+	return auth.CapStaff
+}
+
+// forbidRole — роль сессии не имеет права маршрута: 403 без деталей, предупреждение в лог (без токенов).
+func forbidRole(c echo.Context, s auth.Session, cp auth.Capability) error {
+	slog.Warn("admin forbidden by role", "role", s.Role, "cap", string(cp), "route", c.Request().Method+" "+c.Path())
+	return echo.NewHTTPError(http.StatusForbidden)
+}

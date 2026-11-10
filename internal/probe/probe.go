@@ -50,6 +50,39 @@ type Summary struct {
 	FPS         float64  `json:"fps,omitempty"`
 	AudioTracks int      `json:"audio_tracks"`
 	AudioCodecs []string `json:"audio_codecs,omitempty"`
+	// Дорожки для HLS (ADR 0026): только порядковый номер внутри типа, язык (проверенный код) и флаг
+	// «по умолчанию». Названия (title) и прочие теги файла не сохраняются: это недоверенный текст.
+	Audio     []Track `json:"audio,omitempty"`
+	Subtitles []Track `json:"subtitles,omitempty"`
+	// SubtitlesSkipped — субтитры в неподдерживаемом (растровом и т. п.) формате: в HLS не попадают.
+	SubtitlesSkipped int `json:"subtitles_skipped,omitempty"`
+}
+
+// Track — дорожка исходника: Index — номер среди потоков своего типа (0:a:N / 0:s:N).
+type Track struct {
+	Index   int    `json:"index"`
+	Lang    string `json:"lang,omitempty"`
+	Default bool   `json:"default,omitempty"`
+}
+
+// TextSubtitleCodecs — текстовые субтитры, которые ffmpeg переводит в WebVTT (ADR 0026).
+// Растровые (hdmv_pgs_subtitle, dvd_subtitle, dvb_subtitle) не поддерживаются.
+var TextSubtitleCodecs = []string{"subrip", "mov_text", "webvtt", "ass", "ssa", "text"}
+
+var lang3to2 = map[string]string{"jpn": "ja", "rus": "ru", "eng": "en", "ukr": "uk", "kaz": "kk", "deu": "de", "ger": "de",
+	"fra": "fr", "fre": "fr", "spa": "es", "ita": "it", "kor": "ko", "zho": "zh", "chi": "zh", "por": "pt", "bel": "be"}
+
+// Lang — код языка из тега дорожки: только [a-z]{2,3} (ISO 639-1/2), трёхбуквенные известные — в двухбуквенные;
+// «und», «zxx», «mul», мусор — "" (язык не указан).
+func Lang(tag string) string {
+	l := strings.ToLower(strings.TrimSpace(tag))
+	if len(l) < 2 || len(l) > 3 || strings.Trim(l, "abcdefghijklmnopqrstuvwxyz") != "" || l == "und" || l == "zxx" || l == "mul" || l == "mis" {
+		return ""
+	}
+	if v, ok := lang3to2[l]; ok {
+		return v
+	}
+	return l
 }
 
 // Tools — пути к ffprobe и ffmpeg.
@@ -63,6 +96,12 @@ type ffStream struct {
 	Width        int    `json:"width"`
 	Height       int    `json:"height"`
 	AvgFrameRate string `json:"avg_frame_rate"`
+	Tags         struct {
+		Language string `json:"language"`
+	} `json:"tags"`
+	Disposition struct {
+		Default int `json:"default"`
+	} `json:"disposition"`
 }
 
 type ffOut struct {
@@ -158,6 +197,7 @@ func Analyze(out []byte, container string) (Summary, error) {
 	}
 	s := Summary{Format: container}
 	var video *ffStream
+	subs := 0
 	for i := range f.Streams {
 		st := &f.Streams[i]
 		switch st.CodecType {
@@ -166,10 +206,18 @@ func Analyze(out []byte, container string) (Summary, error) {
 				video = st
 			}
 		case "audio":
+			s.Audio = append(s.Audio, Track{Index: s.AudioTracks, Lang: Lang(st.Tags.Language), Default: st.Disposition.Default == 1})
 			s.AudioTracks++
 			if !slices.Contains(s.AudioCodecs, st.CodecName) {
 				s.AudioCodecs = append(s.AudioCodecs, st.CodecName)
 			}
+		case "subtitle":
+			if slices.Contains(TextSubtitleCodecs, st.CodecName) {
+				s.Subtitles = append(s.Subtitles, Track{Index: subs, Lang: Lang(st.Tags.Language), Default: st.Disposition.Default == 1})
+			} else {
+				s.SubtitlesSkipped++
+			}
+			subs++
 		}
 	}
 	if video == nil {

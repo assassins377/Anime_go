@@ -20,6 +20,7 @@ type fakeAdmin struct {
 	ips      []string
 	hasTOTP  bool
 	lastCode string
+	role     string // пусто — auth.RoleAdmin
 }
 
 func (f *fakeAdmin) newTok(mfa bool) string {
@@ -44,7 +45,11 @@ func (f *fakeAdmin) Session(_ context.Context, tok string) (auth.Session, error)
 	if !ok {
 		return auth.Session{}, auth.ErrNoSession
 	}
-	return auth.Session{UserID: 1, Username: "owner", MFA: mfa, HasTOTP: f.hasTOTP}, nil
+	role := f.role
+	if role == "" {
+		role = auth.RoleAdmin
+	}
+	return auth.Session{UserID: 1, Username: "owner", MFA: mfa, HasTOTP: f.hasTOTP, Role: role}, nil
 }
 func (f *fakeAdmin) Logout(_ context.Context, tok string) error {
 	delete(f.sessions, tok)

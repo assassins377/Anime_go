@@ -28,9 +28,12 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	// MetricsAddr — отдельный listener /metrics (APP_METRICS_ADDR, ADR 0024): только loopback IP:порт; пусто — метрики выключены.
 	MetricsAddr string
-	BodyLimit   string
-	FlagsPath   string
-	StaticDir   string
+	// BackupStatusFile — файл состояния scripts/backup.sh для метрик бэкапа (APP_BACKUP_STATUS_FILE,
+	// ADR 0028): абсолютный путь; пусто — метрики бэкапа не публикуются.
+	BackupStatusFile string
+	BodyLimit        string
+	FlagsPath        string
+	StaticDir        string
 	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт приложение по /media/posters/ за ageGate).
 	PostersDir string
 	// PosterUploadDir — каталог постеров, загружаемых в админке (APP_POSTER_UPLOAD_DIR; вне web root, запись — только приложение; ADR 0008).
@@ -57,6 +60,11 @@ type Config struct {
 	// (через запятую, точные схема://хост[:порт]). Обе пусты — ключи выключены, вход по TOTP.
 	// Задана одна или значение неверно — ошибка старта.
 	WebAuthn auth.PasskeyConfig
+	// PasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED=true (ADR 0027; по умолчанию false): учётка персонала с ключом
+	// входит только ключом, без ключа — по коду с коротким сроком FallbackTTL (APP_ADMIN_FALLBACK_TTL, 10m–12h,
+	// по умолчанию 1h) и пометкой totp_fallback. Требует APP_WEBAUTHN_*.
+	PasskeyRequired bool
+	FallbackTTL     time.Duration
 	// TOTPKey — ключ AES-256 для секретов TOTP (APP_TOTP_KEY, base64 32 байта); обязателен при APP_ADMIN=true.
 	TOTPKey []byte
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
@@ -122,6 +130,11 @@ func Load() (Config, error) {
 	if c.MetricsAddr = os.Getenv("APP_METRICS_ADDR"); c.MetricsAddr != "" {
 		if err := checkMetricsAddr(c.MetricsAddr, c.Addr); err != nil {
 			return c, err
+		}
+	}
+	if c.BackupStatusFile = os.Getenv("APP_BACKUP_STATUS_FILE"); c.BackupStatusFile != "" {
+		if !filepath.IsAbs(c.BackupStatusFile) || filepath.Clean(c.BackupStatusFile) != c.BackupStatusFile {
+			return c, fmt.Errorf("config: APP_BACKUP_STATUS_FILE — нужен абсолютный путь в каноническом виде (без ./, ../ и / в конце)")
 		}
 	}
 	if !Envs[c.Env] {
@@ -215,6 +228,25 @@ func Load() (Config, error) {
 		if err := c.WebAuthn.Validate(); err != nil {
 			return c, fmt.Errorf("config: %w", err)
 		}
+	}
+	switch v := os.Getenv("APP_ADMIN_PASSKEY_REQUIRED"); v {
+	case "", "false":
+	case "true":
+		if c.WebAuthn.RPID == "" {
+			return c, fmt.Errorf("config: APP_ADMIN_PASSKEY_REQUIRED=true требует APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS")
+		}
+		c.PasskeyRequired = true
+	default:
+		return c, fmt.Errorf("config: APP_ADMIN_PASSKEY_REQUIRED %q: ожидается true или false", v)
+	}
+	if v := os.Getenv("APP_ADMIN_FALLBACK_TTL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 10*time.Minute || d > 12*time.Hour {
+			return c, fmt.Errorf("config: APP_ADMIN_FALLBACK_TTL: длительность от 10m до 12h")
+		}
+		c.FallbackTTL = d
+	} else {
+		c.FallbackTTL = time.Hour
 	}
 	if err := c.loadMail(); err != nil {
 		return c, err

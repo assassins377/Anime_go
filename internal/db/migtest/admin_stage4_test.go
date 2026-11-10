@@ -258,7 +258,9 @@ func TestAdminCLIAudit(t *testing.T) {
 	run("", "enable", "cliuser")
 	run("", "revoke", "cliuser")
 	run("", "totp-reset", "cliuser")
-	run("", "list")
+	if out := run("", "list"); !strings.Contains(out, "cliuser") || !strings.Contains(out, "passkeys=0") || !strings.Contains(out, "активных без ключа доступа: ") {
+		t.Fatalf("list: %s", out)
+	}
 	run("", "cleanup")
 	run("", "delete", "cliuser")
 	if out := run("", "audit-purge"); !strings.Contains(out, "400") {

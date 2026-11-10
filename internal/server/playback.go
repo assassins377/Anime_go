@@ -16,6 +16,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"goanime/internal/geoip"
+	"goanime/internal/hls"
 	"goanime/internal/manage"
 	"goanime/internal/ratelimit"
 	"goanime/web/view"
@@ -47,9 +48,11 @@ const HLSPrefix = "/media/hls/"
 
 // hlsFile — только файлы, которые пишет media-worker (internal/hls): master, плейлисты профилей,
 // init- и медиасегменты fMP4. Без «..», точек в начале, лишних каталогов и кодированных символов.
-var hlsFile = regexp.MustCompile(`^(master\.m3u8|[0-9]{3,4}p/(index\.m3u8|init(_[0-9])?\.mp4|seg_[0-9]{5}\.m4s))$`)
+// Плюс альтернативные аудиодорожки a0…a3 и субтитры subs/s0…s3 (ADR 0026) — тот же белый список,
+// что проверяет worker (hls.FileRe), и те же права/гео/сессия на каждый файл.
+var hlsFile = hls.FileRe
 
-var hlsTypes = map[string]string{".m3u8": "application/vnd.apple.mpegurl", ".mp4": "video/mp4", ".m4s": "video/iso.segment"}
+var hlsTypes = map[string]string{".m3u8": "application/vnd.apple.mpegurl", ".mp4": "video/mp4", ".m4s": "video/iso.segment", ".vtt": "text/vtt; charset=utf-8"}
 
 var hlsKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 

@@ -9,6 +9,8 @@ services:
       # Роли goanime_migrator/goanime_app (ADR 0003), только при создании тома; пусто — не создаются.
       MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:-}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-}
+    # ADR 0028: журналировать DDL (в т.ч. отключение/удаление триггера выключателя публикации).
+    command: ["postgres", "-c", "log_statement=ddl"]
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
