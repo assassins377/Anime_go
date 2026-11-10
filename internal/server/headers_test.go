@@ -38,6 +38,16 @@ func TestSecurityHeadersEverywhere(t *testing.T) {
 	if r.Header().Get("Content-Security-Policy") == "" {
 		t.Error("303 age gate без CSP")
 	}
+	// Страница ошибки 413 (тело больше BodyLimit) — тоже с заголовками.
+	d := deps()
+	d.BodyLimit = "1K"
+	big := httptest.NewRequest(http.MethodPost, "/age", strings.NewReader(strings.Repeat("a", 5000)))
+	big.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r = httptest.NewRecorder()
+	New(d).ServeHTTP(r, big)
+	if r.Code != http.StatusRequestEntityTooLarge || r.Header().Get("Content-Security-Policy") != CSP || r.Header().Get("X-Frame-Options") != "DENY" {
+		t.Errorf("413: %d CSP=%q XFO=%q", r.Code, r.Header().Get("Content-Security-Policy"), r.Header().Get("X-Frame-Options"))
+	}
 }
 
 func TestHSTSOnlyBehindHTTPS(t *testing.T) {

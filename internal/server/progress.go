@@ -75,8 +75,9 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		if !playbackOn(d) {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
+		// Как выдача HLS (viewerOK): неподтверждённый зритель видео не смотрит и прогресс не пишет.
 		s, ok := viewerSession(c, d)
-		if !ok {
+		if !ok || !s.Confirmed {
 			return echo.NewHTTPError(http.StatusForbidden)
 		}
 		if l := d.HLSLimiter; l != nil {

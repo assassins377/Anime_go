@@ -142,9 +142,10 @@ func New(d Deps) *echo.Echo {
 	e.Pre(headAsGet)
 	e.Use(staticCacheControl)
 	e.Use(middleware.Recover())
+	// Заголовки безопасности — раньше BodyLimit: страница ошибки 413 тоже отдаётся с CSP и запретом фреймов.
+	e.Use(securityHeaders(d.HSTS))
 	// Загрузка постера (админка) — свой предел (posterLimit), остальное — общий BodyLimit.
 	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{Limit: d.BodyLimit, Skipper: isPosterUpload}))
-	e.Use(securityHeaders(d.HSTS))
 	e.Use(ageGate)
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
 		e.Use(headerViewer(d))

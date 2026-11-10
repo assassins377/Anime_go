@@ -103,6 +103,12 @@ func TestWatchProgressSaveGuards(t *testing.T) {
 			t.Errorf("%s: %d", name, r.Code)
 		}
 	}
+	// Неподтверждённый зритель (видео ему закрыто) прогресс не сохраняет.
+	fv.unconf["a@example.com"] = true
+	if r := c.post("/account/progress/1", form, progressHdr); r.Code != http.StatusForbidden {
+		t.Errorf("неподтверждённый: %d", r.Code)
+	}
+	delete(fv.unconf, "a@example.com")
 	if len(fv.progress) != 0 {
 		t.Fatal("сохранено в обход проверок")
 	}

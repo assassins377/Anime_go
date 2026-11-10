@@ -339,7 +339,19 @@ func TestViewerEmailConfirmAndHLS(t *testing.T) {
 	}
 	// Подтверждение по ссылке.
 	c.get("/account/confirm?t=" + ctok)
-	r = c.get("/account/email/confirm")
+	// GET только показывает кнопку и ничего не меняет (защита от login CSRF и предпросмотра ссылок).
+	pg := c.get("/account/email/confirm")
+	if pg.Code != http.StatusOK || !fv.unconf["u@example.com"] {
+		t.Fatalf("GET подтвердил адрес: %d", pg.Code)
+	}
+	if _, ok := fv.confirms[ctok]; !ok {
+		t.Fatal("GET погасил ссылку")
+	}
+	// POST без CSRF-токена — 403, адрес не подтверждён.
+	if r := c.post("/account/email/confirm", url.Values{}, nil); r.Code != http.StatusForbidden || !fv.unconf["u@example.com"] {
+		t.Fatalf("POST без CSRF: %d", r.Code)
+	}
+	r = c.post("/account/email/confirm", url.Values{"_csrf": {csrfFrom(c.t, pg.Body.String())}}, nil)
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account?ok=confirmed" {
 		t.Fatalf("confirm: %d %s", r.Code, r.Header().Get("Location"))
 	}
