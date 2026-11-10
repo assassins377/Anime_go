@@ -57,7 +57,7 @@ func TestAlertRulesReferenceExportedMetrics(t *testing.T) {
 			}
 		}
 	}
-	for _, need := range []string{"GoanimeHigh5xx", "GoanimeDBPoolExhausted", "GoanimeMediaQueueLag", "GoanimeDiskPressure", "GoanimeMediaFailures", "GoanimeBackupStale", "GoanimeBackupFailed", "GoanimeBackupStatusDown"} {
+	for _, need := range []string{"GoanimeHigh5xx", "GoanimeDBPoolExhausted", "GoanimeMediaQueueLag", "GoanimeDiskPressure", "GoanimeMediaFailures", "GoanimeBackupStale", "GoanimeBackupFailed", "GoanimeBackupStatusDown", "GoanimeBackupOffsiteFailed", "GoanimeBackupOffsiteStale"} {
 		if !seen[need] {
 			t.Errorf("нет алерта %s (spec L3)", need)
 		}

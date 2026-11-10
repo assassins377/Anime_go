@@ -7,49 +7,170 @@
 # Видео уже сжато — tar без gzip. BACKUP_MEDIA_SOURCES=0 — без исходников (только HLS).
 # Порядок: сначала БД, затем файлы — HLS, появившийся после дампа, в копии лишний, но не мешает;
 # проверка ссылок БД → файлы — в scripts/restore-test.sh.
+# Off-site (ADR 0028, дополнение): при BACKUP_OFFSITE=1 после успешной локальной копии файлы шифруются
+# age (открытый ключ BACKUP_AGE_RECIPIENT) и загружаются в S3 (rclone, env_auth). Секретный ключ age
+# на сервере не хранится. Провал выгрузки не удаляет локальные копии, пишет offsite-провал и завершает с кодом ≠ 0.
 # Использование: scripts/backup.sh [каталог]   (по умолчанию backups/, в .gitignore)
-# Ротация: хранится BACKUP_KEEP последних копий (по умолчанию 7); 0 — не удалять.
+# Ротация: хранится BACKUP_KEEP последних локальных копий (по умолчанию 7); 0 — не удалять.
+# Off-site хранение: BACKUP_OFFSITE_KEEP_DAYS (по умолчанию 30), prune префиксов goanime/<UTC>/.
 # Состояние для метрик (L3 O4, ADR 0028): BACKUP_STATUS_FILE (по умолчанию APP_BACKUP_STATUS_FILE из .env,
-# иначе <каталог>/goanime_backup.prom) — textfile Prometheus: время последнего успеха и провала, размер копии.
-# Пишется атомарно (0644): успех — в конце, провал — при любом ненулевом выходе (время успеха сохраняется).
+# иначе <каталог>/goanime_backup.prom) — textfile Prometheus: время последнего успеха и провала, размер копии,
+# и те же числа для off-site. Пишется атомарно (0644): успех — в конце, провал — при любом ненулевом выходе
+# (время успеха сохраняется).
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
+# Несекретные настройки off-site (бакет, endpoint). Секрет S3 — отдельный файл, mode 600.
+if [ -f /etc/goanime/backup-offsite.env ]; then set -a; . /etc/goanime/backup-offsite.env; set +a; fi
 OUT=${1:-backups}
 mkdir -p "$OUT"
 STATUS=${BACKUP_STATUS_FILE:-${APP_BACKUP_STATUS_FILE:-$OUT/goanime_backup.prom}}
-# write_status <успех unix|""> <провал unix|""> <размер|"">: пустое — прежнее значение из файла.
-write_status() {
-  local ok=0 fail=0 size=0
+TEXTFILE_DIR=${BACKUP_TEXTFILE_DIR:-}
+
+# read_metric <имя> — прежнее значение из файла состояния (0, если нет).
+read_metric() {
+  local v=0
   if [ -f "$STATUS" ]; then
-    ok=$(awk '$1=="goanime_backup_last_success_timestamp_seconds"{print $2}' "$STATUS" 2>/dev/null || true)
-    fail=$(awk '$1=="goanime_backup_last_failure_timestamp_seconds"{print $2}' "$STATUS" 2>/dev/null || true)
-    size=$(awk '$1=="goanime_backup_last_size_bytes"{print $2}' "$STATUS" 2>/dev/null || true)
+    v=$(awk -v n="$1" '$1==n{print $2}' "$STATUS" 2>/dev/null || true)
   fi
-  ok=${1:-${ok:-0}}; fail=${2:-${fail:-0}}; size=${3:-${size:-0}}
+  printf '%s' "${v:-0}"
+}
+
+# write_status <лок.успех> <лок.провал> <лок.размер> <off.успех> <off.провал> <off.размер>
+# Пустой аргумент — сохранить прежнее значение.
+write_status() {
+  local ok fail size ook ofail osize
+  ok=$(read_metric goanime_backup_last_success_timestamp_seconds)
+  fail=$(read_metric goanime_backup_last_failure_timestamp_seconds)
+  size=$(read_metric goanime_backup_last_size_bytes)
+  ook=$(read_metric goanime_backup_offsite_last_success_timestamp_seconds)
+  ofail=$(read_metric goanime_backup_offsite_last_failure_timestamp_seconds)
+  osize=$(read_metric goanime_backup_offsite_last_size_bytes)
+  ok=${1:-$ok}; fail=${2:-$fail}; size=${3:-$size}
+  ook=${4:-$ook}; ofail=${5:-$ofail}; osize=${6:-$osize}
+  ok=${ok:-0}; fail=${fail:-0}; size=${size:-0}
+  ook=${ook:-0}; ofail=${ofail:-0}; osize=${osize:-0}
   mkdir -p "$(dirname "$STATUS")"
   {
-    echo "# HELP goanime_backup_last_success_timestamp_seconds Время последней успешной резервной копии (unix)."
+    echo "# HELP goanime_backup_last_success_timestamp_seconds Время последней успешной локальной резервной копии (unix)."
     echo "# TYPE goanime_backup_last_success_timestamp_seconds gauge"
     echo "goanime_backup_last_success_timestamp_seconds $ok"
-    echo "# HELP goanime_backup_last_failure_timestamp_seconds Время последнего провала scripts/backup.sh (unix)."
+    echo "# HELP goanime_backup_last_failure_timestamp_seconds Время последнего провала локальной копии scripts/backup.sh (unix)."
     echo "# TYPE goanime_backup_last_failure_timestamp_seconds gauge"
     echo "goanime_backup_last_failure_timestamp_seconds $fail"
-    echo "# HELP goanime_backup_last_size_bytes Размер последней успешной копии, байт."
+    echo "# HELP goanime_backup_last_size_bytes Размер последней успешной локальной копии, байт."
     echo "# TYPE goanime_backup_last_size_bytes gauge"
     echo "goanime_backup_last_size_bytes $size"
+    echo "# HELP goanime_backup_offsite_last_success_timestamp_seconds Время последней успешной выгрузки off-site (unix)."
+    echo "# TYPE goanime_backup_offsite_last_success_timestamp_seconds gauge"
+    echo "goanime_backup_offsite_last_success_timestamp_seconds $ook"
+    echo "# HELP goanime_backup_offsite_last_failure_timestamp_seconds Время последнего провала выгрузки off-site (unix)."
+    echo "# TYPE goanime_backup_offsite_last_failure_timestamp_seconds gauge"
+    echo "goanime_backup_offsite_last_failure_timestamp_seconds $ofail"
+    echo "# HELP goanime_backup_offsite_last_size_bytes Размер последней успешной off-site копии (шифротекст), байт."
+    echo "# TYPE goanime_backup_offsite_last_size_bytes gauge"
+    echo "goanime_backup_offsite_last_size_bytes $osize"
   } > "$STATUS.part"
   chmod 644 "$STATUS.part"
   mv -f "$STATUS.part" "$STATUS"
+  if [ -n "$TEXTFILE_DIR" ] && [ -d "$TEXTFILE_DIR" ]; then
+    cp -f "$STATUS" "$TEXTFILE_DIR/goanime_backup.prom"
+    chmod 644 "$TEXTFILE_DIR/goanime_backup.prom"
+  fi
 }
+
+LOCAL_OK=0
 on_exit() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
-    write_status "" "$(date +%s)" "" || true
-    echo "бэкап ПРОВАЛЕН (код $rc): $STATUS" >&2
+    if [ "$LOCAL_OK" = 1 ]; then
+      write_status "" "" "" "" "$(date +%s)" "" || true
+      echo "бэкап: локальная копия есть, выгрузка off-site ПРОВАЛЕНА (код $rc): $STATUS" >&2
+    else
+      write_status "" "$(date +%s)" "" || true
+      echo "бэкап ПРОВАЛЕН (код $rc): $STATUS" >&2
+    fi
   fi
 }
 trap on_exit EXIT
+
+# offsite_upload <каталог> <метка UTC> — шифрует, загружает, сверяет, ротация 30 дней.
+# Секрет AWS не печатает. Локальные файлы не удаляет.
+offsite_upload() {
+  local dir=$1 ts=$2
+  local recip=${BACKUP_AGE_RECIPIENT:-/etc/goanime/backup-age.pub}
+  local s3env=${BACKUP_S3_ENV:-/root/goanime-s3.env}
+  local conf=${RCLONE_CONFIG:-/etc/goanime/rclone.conf}
+  local bucket=${BACKUP_OFFSITE_BUCKET:-}
+  local prefix=${BACKUP_OFFSITE_PREFIX:-goanime}
+  local keep=${BACKUP_OFFSITE_KEEP_DAYS:-30}
+  local remote="twc:${bucket}/${prefix}/${ts}"
+  case "$keep" in ''|*[!0-9]*) echo "BACKUP_OFFSITE_KEEP_DAYS должен быть числом" >&2; return 1;; esac
+  [ -n "$bucket" ] || { echo "off-site: не задан BACKUP_OFFSITE_BUCKET" >&2; return 1; }
+  [ -f "$recip" ] || { echo "off-site: нет открытого ключа age ($recip)" >&2; return 1; }
+  [ -f "$s3env" ] || { echo "off-site: нет файла реквизитов S3" >&2; return 1; }
+  [ -f "$conf" ] || { echo "off-site: нет $conf" >&2; return 1; }
+  command -v age >/dev/null || { echo "off-site: нет age" >&2; return 1; }
+  command -v rclone >/dev/null || { echo "off-site: нет rclone" >&2; return 1; }
+  set -a
+  # shellcheck source=/dev/null
+  . "$s3env"
+  set +a
+  [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] || { echo "off-site: пустые реквизиты S3" >&2; return 1; }
+
+  local tmp
+  tmp=$(mktemp -d /tmp/goanime-offsite-XXXXXX)
+  # shellcheck disable=SC2064
+  trap "rm -rf -- '$tmp'" RETURN
+
+  local src name
+  : > "$tmp/manifest.sha256"
+  for src in "$dir/goanime-$ts.dump" "$dir/goanime-$ts.dump.sha256" \
+             "$dir/goanime-$ts.posters.tar.gz" "$dir/goanime-$ts.posters.tar.gz.sha256" \
+             "$dir/goanime-$ts.media.tar" "$dir/goanime-$ts.media.tar.sha256" \
+             "$dir/goanime-$ts.media.sha256sums"; do
+    [ -f "$src" ] || continue
+    name=$(basename "$src")
+    ( cd "$dir" && sha256sum "$name" ) >> "$tmp/manifest.sha256"
+    age -R "$recip" -o "$tmp/${name}.age" "$src"
+  done
+  [ -s "$tmp/manifest.sha256" ] || { echo "off-site: нечего шифровать" >&2; return 1; }
+  age -R "$recip" -o "$tmp/goanime-$ts.manifest.sha256.age" "$tmp/manifest.sha256"
+  ( cd "$tmp" && sha256sum -- *.age ) > "$tmp/ciphertext.sha256"
+
+  rclone copy "$tmp" "$remote" --config "$conf" --s3-acl private --retries 3 --low-level-retries 5 \
+    --include '*.age' --include 'ciphertext.sha256' --checksum
+  # Сверка: размер и контрольная сумма шифротекста (скачивание во временный каталог).
+  local chk
+  chk=$(mktemp -d /tmp/goanime-offsite-check-XXXXXX)
+  rclone copy "$remote" "$chk" --config "$conf" --retries 3
+  ( cd "$chk" && sha256sum -c "$tmp/ciphertext.sha256" ) || { echo "off-site: сверка загрузки не совпала" >&2; rm -rf -- "$chk"; return 1; }
+  rm -rf -- "$chk"
+
+  local osz
+  osz=$(find "$tmp" -maxdepth 1 -type f \( -name '*.age' -o -name 'ciphertext.sha256' \) -printf '%s\n' | awk '{s+=$1} END {print s+0}')
+  echo "off-site: $remote (шифротекст ${osz} байт)"
+
+  # Ротация: префиксы старше KEEP дней (имя = UTC метка). Только что загруженный не трогаем.
+  if [ "$keep" -gt 0 ]; then
+    local cut names p d
+    cut=$(date -u -d "@$(( $(date -u +%s) - keep*86400 ))" +%Y%m%dT%H%M%SZ)
+    names=$(rclone lsf --dirs-only --config "$conf" "twc:${bucket}/${prefix}/" || true)
+    while IFS= read -r p; do
+      p=${p%/}
+      d=${p##*/}
+      [[ "$d" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || continue
+      [ "$d" != "$ts" ] || continue
+      if [[ "$d" < "$cut" ]]; then
+        rclone purge --config "$conf" "twc:${bucket}/${prefix}/${d}" && echo "off-site ротация: удалён ${prefix}/${d}"
+      fi
+    done <<< "$names"
+  fi
+  # вернуть размер через глобальную, чтобы write_status снаружи знал
+  OFFSITE_SIZE=$osz
+}
+
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 F="$OUT/goanime-$TS.dump"
 docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-privileges > "$F.part"
@@ -71,7 +192,6 @@ if [ -n "$MD" ] && [ -d "$MD" ]; then
   [ -d "$MD/hls" ] && parts+=(hls)
   [ "${BACKUP_MEDIA_SOURCES:-1}" = 1 ] && [ -d "$MD/sources" ] && parts+=(sources)
   if [ "${#parts[@]}" -gt 0 ]; then
-    # Опись: sha256 каждого файла (без временных .tmp-* и недособранных каталогов воркера).
     ( cd "$MD" && find "${parts[@]}" -type f ! -name '.tmp-*' ! -path '*/.tmp-*' -print0 | sort -z | xargs -0 -r sha256sum ) > "$M.sha256sums.part"
     tar -cf "$M.tar.part" -C "$MD" --exclude='.tmp-*' "${parts[@]}"
     mv "$M.sha256sums.part" "$M.sha256sums"
@@ -88,7 +208,14 @@ if [ "$KEEP" -gt 0 ]; then
       "${old%.dump}.media.tar" "${old%.dump}.media.tar.sha256" "${old%.dump}.media.sha256sums"; echo "ротация: удалена $old"
   done
 fi
-# Успех: время и размер копии этого запуска.
 SIZE=$(find "$OUT" -maxdepth 1 -type f -name "goanime-$TS.*" -printf '%s\n' | awk '{s+=$1} END {print s+0}')
 write_status "$(date +%s)" "" "$SIZE"
-echo "состояние: $STATUS"
+LOCAL_OK=1
+echo "состояние: $STATUS (локальная копия OK)"
+
+if [ "${BACKUP_OFFSITE:-0}" = 1 ]; then
+  OFFSITE_SIZE=0
+  offsite_upload "$OUT" "$TS"
+  write_status "" "" "" "$(date +%s)" "" "$OFFSITE_SIZE"
+  echo "состояние: $STATUS (off-site OK)"
+fi

@@ -103,6 +103,30 @@ setup_state_dir() {
   install -d -m 750 "$STATE_DIR" || { echo "предупреждение: нет каталога $STATE_DIR — метрика бэкапа не заработает" >&2; return 0; }
   if [ -n "$MEDIA_OWNER" ]; then chown "root:$MEDIA_OWNER" "$STATE_DIR" || true; fi
 }
+
+# Off-site копия (ADR 0028): rclone + age из пакетов, конфиг без секретов.
+# Секрет S3 и открытый ключ age на сервер кладёт оператор (не из репозитория); существующие файлы не перезаписываются.
+install_backup_offsite() {
+  if command -v apt-get >/dev/null 2>&1; then
+    if ! command -v rclone >/dev/null 2>&1 || ! command -v age >/dev/null 2>&1; then
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq rclone age </dev/null || echo "предупреждение: не установлены rclone/age — off-site копия не заработает" >&2
+    fi
+  fi
+  install -d -m 750 /etc/goanime || { echo "предупреждение: нет /etc/goanime" >&2; return 0; }
+  if [ ! -f /etc/goanime/rclone.conf ] && [ -f deploy/server/rclone.conf ]; then
+    install -m 640 deploy/server/rclone.conf /etc/goanime/rclone.conf
+  fi
+  if [ ! -f /etc/goanime/backup-offsite.env ] && [ -f deploy/server/backup-offsite.env.example ]; then
+    install -m 640 deploy/server/backup-offsite.env.example /etc/goanime/backup-offsite.env
+  fi
+  if [ ! -f /etc/goanime/backup-age.pub ]; then
+    echo "off-site: нет /etc/goanime/backup-age.pub — положите открытый ключ age (секретный ключ на сервер не копировать)" >&2
+  fi
+  if [ ! -f /root/goanime-s3.env ]; then
+    echo "off-site: нет /root/goanime-s3.env (0600, AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY) — выгрузка в S3 не заработает" >&2
+  fi
+  install -d -m 755 /var/lib/node_exporter/textfile 2>/dev/null || true
+}
 # Правила алертов (ADR 0028): если Prometheus установлен — проверка promtool и установка в $PROM_RULES,
 # reload только при изменении. Нет Prometheus или promtool — сообщение, деплой не падает. Вне релиза.
 install_alert_rules() {
@@ -222,6 +246,7 @@ configure_caddy_domain
 # Обслуживание по таймеру (bin/admin cleanup + audit-purge) и каталог постеров из админки (ADR 0008).
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
 install -m 644 deploy/server/goanime-backup.service deploy/server/goanime-backup.timer "$UNIT_DIR/"
+install_backup_offsite
 # Обёртка таймера — вне релиза (не откатывается): пропускает команды, которых нет в bin/admin.
 install -D -m 755 deploy/server/maintenance.sh "$MAINT_BIN"
 install_log_retention

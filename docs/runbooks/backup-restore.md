@@ -118,3 +118,36 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 
 Копия off-host и формальные RPO/RTO по-прежнему решение владельца.
 
+
+
+## Off-site копия (Timeweb S3, 2026-11-10)
+
+Endpoint: `https://s3.twcstorage.ru`, регион `ru-1`, бакет `d9571db0-ee04-40cb-bbfe-6c34c9f9bacc`, префикс `goanime/<метка UTC>/`. Файлы на сервере шифруются age (только открытый ключ: `/etc/goanime/backup-age.pub`) и загружаются rclone. Секрет S3 — `/root/goanime-s3.env` (0600). Секретный ключ age **на сервере не хранится**.
+
+Включение: `BACKUP_OFFSITE=1` в `/etc/goanime/backup-offsite.env` (пример — `deploy/server/backup-offsite.env.example`). Таймер `goanime-backup.timer` вызывает тот же `scripts/backup.sh`. Провал выгрузки не удаляет локальные копии (`/opt/anime_go/backups`) и ставит `goanime_backup_offsite_last_failure_timestamp_seconds`. Срок хранения off-site — 30 дней (prune в скрипте).
+
+### Где ключ age и как восстановить из S3
+
+Секретный ключ: `/home/box/.secrets/goanime-backup-age.key` (0600) на box. **Владелец обязан держать офлайн-копию этого файла** (не в git, не на srv177). Без него шифротекст из S3 бесполезен.
+
+На доверенной машине, где есть секретный ключ и реквизиты S3 (не печатать секрет):
+
+```bash
+# скачать префикс (с машины, где резолвится s3.twcstorage.ru; с box может понадобиться --resolve / привязка IP)
+rclone copy "twc:d9571db0-ee04-40cb-bbfe-6c34c9f9bacc/goanime/<UTC>/" ./from-s3 --config /etc/goanime/rclone.conf
+age -d -i /home/box/.secrets/goanime-backup-age.key -o goanime-<UTC>.manifest.sha256 from-s3/goanime-<UTC>.manifest.sha256.age
+age -d -i /home/box/.secrets/goanime-backup-age.key -o goanime-<UTC>.dump from-s3/goanime-<UTC>.dump.age
+# то же для posters/media при наличии
+sha256sum -c goanime-<UTC>.manifest.sha256
+# дальше — как локальное восстановление: pg_restore в ОТДЕЛЬНУЮ БД (не в живую goanime), см. выше
+```
+
+Проверка исходящей почты после настройки SMTP: `bin/admin mail-test lainlinux@lainlinux.ru` (письмо тем же `mail.SMTP`, без создания зрителей).
+
+### Журнал: srv177, выгрузка в S3 и восстановление, 2026-11-10 (Asia/Chita, UTC+9)
+
+Снято `scripts/backup.sh` в 20:11:48 (локально + off-site): дамп `goanime-20261110T111148Z.dump` (96581 байт). Шифротекст в `s3://d9571db0-ee04-40cb-bbfe-6c34c9f9bacc/goanime/20261110T111148Z/` — 110572 байт (8 файлов `.age` + `ciphertext.sha256`). Стена 3,97 с. Метрики: локальный успех 107347 байт, off-site успех 110572 байт, провалов 0. Postgres 42,5→44,1 / 256 MiB; host available 495→475 MiB.
+
+Восстановление с box: скачивание префикса 12,53 с (sha256 шифротекста OK), расшифровка age 0,058 с, манифест plaintext OK. `pg_restore` в `goanime_restore_drill` 1,00 с (полная сверка всех 27 таблиц — повтор  после исправления stdin у psql); схема 24, строки совпали с live (audit 2, admin_users 1, goose_db_version 25, kill_switches 1). Scratch удалена, расшифрованные копии на box и сервере удалены. Живой `/readyz` 200. **OK**.
+
+Endpoint проверен: `https://s3.twcstorage.ru` (TLS `*.s3.twcstorage.ru`, IPv4 217.78.234.145), регион `ru-1`. Бакет при неподписанном GET объекта отдавал тело — переключить в «Приватный» в панели Timeweb (шифротекст без ключа age не читается).
