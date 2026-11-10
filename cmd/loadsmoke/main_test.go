@@ -16,7 +16,7 @@ func TestValidateRefusesNonLoopbackAndLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, mut := range map[string]func(*Options){
-		"public":    func(o *Options) { o.Base = "https://hentaiplus.com.ru" },
+		"public":    func(o *Options) { o.Base = "https://example.com" },
 		"lan":       func(o *Options) { o.Base = "http://192.168.0.10:8081" },
 		"any":       func(o *Options) { o.Base = "http://0.0.0.0:8081" },
 		"userinfo":  func(o *Options) { o.Base = "http://x@127.0.0.1:8081" },

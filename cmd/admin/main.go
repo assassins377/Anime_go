@@ -8,11 +8,18 @@
 //	admin revoke <имя>    — отзыв всех сессий
 //	admin totp-reset <имя> — сброс TOTP и кодов восстановления (при следующем входе — новая настройка), сессии отзываются
 //	admin delete <имя>    — удаление учётки и её сессий
+//	admin passkey-enroll <имя> — одноразовый код регистрации первого ключа доступа (ADR 0027): 15 минут,
+//	                        печатается один раз, в БД — только sha256; прежние неиспользованные коды учётки отзываются.
+//	                        Код вводится на <APP_BASE_URL>/admin/enroll и даёт доступ только к регистрации ключа.
+//	admin passkey-reset <имя> — утеря всех ключей: удаление ключей и вызовов, отзыв кодов регистрации и сессий;
+//	                        затем passkey-enroll
 //	admin list            — список (имя, заблокирована, создана, активных сессий)
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
 //	admin audit-purge     — удаление записей журнала старше AUDIT_RETENTION_DAYS (по умолчанию 365, минимум 30)
 //	admin invite <email>  — приглашение зрителя (ADR 0014): печатает одноразовую ссылку (APP_BASE_URL) для передачи
 //	                        адресату; прежние неиспользованные приглашения адреса отзываются. Письмо отправляет админка.
+//	admin publication on|off|status — выключатель публикации в БД (ADR 0028): сразу, для приложения и ручного SQL;
+//	                        журнал пишет триггер. APP_PUBLICATION в .env приложения действует как прежде.
 //	admin viewers         — список зрителей (адрес, заблокирован, создан, активных сессий)
 //	admin media-import <id эпизода> <файл> [--replace] — исходное видео эпизода в APP_MEDIA_DIR/sources и задача
 //	                        проверки для media-worker (ADR 0011); группа файла MEDIA_GROUP (по умолчанию goanime-media,
@@ -43,11 +50,11 @@ import (
 	"goanime/internal/poster"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -82,11 +89,14 @@ func run(args []string) error {
 	if args[0] == "media-import" {
 		return mediaImport(dsn, args[1:])
 	}
+	if args[0] == "publication" {
+		return publication(dsn, args)
+	}
 	if args[0] == "invite" || args[0] == "viewers" {
 		return viewers(dsn, args)
 	}
 	cmd, name := args[0], ""
-	needName := map[string]bool{"create": true, "passwd": true, "disable": true, "enable": true, "revoke": true, "delete": true, "totp-reset": true}
+	needName := map[string]bool{"create": true, "passwd": true, "disable": true, "enable": true, "revoke": true, "delete": true, "totp-reset": true, "passkey-enroll": true, "passkey-reset": true}
 	if needName[cmd] {
 		if len(args) != 2 {
 			return errors.New(usage)
@@ -221,6 +231,60 @@ func run(args []string) error {
 			return map[string]any{"sessions_revoked": r}, err
 		})
 		return one(n, err, "TOTP сброшен, коды восстановления удалены, сессии отозваны")
+	case "passkey-enroll":
+		// Код печатается один раз и нигде не хранится открыто; в журнал — номер кода и срок, без кода.
+		code, hash, err := auth.NewEnrollCode()
+		if err != nil {
+			return err
+		}
+		var exp time.Time
+		n, err := byName("admin.passkey_enroll_issue", func(qt *db.Queries) (map[string]any, error) {
+			u, err := qt.GetAdminUserRole(ctx, name)
+			if err != nil {
+				return nil, err
+			}
+			if u.Disabled {
+				return nil, errors.New("учётка заблокирована")
+			}
+			old, err := qt.RevokeAdminEnrollments(ctx, u.ID)
+			if err != nil {
+				return nil, err
+			}
+			r, err := qt.InsertAdminEnrollment(ctx, db.InsertAdminEnrollmentParams{UserID: u.ID, CodeHash: hash, TtlSecs: auth.EnrollTTL.Seconds()})
+			if err != nil {
+				return nil, err
+			}
+			exp = r.ExpiresAt.Time
+			return map[string]any{"enrollment_id": r.ID, "expires_at": exp.UTC().Format(time.RFC3339), "revoked_codes": old, "role": u.Role}, nil
+		})
+		if err != nil || n == 0 {
+			return one(n, err, "")
+		}
+		base := strings.TrimRight(os.Getenv("APP_BASE_URL"), "/")
+		fmt.Printf("%s: код регистрации ключа доступа (один раз, до %s UTC):\n\n    %s\n\n", name, exp.UTC().Format("2006-01-02 15:04"), code)
+		fmt.Printf("Откройте %s/admin/enroll и введите код. Код даёт доступ только к регистрации ключа этой учётки.\n", base)
+		return nil
+	case "passkey-reset":
+		n, err := byName("admin.passkey_reset", func(qt *db.Queries) (map[string]any, error) {
+			u, err := qt.GetAdminUserRole(ctx, name)
+			if err != nil {
+				return nil, err
+			}
+			keys, err := qt.DeleteAdminPasskeysByUser(ctx, u.ID)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := qt.DeleteWebAuthnChallengesByUser(ctx, u.ID); err != nil {
+				return nil, err
+			}
+			codes, err := qt.RevokeAdminEnrollments(ctx, u.ID)
+			if err != nil {
+				return nil, err
+			}
+			r, err := qt.RevokeAdminUserSessions(ctx, name)
+			return map[string]any{"passkeys_removed": keys, "enroll_codes_revoked": codes, "sessions_revoked": r}, err
+		})
+		return one(n, err, "ключи доступа удалены, коды регистрации и сессии отозваны; новый ключ — admin passkey-enroll "+name)
 	case "delete":
 		n, err := byName("admin.delete", func(qt *db.Queries) (map[string]any, error) {
 			_, err := qt.DeleteAdminUser(ctx, name)
@@ -234,13 +298,14 @@ func run(args []string) error {
 		}
 		nokey := 0
 		for _, u := range us {
-			fmt.Printf("%-32s disabled=%-5v totp=%-5v passkeys=%d recovery_left=%d created=%s active_sessions=%d\n", u.Username, u.Disabled, u.Totp, u.Passkeys, u.RecoveryLeft, u.CreatedAt.Time.UTC().Format(time.RFC3339), u.ActiveSessions)
+			fmt.Printf("%-32s role=%-9s disabled=%-5v totp=%-5v passkeys=%d recovery_left=%d created=%s active_sessions=%d\n", u.Username, u.Role, u.Disabled, u.Totp, u.Passkeys, u.RecoveryLeft, u.CreatedAt.Time.UTC().Format(time.RFC3339), u.ActiveSessions)
 			if !u.Disabled && u.Passkeys == 0 {
 				nokey++
 			}
 		}
 		fmt.Printf("всего: %d\n", len(us))
-		// L3 (docs/spec/L3.md:38): ключ доступа обязателен; принуждение не включено (ADR 0027) — только учёт.
+		// L3 (docs/spec/L3.md:38): при APP_ADMIN_PASSKEY_REQUIRED=true учётки без ключа входят по коду с коротким
+		// сроком (резерв, ADR 0027) — первый ключ: admin passkey-enroll <имя>.
 		fmt.Printf("активных без ключа доступа: %d\n", nokey)
 		return nil
 	case "cleanup":

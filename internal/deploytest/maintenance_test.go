@@ -63,3 +63,33 @@ func TestMaintenanceUnits(t *testing.T) {
 		}
 	}
 }
+
+// TestBackupUnits — таймер бэкапа (ADR 0028) до обслуживания, сервис вызывает scripts/backup.sh.
+func TestBackupUnits(t *testing.T) {
+	read := func(n string) string {
+		b, err := os.ReadFile("../../deploy/server/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	tm, sv := read("goanime-backup.timer"), read("goanime-backup.service")
+	for _, w := range []string{"OnCalendar=*-*-* 03:15:00 Asia/Yakutsk", "Persistent=true"} {
+		if !strings.Contains(tm, w) {
+			t.Errorf("таймер: нет %q", w)
+		}
+	}
+	for _, w := range []string{"ExecStart=/bin/bash /opt/anime_go/scripts/backup.sh /opt/anime_go/backups",
+		"BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom", "ReadWritePaths=/opt/anime_go/backups /var/lib/goanime", "After=docker.service"} {
+		if !strings.Contains(sv, w) {
+			t.Errorf("сервис: нет %q", w)
+		}
+	}
+	cmp, err := os.ReadFile("../../docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cmp), `log_statement=ddl`) {
+		t.Fatal("в docker-compose.yml нет log_statement=ddl")
+	}
+}

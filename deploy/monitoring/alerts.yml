@@ -1,5 +1,7 @@
-# Правила алертов Prometheus для goanime (ADR 0024). ШАБЛОН: Prometheus/Alertmanager на сервере
-# не установлены, правила не подключены и не проверены promtool — см. docs/runbooks/monitoring.md.
+# Правила алертов Prometheus для goanime (ADR 0024, подключение — ADR 0028). Проверка: promtool check rules
+# и promtool test rules deploy/monitoring/alerts_test.yml (тест TestAlertRulesPromtool, шаг CI).
+# install.sh ставит файл в /etc/prometheus/rules/goanime.yml, если Prometheus установлен (иначе — сообщение);
+# пример scrape-конфигурации — deploy/monitoring/prometheus.yml. Канал оповещений (Alertmanager) — решение владельца.
 # Пороги 5xx и p95 — из docs/spec/performance.md (13.1); остальные — стартовые, уточнить по замерам.
 # job="goanime" — scrape 127.0.0.1:9101/metrics (APP_METRICS_ADDR), только с самого сервера.
 groups:
@@ -60,10 +62,23 @@ groups:
         for: 10m
         labels: {severity: critical}
         annotations: {summary: "Свободно < 10% на ФС каталога {{ $labels.dir }}"}
-      # Бэкап: метрику приложение не отдаёт (у goanime нет доступа к backups/). Требует textfile-коллектора
-      # node_exporter, который пишет scripts/backup.sh — НЕ реализовано; правило-заготовка.
+      # Бэкап (ADR 0028): scripts/backup.sh пишет APP_BACKUP_STATUS_FILE, приложение отдаёт его числа.
       - alert: GoanimeBackupStale
         expr: time() - goanime_backup_last_success_timestamp_seconds > 2 * 86400
         for: 1h
-        labels: {severity: critical, wired: "false"}
-        annotations: {summary: "Нет успешного бэкапа > 2 суток (метрика не подключена)"}
+        labels: {severity: critical}
+        annotations: {summary: "Нет успешного бэкапа > 2 суток — scripts/backup.sh (docs/runbooks/backup-restore.md)"}
+      - alert: GoanimeBackupFailed
+        expr: goanime_backup_last_failure_timestamp_seconds > goanime_backup_last_success_timestamp_seconds
+        labels: {severity: warning}
+        annotations: {summary: "Последний запуск scripts/backup.sh провалился (успешная копия старше провала)"}
+      - alert: GoanimeBackupStatusDown
+        expr: goanime_backup_status_up == 0
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Состояние бэкапа не читается (APP_BACKUP_STATUS_FILE не задан, нет файла или неверный формат)"}
+      - alert: GoanimeBackupStatusAbsent
+        expr: absent(goanime_backup_status_up{job="goanime"}) and on() up{job="goanime"} == 1
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Метрика бэкапа не публикуется: в .env нет APP_BACKUP_STATUS_FILE"}

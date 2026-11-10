@@ -3,6 +3,7 @@
 #   scripts/smoke.sh [BASE_URL]        (по умолчанию http://127.0.0.1:8081)
 # Окружение: SMOKE_READY_TIMEOUT (с, по умолчанию 30), SMOKE_SLUG (frieren), SMOKE_Q (поисковая строка),
 #   SMOKE_RETRIES (попыток на страницу, по умолчанию 1), SMOKE_MAX_TIME (таймаут запроса, с, по умолчанию 10).
+#   SMOKE_SKIP_TITLE=1 — не проверять /anime/$SLUG (чистый сервер без каталога).
 # Запросов немного (≈7), лимит частоты списков (burst 20) не задевается.
 # Код выхода: 0 — всё в порядке; 1 — /readyz не стал 200 за таймаут; 2 — провалилась страница.
 set -euo pipefail
@@ -48,9 +49,16 @@ check() {
   echo "smoke: FAIL $path: $err" >&2; fail=1
 }
 check / 200 '<title>Главная — Hentaiplus'
-check /catalog 200 'Найдено: '
-check "/search?q=$Q" 200 'Найдено: '
-check "/anime/$SLUG" 200 '<h1'
+if [ "${SMOKE_SKIP_TITLE:-0}" = 1 ]; then
+  # Пустой каталог (контент не загружен): шаблон пишет «Ничего не найдено.», без «Найдено: N».
+  check /catalog 200 'Ничего не найдено.'
+  check "/search?q=$Q" 200 'Ничего не найдено.'
+  echo "smoke: пропуск /anime/$SLUG (SMOKE_SKIP_TITLE=1)"
+else
+  check /catalog 200 'Найдено: '
+  check "/search?q=$Q" 200 'Найдено: '
+  check "/anime/$SLUG" 200 '<h1'
+fi
 check /help 200 '<h1>Помощь</h1>'
 check /anime/no-such-title-smoke 404 'Страница не найдена'
 # CSS — по ссылке из главной (с хэшем версии).

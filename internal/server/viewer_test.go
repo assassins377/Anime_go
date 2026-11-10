@@ -131,19 +131,21 @@ func (f *fakeViewers) RegisterOpen(_ context.Context, email, pw, _ string) (stri
 	}
 	if _, ok := f.pass[e]; ok {
 		if !f.unconf[e] {
-			return "", nil // confirmed exists — no session
+			return "", nil // confirmed/disabled — тот же успех без сессии
 		}
 		f.pass[e] = pw
+		for t, em := range f.sessions {
+			if em == e {
+				delete(f.sessions, t)
+			}
+		}
 	} else {
 		f.pass[e] = pw
 		f.ids[e] = int64(len(f.ids) + 1)
 		f.unconf[e] = true
 	}
-	ct := f.tok()
-	f.confirms[ct] = e
-	t := f.tok()
-	f.sessions[t] = e
-	return t, nil
+	f.confirms[f.tok()] = e
+	return "", nil
 }
 
 func (f *fakeViewers) ConfirmEmail(_ context.Context, tok string) (string, error) {
@@ -155,6 +157,11 @@ func (f *fakeViewers) ConfirmEmail(_ context.Context, tok string) (string, error
 	}
 	delete(f.confirms, tok)
 	delete(f.unconf, e)
+	for t, em := range f.sessions {
+		if em == e {
+			delete(f.sessions, t)
+		}
+	}
 	t := f.tok()
 	f.sessions[t] = e
 	return t, nil

@@ -21,6 +21,7 @@ import (
 	"goanime/internal/catalog"
 	"goanime/internal/flags"
 	"goanime/internal/geoip"
+	"goanime/internal/logsafe"
 	"goanime/internal/metrics"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
@@ -80,6 +81,12 @@ type Deps struct {
 	AdminRights AdminRights
 	// Passkeys — ключи доступа администратора (APP_WEBAUTHN_*, ADR 0023); nil — только TOTP.
 	Passkeys AdminPasskeys
+	// Enroll — регистрация первого ключа по коду из bin/admin passkey-enroll (ADR 0027); nil — маршрутов /admin/enroll нет.
+	Enroll AdminEnroll
+	// PasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED (ADR 0027): учётка с ключом входит только ключом.
+	PasskeyRequired bool
+	// AdminStaff — учётки персонала: создание модераторов (ADR 0027); nil — раздела нет.
+	AdminStaff AdminStaff
 	// Playback — готовность HLS эпизода; HLS — каталог готового HLS (APP_HLS_DIR, только чтение);
 	// PlaybackOff — выключатель просмотра APP_PLAYBACK=false (ADR 0013).
 	Playback Playback
@@ -156,6 +163,7 @@ func New(d Deps) *echo.Echo {
 	vf := ViewFlags(d.Flags)
 	e := echo.New()
 	e.HideBanner = true
+	e.Logger.SetOutput(logsafe.Writer(os.Stderr)) // журнал Echo без адресов email (L3 O2)
 	e.HidePort = true
 	e.Pre(headAsGet)
 	if d.Metrics != nil {
@@ -163,9 +171,10 @@ func New(d Deps) *echo.Echo {
 	}
 	e.Use(staticCacheControl)
 	e.Use(middleware.Recover())
+	// Заголовки безопасности — раньше BodyLimit: страница ошибки 413 тоже отдаётся с CSP и запретом фреймов.
+	e.Use(securityHeaders(d.HSTS))
 	// Загрузка постера (админка) — свой предел (posterLimit), остальное — общий BodyLimit.
 	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{Limit: d.BodyLimit, Skipper: isPosterUpload}))
-	e.Use(securityHeaders(d.HSTS))
 	e.Use(ageGate)
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
 		e.Use(headerViewer(d))

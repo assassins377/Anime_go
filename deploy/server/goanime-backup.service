@@ -1,0 +1,21 @@
+[Unit]
+Description=GO_anime_1: ежедневная резервная копия БД, постеров и видео (ADR 0028)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/anime_go
+# POSTGRES_* и APP_BACKUP_STATUS_FILE — из .env приложения (читает systemd от root).
+EnvironmentFile=-/opt/anime_go/.env
+Environment=BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom
+Environment=APP_BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom
+Environment=MEDIA_DIR=/opt/anime_go/media
+Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
+ExecStart=/bin/bash /opt/anime_go/scripts/backup.sh /opt/anime_go/backups
+Nice=10
+IOSchedulingClass=idle
+# Каталог копий и файл состояния метрик (пишет backup.sh).
+ReadWritePaths=/opt/anime_go/backups /var/lib/goanime
+NoNewPrivileges=true
+PrivateTmp=true

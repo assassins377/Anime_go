@@ -63,6 +63,11 @@ var expectedAppPrivs = map[string]string{
 	"table:admin_webauthn_credentials":           "SELECT,INSERT,DELETE",
 	"sequence:admin_webauthn_credentials_id_seq": "",
 	"table:admin_webauthn_challenges":            "SELECT,INSERT,DELETE",
+	// Коды регистрации первого ключа (00023, ADR 0027): выдаёт только bin/admin; рантайм — проверка и UPDATE (used_at).
+	"table:admin_passkey_enrollments": "SELECT",
+	// Выключатель публикации в БД (00024, ADR 0028): меняет только владелец схемы (bin/admin publication).
+	"table:kill_switches":                       "SELECT",
+	"sequence:admin_passkey_enrollments_id_seq": "",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {
