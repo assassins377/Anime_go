@@ -82,3 +82,13 @@ groups:
         for: 1h
         labels: {severity: warning}
         annotations: {summary: "Метрика бэкапа не публикуется: в .env нет APP_BACKUP_STATUS_FILE"}
+
+      - alert: GoanimeBackupOffsiteFailed
+        expr: goanime_backup_offsite_last_failure_timestamp_seconds > goanime_backup_offsite_last_success_timestamp_seconds
+        labels: {severity: warning}
+        annotations: {summary: "Последняя выгрузка off-site провалилась (успешная копия в S3 старше провала)"}
+      - alert: GoanimeBackupOffsiteStale
+        expr: goanime_backup_offsite_last_success_timestamp_seconds > 0 and time() - goanime_backup_offsite_last_success_timestamp_seconds > 2 * 86400
+        for: 1h
+        labels: {severity: critical}
+        annotations: {summary: "Нет успешной выгрузки off-site > 2 суток — docs/runbooks/backup-restore.md"}

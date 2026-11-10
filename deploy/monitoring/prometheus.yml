@@ -1,11 +1,19 @@
-# Пример конфигурации Prometheus на том же сервере (ADR 0024/0028). Не ставится install.sh: Prometheus —
-# решение владельца. Метрики только на loopback (APP_METRICS_ADDR=127.0.0.1:9101), наружу не публикуются.
+# Prometheus на том же сервере (ADR 0024/0028). Слушает только 127.0.0.1.
+# Правила ставит install.sh в /etc/prometheus/rules/goanime.yml при наличии каталога и promtool.
+# Хранение короткое: 7 суток / не больше 256 МиБ (1 ГБ RAM у хоста).
 global:
   scrape_interval: 30s
   evaluation_interval: 30s
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:9093"]
 rule_files:
-  - /etc/prometheus/rules/goanime.yml   # = deploy/monitoring/alerts.yml (ставит install.sh)
+  - /etc/prometheus/rules/goanime.yml
 scrape_configs:
   - job_name: goanime
     static_configs:
       - targets: ["127.0.0.1:9101"]
+  - job_name: node
+    static_configs:
+      - targets: ["127.0.0.1:9100"]

@@ -12,21 +12,25 @@ import (
 
 // Состояние резервного копирования (L3 O4, ADR 0028). scripts/backup.sh после успешной копии атомарно
 // пишет файл в формате textfile Prometheus (его же может читать textfile-коллектор node_exporter);
-// приложение при scrape читает из него только известные числа — сам файл наружу не пересылается.
+// приложение при scrape читает из него только известные числа (локальные и off-site) — сам файл наружу не пересылается.
 
 // BackupMaxFile — предел чтения файла состояния.
-const BackupMaxFile = 4096
+const BackupMaxFile = 8192
 
 // BackupStat — разобранное состояние; OK — файл прочитан и в нём есть время успешной копии.
 type BackupStat struct {
-	LastSuccess, LastFailure, SizeBytes float64
-	OK                                  bool
+	LastSuccess, LastFailure, SizeBytes              float64
+	OffsiteSuccess, OffsiteFailure, OffsiteSizeBytes float64
+	OK                                               bool
 }
 
 var backupNames = map[string]bool{
-	"goanime_backup_last_success_timestamp_seconds": true,
-	"goanime_backup_last_failure_timestamp_seconds": true,
-	"goanime_backup_last_size_bytes":                true,
+	"goanime_backup_last_success_timestamp_seconds":         true,
+	"goanime_backup_last_failure_timestamp_seconds":         true,
+	"goanime_backup_last_size_bytes":                        true,
+	"goanime_backup_offsite_last_success_timestamp_seconds": true,
+	"goanime_backup_offsite_last_failure_timestamp_seconds": true,
+	"goanime_backup_offsite_last_size_bytes":                true,
 }
 
 // ReadBackupStatus — разбор файла; ошибка чтения или формата — OK=false (значения не публикуются).
@@ -59,6 +63,12 @@ func ReadBackupStatus(path string, now time.Time) BackupStat {
 			st.LastFailure = v
 		case "goanime_backup_last_size_bytes":
 			st.SizeBytes = v
+		case "goanime_backup_offsite_last_success_timestamp_seconds":
+			st.OffsiteSuccess = v
+		case "goanime_backup_offsite_last_failure_timestamp_seconds":
+			st.OffsiteFailure = v
+		case "goanime_backup_offsite_last_size_bytes":
+			st.OffsiteSizeBytes = v
 		}
 	}
 	if sc.Err() != nil || st.LastSuccess <= 0 || st.LastSuccess > float64(now.Add(time.Hour).Unix()) {
@@ -73,9 +83,12 @@ func (r *Registry) writeBackup(w io.Writer) {
 	up := 0.0
 	if st.OK {
 		up = 1
-		gauge(w, "goanime_backup_last_success_timestamp_seconds", "Время последней успешной резервной копии (unix, scripts/backup.sh).", st.LastSuccess)
-		gauge(w, "goanime_backup_last_failure_timestamp_seconds", "Время последнего провала scripts/backup.sh (unix; 0 — не было).", st.LastFailure)
-		gauge(w, "goanime_backup_last_size_bytes", "Размер последней успешной копии, байт.", st.SizeBytes)
+		gauge(w, "goanime_backup_last_success_timestamp_seconds", "Время последней успешной локальной резервной копии (unix, scripts/backup.sh).", st.LastSuccess)
+		gauge(w, "goanime_backup_last_failure_timestamp_seconds", "Время последнего провала локальной копии scripts/backup.sh (unix; 0 — не было).", st.LastFailure)
+		gauge(w, "goanime_backup_last_size_bytes", "Размер последней успешной локальной копии, байт.", st.SizeBytes)
+		gauge(w, "goanime_backup_offsite_last_success_timestamp_seconds", "Время последней успешной выгрузки off-site (unix).", st.OffsiteSuccess)
+		gauge(w, "goanime_backup_offsite_last_failure_timestamp_seconds", "Время последнего провала выгрузки off-site (unix; 0 — не было).", st.OffsiteFailure)
+		gauge(w, "goanime_backup_offsite_last_size_bytes", "Размер последней успешной off-site копии (шифротекст), байт.", st.OffsiteSizeBytes)
 	}
 	gauge(w, "goanime_backup_status_up", "1 — файл состояния бэкапа прочитан (APP_BACKUP_STATUS_FILE).", up)
 }

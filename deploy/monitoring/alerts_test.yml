@@ -19,6 +19,8 @@ tests:
       - {eval_time: 2h, alertname: GoanimeBackupFailed, exp_alerts: []}
       - {eval_time: 2h, alertname: GoanimeBackupStatusDown, exp_alerts: []}
       - {eval_time: 2h, alertname: GoanimeBackupStatusAbsent, exp_alerts: []}
+      - {eval_time: 2h, alertname: GoanimeBackupOffsiteFailed, exp_alerts: []}
+      - {eval_time: 2h, alertname: GoanimeBackupOffsiteStale, exp_alerts: []}
   # Последняя успешная копия — в момент 0; через 2 сут + 1 ч — алерт устаревания.
   - interval: 1m
     input_series:
@@ -64,6 +66,36 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: goanime}
             exp_annotations: {summary: "Метрика бэкапа не публикуется: в .env нет APP_BACKUP_STATUS_FILE"}
+  # Off-site: провал сразу; устаревание — при известном успехе старше 2 суток + 1 ч. Нулевой успех (выгрузка не настраивалась) — не алерт.
+  - interval: 1m
+    input_series:
+      - series: 'goanime_backup_offsite_last_success_timestamp_seconds{job="goanime",instance="a"}'
+        values: '100x120'
+      - series: 'goanime_backup_offsite_last_failure_timestamp_seconds{job="goanime",instance="a"}'
+        values: '200x120'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GoanimeBackupOffsiteFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime, instance: a}
+            exp_annotations: {summary: "Последняя выгрузка off-site провалилась (успешная копия в S3 старше провала)"}
+  - interval: 1m
+    input_series:
+      - series: 'goanime_backup_offsite_last_success_timestamp_seconds{job="goanime",instance="127.0.0.1:9101"}'
+        values: '1x3100'
+    alert_rule_test:
+      - {eval_time: 47h, alertname: GoanimeBackupOffsiteStale, exp_alerts: []}
+      - eval_time: 50h
+        alertname: GoanimeBackupOffsiteStale
+        exp_alerts:
+          - exp_labels: {severity: critical, job: goanime, instance: "127.0.0.1:9101"}
+            exp_annotations: {summary: "Нет успешной выгрузки off-site > 2 суток — docs/runbooks/backup-restore.md"}
+  - interval: 1m
+    input_series:
+      - series: 'goanime_backup_offsite_last_success_timestamp_seconds{job="goanime",instance="a"}'
+        values: '0x3100'
+    alert_rule_test:
+      - {eval_time: 50h, alertname: GoanimeBackupOffsiteStale, exp_alerts: []}
   # Остальные правила: приложение недоступно → GoanimeDown; диск.
   - interval: 1m
     input_series:

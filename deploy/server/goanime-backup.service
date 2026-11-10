@@ -1,5 +1,5 @@
 [Unit]
-Description=GO_anime_1: ежедневная резервная копия БД, постеров и видео (ADR 0028)
+Description=GO_anime_1: ежедневная резервная копия БД, постеров, видео и выгрузка off-site (ADR 0028)
 After=docker.service
 Requires=docker.service
 
@@ -8,6 +8,9 @@ Type=oneshot
 WorkingDirectory=/opt/anime_go
 # POSTGRES_* и APP_BACKUP_STATUS_FILE — из .env приложения (читает systemd от root).
 EnvironmentFile=-/opt/anime_go/.env
+EnvironmentFile=-/etc/goanime/backup-offsite.env
+EnvironmentFile=-/root/goanime-s3.env
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom
 Environment=APP_BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom
 Environment=MEDIA_DIR=/opt/anime_go/media
@@ -16,6 +19,6 @@ ExecStart=/bin/bash /opt/anime_go/scripts/backup.sh /opt/anime_go/backups
 Nice=10
 IOSchedulingClass=idle
 # Каталог копий и файл состояния метрик (пишет backup.sh).
-ReadWritePaths=/opt/anime_go/backups /var/lib/goanime
+ReadWritePaths=/opt/anime_go/backups /var/lib/goanime /var/lib/node_exporter/textfile
 NoNewPrivileges=true
 PrivateTmp=true
