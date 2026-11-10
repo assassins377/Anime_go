@@ -37,7 +37,7 @@
 
 Почта сайта: `APP_MAIL=smtp`, `APP_SMTP_ADDR=smtp.timeweb.ru:465` (неявный TLS, как в клиенте приложения), From/контакт `lainlinux@lainlinux.ru`, пароль SMTP только в `/root/goanime-smtp.env` (0600, EnvironmentFile юнита). Проверка: `bin/admin mail-test <адрес>` (тот же `mail.SMTP`, без зрителей и БД).
 
-Prometheus + Alertmanager + node_exporter на сервере: только 127.0.0.1, хранение 7 дней / 256 МиБ, scrape 30 с. Alertmanager шлёт письма на тот же ящик через `smtp.timeweb.ru:587` STARTTLS, пароль из `/root/goanime-smtp.password` (не в yaml). Ставит `deploy/server/install-monitoring.sh`.
+Prometheus + Alertmanager + node_exporter на сервере: только 127.0.0.1, хранение 7 дней / 256 МиБ, scrape 30 с. Alertmanager шлёт письма на тот же ящик через `smtp.timeweb.ru:587` STARTTLS, пароль из `/etc/prometheus/smtp.password` (не в yaml). Ставит `deploy/server/install-monitoring.sh`.
 
 **Остаточный риск (ключи S3).** Выданный ключ бакета может удалять объекты (это нужно скрипту ротации). Timeweb умеет дополнительных пользователей с политикой на префикс; отдельного «только запись без DeleteObject» ключа мы не используем, потому что prune удаляет старые префиксы. Смягчение: ротация только своих префиксов `goanime/<UTC>/`; если отказаться от prune в скрипте и оставить только lifecycle в панели, можно выдать ключ без `s3:DeleteObject`. Ключ и rclone-конфиг — root 0600/0640, в git не входят.
 

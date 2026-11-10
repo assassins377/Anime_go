@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Ставит Prometheus, Alertmanager и node_exporter на srv177 (только 127.0.0.1, хранение 7 дней).
-# Не печатает секреты. Пароль SMTP должен уже лежать в /root/goanime-smtp.password (0600).
+# Не печатает секреты. Канонический пароль SMTP — /root/goanime-smtp.password (0600).
+# Копия для процесса Alertmanager (user prometheus): /etc/prometheus/smtp.password (0640 root:prometheus).
 # Запускать от root из корня релиза (/opt/anime_go) или из checkout: bash deploy/server/install-monitoring.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ "$(id -u)" -eq 0 ] || { echo "нужен root" >&2; exit 1; }
 [ -f /root/goanime-smtp.password ] || { echo "нет /root/goanime-smtp.password (0600) — сначала перенести пароль SMTP" >&2; exit 1; }
 chmod 600 /root/goanime-smtp.password
+install -d -m 755 /etc/prometheus
+install -m 640 -o root -g prometheus /root/goanime-smtp.password /etc/prometheus/smtp.password
 # Пакеты. После apt сразу глушим службы, пока не повесили loopback-override (пакеты по умолчанию слушают 0.0.0.0).
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y -qq prometheus prometheus-alertmanager prometheus-node-exporter

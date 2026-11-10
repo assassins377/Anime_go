@@ -1,11 +1,11 @@
 # Alertmanager: письма на lainlinux@lainlinux.ru через SMTP Timeweb.
-# Пароль не в этом файле: smtp_auth_password_file (корень, 0600).
+# Пароль не в этом файле: smtp_auth_password_file=/etc/prometheus/smtp.password (0640 root:prometheus), копия из /root/goanime-smtp.password (0600).
 # STARTTLS, порт 587 (неявный TLS 465 у Alertmanager менее надёжен). Приложение использует 465.
 global:
   smtp_smarthost: smtp.timeweb.ru:587
   smtp_from: "Hentaiplus <lainlinux@lainlinux.ru>"
   smtp_auth_username: lainlinux@lainlinux.ru
-  smtp_auth_password_file: /root/goanime-smtp.password
+  smtp_auth_password_file: /etc/prometheus/smtp.password
   smtp_require_tls: true
   smtp_hello: lainlinux.ru
 route:
