@@ -226,3 +226,14 @@ func TestGeoipUnits(t *testing.T) {
 		}
 	}
 }
+
+// TestDeployShipsUpdateGeoip — deploy.sh кладёт scripts/update-geoip.sh в релиз (иначе таймер на сервере не стартует).
+func TestDeployShipsUpdateGeoip(t *testing.T) {
+	b, err := os.ReadFile("../../deploy/server/deploy.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "scripts/update-geoip.sh") {
+		t.Fatal("deploy.sh не копирует scripts/update-geoip.sh в релиз")
+	}
+}
