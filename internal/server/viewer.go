@@ -334,24 +334,35 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		if old := token(c); old != "" {
 			_ = v.Logout(ctx, old)
 		}
-		if stok != "" {
-			setCookie(c, stok, 0)
-			slog.Info("viewer open registered", "ip", ip(c))
-			return c.Redirect(http.StatusSeeOther, "/account?ok=checkmail")
-		}
-		// Занятый подтверждённый адрес — тот же ответ, без сессии.
+		// Сессию не ставим ни в одном исходе (ADR 0018): иначе занятый подтверждённый адрес
+		// отличался бы другим Location и отсутствием cookie. stok зарезервирован интерфейсом и всегда пуст.
+		_ = stok
+		slog.Info("viewer open registered", "ip", ip(c))
 		return c.Redirect(http.StatusSeeOther, "/account/login?ok=checkmail")
 	}, mw...)
 
-	// Подтверждение email (ADR 0018).
+	// Подтверждение email (ADR 0018). GET ничего не меняет — только показывает кнопку: подтверждение
+	// и вход выполняет POST с CSRF-токеном. Иначе чужой сайт переходом по ссылке злоумышленника
+	// вошёл бы за посетителя в чужой аккаунт (login CSRF), а предпросмотр ссылки погасил бы её.
 	e.GET("/account/email/confirm", func(c echo.Context) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		if err := v.CheckConfirm(ctx, link(c, "c")); errors.Is(err, viewer.ErrToken) {
+			setLink(c, "", "", -1)
+			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
+		} else if err != nil {
+			return err
+		}
+		return render(c, http.StatusOK, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{CSRF: csrfTok(c)}))
+	}, mw...)
+	e.POST("/account/email/confirm", func(c echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		tok := link(c, "c")
 		stok, err := v.ConfirmEmail(ctx, tok)
 		setLink(c, "", "", -1)
 		if errors.Is(err, viewer.ErrToken) {
-			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true, CSRF: csrfTok(c)}))
+			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
 		}
 		if err != nil {
 			return err

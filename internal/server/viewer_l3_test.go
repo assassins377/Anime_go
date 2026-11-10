@@ -277,13 +277,16 @@ func TestViewerOpenRegistrationFlag(t *testing.T) {
 	r = c2.post("/account/register", url.Values{
 		"_csrf": {csrfFrom(c2.t, g.Body.String())}, "email": {"new@example.com"}, "password": {"correct horse battery"}, "adult": {"1"},
 	}, nil)
-	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account?ok=checkmail" {
+	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account/login?ok=checkmail" {
 		t.Fatalf("регистрация: %d %s", r.Code, r.Header().Get("Location"))
 	}
 	if !fv.unconf["new@example.com"] {
 		t.Fatal("аккаунт должен быть неподтверждённым")
 	}
-	// Занятый подтверждённый — тот же редирект на login без сессии нового входа как checkmail.
+	if c2.cookies[viewerCookieSecure] != nil {
+		t.Fatal("после открытой регистрации выдана сессия")
+	}
+	// Занятый подтверждённый — тот же редирект и без сессии (нет перечисления).
 	fv.add("taken@example.com", "correct horse battery")
 	g = c2.get("/account/register")
 	r = c2.post("/account/register", url.Values{
@@ -291,6 +294,9 @@ func TestViewerOpenRegistrationFlag(t *testing.T) {
 	}, nil)
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account/login?ok=checkmail" {
 		t.Fatalf("занятый: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	if c2.cookies[viewerCookieSecure] != nil {
+		t.Fatal("занятый: выдана сессия")
 	}
 	// Без почты — 503.
 	c3, fv3 := viewerClient(t, func(d *Deps) {
@@ -306,27 +312,77 @@ func TestViewerOpenRegistrationFlag(t *testing.T) {
 	}
 }
 
+func TestViewerOpenRegistrationNoEnumeration(t *testing.T) {
+	_, fv := viewerClient(t, func(d *Deps) {
+		d.Flags = flags.File{Flags: map[string]flags.Flag{"open_registration": {Default: true}}}
+	})
+	fv.add("taken@example.com", "correct horse battery")
+	fv.disabled["off@example.com"] = true
+	fv.pass["off@example.com"] = "correct horse battery"
+	fv.ids["off@example.com"] = 7
+	fv.unconf["again@example.com"] = true
+	fv.pass["again@example.com"] = "old password 12"
+	fv.ids["again@example.com"] = 8
+	type snap struct {
+		code      int
+		loc       string
+		hasSess   bool
+		setCookie bool
+		maxAge    int
+		httpOnly  bool
+		secure    bool
+		sameSite  http.SameSite
+	}
+	run := func(email string) snap {
+		t.Helper()
+		// Чистый клиент, чтобы cookie прошлого исхода не путались.
+		c2, _ := viewerClient(t, func(d *Deps) {
+			d.Flags = flags.File{Flags: map[string]flags.Flag{"open_registration": {Default: true}}}
+			d.Viewers, d.AdminViewers = fv, fv
+		})
+		g := c2.get("/account/register")
+		r := c2.post("/account/register", url.Values{
+			"_csrf": {csrfFrom(t, g.Body.String())}, "email": {email}, "password": {"correct horse battery"}, "adult": {"1"},
+		}, nil)
+		ck := c2.cookies[viewerCookieSecure]
+		s := snap{code: r.Code, loc: r.Header().Get("Location"), hasSess: ck != nil}
+		for _, set := range r.Result().Cookies() {
+			if set.Name == viewerCookieSecure && set.MaxAge >= 0 && set.Value != "" {
+				s.setCookie, s.maxAge, s.httpOnly, s.secure, s.sameSite = true, set.MaxAge, set.HttpOnly, set.Secure, set.SameSite
+			}
+		}
+		return s
+	}
+	a := run("fresh@example.com")
+	b := run("again@example.com")
+	c1 := run("taken@example.com")
+	d := run("off@example.com")
+	if a != b || a != c1 || a != d {
+		t.Fatalf("ответы различаются:\n new=%+v\n retry=%+v\n taken=%+v\n disabled=%+v", a, b, c1, d)
+	}
+	if a.code != http.StatusSeeOther || a.loc != "/account/login?ok=checkmail" || a.hasSess || a.setCookie {
+		t.Fatalf("не тот эталон: %+v", a)
+	}
+}
+
 func TestViewerEmailConfirmAndHLS(t *testing.T) {
 	c, fv := viewerClient(t, func(d *Deps) {
 		d.Flags = flags.File{Flags: map[string]flags.Flag{"open_registration": {Default: true}}}
 	})
 	g := c.get("/account/register")
-	c.post("/account/register", url.Values{
+	reg := c.post("/account/register", url.Values{
 		"_csrf": {csrfFrom(c.t, g.Body.String())}, "email": {"u@example.com"}, "password": {"correct horse battery"}, "adult": {"1"},
 	}, nil)
-	// Неподтверждённый: страница аккаунта с баннером, HLS 403.
+	if reg.Header().Get("Location") != "/account/login?ok=checkmail" || c.cookies[viewerCookieSecure] != nil {
+		t.Fatalf("после регистрации сессия или Location: %s cookie=%v", reg.Header().Get("Location"), c.cookies[viewerCookieSecure] != nil)
+	}
+	// Без сессии: /account → вход, HLS 403 (как у гостя и неподтверждённого).
 	acc := c.get("/account")
-	if acc.Code != 200 || !strings.Contains(acc.Body.String(), "ещё не подтверждён") {
-		t.Fatalf("баннер: %d", acc.Code)
+	if acc.Code != http.StatusSeeOther || !strings.HasPrefix(acc.Header().Get("Location"), "/account/login") {
+		t.Fatalf("аккаунт без сессии: %d %s", acc.Code, acc.Header().Get("Location"))
 	}
 	if r := c.get("/media/hls/1/master.m3u8"); r.Code != http.StatusForbidden {
 		t.Fatalf("HLS неподтверждённого: %d", r.Code)
-	}
-	// Resend с аккаунта.
-	n0 := len(fv.confirms)
-	r := c.post("/account/confirm/resend", url.Values{"_csrf": {csrfFrom(c.t, acc.Body.String())}}, nil)
-	if r.Code != http.StatusSeeOther || !strings.Contains(r.Header().Get("Location"), "ok=resent") {
-		t.Fatalf("resend: %d %s", r.Code, r.Header().Get("Location"))
 	}
 	var ctok string
 	for tkn, e := range fv.confirms {
@@ -334,12 +390,24 @@ func TestViewerEmailConfirmAndHLS(t *testing.T) {
 			ctok = tkn
 		}
 	}
-	if ctok == "" || len(fv.confirms) < n0 {
+	if ctok == "" {
 		t.Fatal("нет токена подтверждения")
 	}
 	// Подтверждение по ссылке.
 	c.get("/account/confirm?t=" + ctok)
-	r = c.get("/account/email/confirm")
+	// GET только показывает кнопку и ничего не меняет (защита от login CSRF и предпросмотра ссылок).
+	pg := c.get("/account/email/confirm")
+	if pg.Code != http.StatusOK || !fv.unconf["u@example.com"] {
+		t.Fatalf("GET подтвердил адрес: %d", pg.Code)
+	}
+	if _, ok := fv.confirms[ctok]; !ok {
+		t.Fatal("GET погасил ссылку")
+	}
+	// POST без CSRF-токена — 403, адрес не подтверждён.
+	if r := c.post("/account/email/confirm", url.Values{}, nil); r.Code != http.StatusForbidden || !fv.unconf["u@example.com"] {
+		t.Fatalf("POST без CSRF: %d", r.Code)
+	}
+	r := c.post("/account/email/confirm", url.Values{"_csrf": {csrfFrom(c.t, pg.Body.String())}}, nil)
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/account?ok=confirmed" {
 		t.Fatalf("confirm: %d %s", r.Code, r.Header().Get("Location"))
 	}

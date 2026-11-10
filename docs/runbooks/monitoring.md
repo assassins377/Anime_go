@@ -19,7 +19,7 @@
 | GoanimeDBPoolExhausted | долгие запросы `pg_stat_activity`; размер пула `pool_max_conns` в URL |
 | GoanimeMediaQueueLag / StuckLease / Failures | `systemctl status goanime-media-worker`, `MEDIA_PROCESSING`, `/admin/media` (повтор/отмена) |
 | GoanimeDiskPressure | `df -h /opt/anime_go/media`; отключить загрузки `MEDIA_UPLOADS` (bin/admin) |
-| GoanimeBackupStale / BackupFailed | `ls -lt /opt/anime_go/backups`, вручную `cd /opt/anime_go && scripts/backup.sh` (вывод ошибки), место на диске; регулярного запуска по таймеру нет — решение владельца |
+| GoanimeBackupStale / BackupFailed | `ls -lt /opt/anime_go/backups`, `journalctl -u goanime-backup`, вручную `cd /opt/anime_go && scripts/backup.sh`; таймер `goanime-backup.timer` (03:15 Якутск) |
 | GoanimeBackupStatusDown / StatusAbsent | нет `APP_BACKUP_STATUS_FILE` в `.env`, нет файла (бэкап ещё не делался) или он испорчен: `cat /var/lib/goanime/backup.prom` |
 
 ## Локальный нагрузочный прогон
