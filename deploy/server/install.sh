@@ -201,8 +201,8 @@ $SYSTEMCTL daemon-reload </dev/null &&
   reload_caddy || ok=0
 
 # 3. Решающие проверки на сервере: loopback (провал → откат), затем HTTPS через Caddy.
-if [ "$ok" = 1 ] && $SMOKE "$LOCAL_URL" </dev/null; then
-  if SMOKE_READY_TIMEOUT=30 SMOKE_RETRIES=3 $SMOKE "$PUBLIC_URL" </dev/null; then
+if [ "$ok" = 1 ] && bash "$SMOKE" "$LOCAL_URL" </dev/null; then
+  if SMOKE_READY_TIMEOUT=30 SMOKE_RETRIES=3 bash "$SMOKE" "$PUBLIC_URL" </dev/null; then
     echo "релиз установлен: $(cat RELEASE 2>/dev/null || echo unknown)"
     exit 0
   fi
@@ -249,7 +249,7 @@ else
   rc=1
 fi
 rm -rf .rollback-check
-if [ "$rc" = 0 ] && $SMOKE "$LOCAL_URL" </dev/null; then
+if [ "$rc" = 0 ] && bash "$SMOKE" "$LOCAL_URL" </dev/null; then
   echo "откат выполнен, прошлый релиз отвечает" >&2
 else
   echo "откат выполнен с ошибками или прошлый релиз не прошёл проверку — нужна ручная починка" >&2
