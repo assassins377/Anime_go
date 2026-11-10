@@ -121,7 +121,7 @@ func TestContinueWatchingAsAppRole(t *testing.T) {
 	if ids := list(uidA, ""); has(ids, ep) {
 		t.Fatal("черновик в блоке")
 	}
-	if _, err := owner.Exec(ctx, `UPDATE episodes SET status = 'published' WHERE id = $1`, ep); err != nil {
+	if _, err := owner.Exec(ctx, `UPDATE episodes SET status = 'published', published_at = COALESCE(published_at, now()) WHERE id = $1`, ep); err != nil {
 		t.Fatal(err)
 	}
 
