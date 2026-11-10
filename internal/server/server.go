@@ -20,6 +20,9 @@ import (
 
 	"goanime/internal/catalog"
 	"goanime/internal/flags"
+	"goanime/internal/geoip"
+	"goanime/internal/logsafe"
+	"goanime/internal/metrics"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
 	"goanime/web/view"
@@ -76,9 +79,21 @@ type Deps struct {
 	AdminMedia AdminMedia
 	// AdminRights — записи прав на материал (ADR 0015); nil — раздела нет.
 	AdminRights AdminRights
+	// Passkeys — ключи доступа администратора (APP_WEBAUTHN_*, ADR 0023); nil — только TOTP.
+	Passkeys AdminPasskeys
+	// Enroll — регистрация первого ключа по коду из bin/admin passkey-enroll (ADR 0027); nil — маршрутов /admin/enroll нет.
+	Enroll AdminEnroll
+	// PasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED (ADR 0027): учётка с ключом входит только ключом.
+	PasskeyRequired bool
+	// AdminStaff — учётки персонала: создание модераторов (ADR 0027); nil — раздела нет.
+	AdminStaff AdminStaff
 	// Playback — готовность HLS эпизода; HLS — каталог готового HLS (APP_HLS_DIR, только чтение);
 	// PlaybackOff — выключатель просмотра APP_PLAYBACK=false (ADR 0013).
-	Playback    Playback
+	Playback Playback
+	// Geo — локальная GeoIP-база (APP_GEOIP_DB, ADR 0022); nil — страна всегда неизвестна (только права WW).
+	Geo geoip.Resolver
+	// GeoCredit — показать у плеера ссылку на DB-IP (условие CC BY 4.0 базы DB-IP Lite).
+	GeoCredit   bool
 	HLS         *os.Root
 	PlaybackOff bool
 	// PosterUploads — каталог загруженных постеров <key>.webp (APP_POSTER_UPLOAD_DIR; nil — нет).
@@ -96,6 +111,12 @@ type Deps struct {
 	HLSLimiter *ratelimit.Limiter
 	// ContactEmail — контакт владельца на /help, /privacy, /terms (APP_CONTACT_EMAIL, проверен config); пусто — не выводится.
 	ContactEmail string
+	// Feedback — приём обращений (ADR 0019); маршруты /feedback только при флаге feedback.
+	// AdminFeedback — очередь обращений в админке (только вместе с Admin).
+	Feedback      FeedbackSubmitter
+	AdminFeedback AdminFeedback
+	// Metrics — счётчики HTTP (ADR 0024); nil — не собираются. Отдаются отдельным loopback-listener, не здесь.
+	Metrics *metrics.Registry
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -123,6 +144,10 @@ func New(d Deps) *echo.Echo {
 		sum := sha256.Sum256(b)
 		view.AssetVersion = hex.EncodeToString(sum[:5])
 	}
+	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "passkey.js")); err == nil {
+		sum := sha256.Sum256(b)
+		view.PasskeyVersion = hex.EncodeToString(sum[:5])
+	}
 	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "player.js")); err == nil {
 		sum := sha256.Sum256(b)
 		view.PlayerVersion = hex.EncodeToString(sum[:5])
@@ -138,23 +163,32 @@ func New(d Deps) *echo.Echo {
 	vf := ViewFlags(d.Flags)
 	e := echo.New()
 	e.HideBanner = true
+	e.Logger.SetOutput(logsafe.Writer(os.Stderr)) // журнал Echo без адресов email (L3 O2)
 	e.HidePort = true
 	e.Pre(headAsGet)
+	if d.Metrics != nil {
+		e.Use(d.Metrics.Middleware)
+	}
 	e.Use(staticCacheControl)
 	e.Use(middleware.Recover())
+	// Заголовки безопасности — раньше BodyLimit: страница ошибки 413 тоже отдаётся с CSP и запретом фреймов.
+	e.Use(securityHeaders(d.HSTS))
 	// Загрузка постера (админка) — свой предел (posterLimit), остальное — общий BodyLimit.
 	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{Limit: d.BodyLimit, Skipper: isPosterUpload}))
-	e.Use(securityHeaders(d.HSTS))
 	e.Use(ageGate)
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
 		e.Use(headerViewer(d))
 	}
 	e.HTTPErrorHandler = errorHandler(vf)
 
+	// Liveness — только «процесс отвечает»: без БД и внешних сервисов, чтобы их сбой не вызывал перезапусков.
 	e.GET("/livez", func(c echo.Context) error {
+		probeHeaders(c)
 		return c.String(http.StatusOK, "ok")
 	})
+	// Readiness — БД (единственная критическая зависимость публичных страниц), не дольше 2 с; без деталей ошибки.
 	e.GET("/readyz", func(c echo.Context) error {
+		probeHeaders(c)
 		if d.DB == nil {
 			return c.String(http.StatusServiceUnavailable, "db not configured")
 		}
@@ -304,11 +338,22 @@ func New(d Deps) *echo.Echo {
 	registerAge(e, vf, d.SecureCookies)
 	registerAdmin(e, vf, d)
 	registerViewer(e, vf, d)
+	registerFeedback(e, vf, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)
 	registerHLS(e, d)
+	if d.Metrics != nil {
+		d.Metrics.SetRoutes(e)
+	}
 	return e
+}
+
+// probeHeaders: ответы проб не кэшируются и не индексируются.
+func probeHeaders(c echo.Context) {
+	h := c.Response().Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Robots-Tag", "noindex")
 }
 
 func render(c echo.Context, code int, t templ.Component) error {

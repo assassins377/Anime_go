@@ -368,6 +368,8 @@ type Player struct {
 	// позицию (только зритель; ADR 0017).
 	Resume  int
 	SaveURL string
+	// GeoCredit — ссылка на DB-IP: страница использовала результат базы DB-IP Lite (CC BY 4.0; ADR 0022).
+	GeoCredit bool
 }
 
 // SplitAltTitles — строки поля alt_titles (по одной на строку) без пустых.
@@ -419,8 +421,26 @@ type LoginPage struct {
 
 // TOTPVerify — ввод кода из приложения или кода восстановления.
 type TOTPVerify struct {
+	CSRF    string
+	Error   string
+	Passkey bool // у учётки есть ключи доступа: кнопка «Войти с ключом» (ADR 0023), код остаётся
+	// PasskeyOnly — APP_ADMIN_PASSKEY_REQUIRED и у учётки есть ключ: формы кода нет (ADR 0027).
+	PasskeyOnly bool
+}
+
+// EnrollCode — /admin/enroll: ввод кода регистрации первого ключа (ADR 0027).
+type EnrollCode struct {
 	CSRF  string
 	Error string
+}
+
+// EnrollKey — /admin/enroll/key: регистрация ключа по принятому коду.
+type EnrollKey struct {
+	CSRF     string
+	Username string
+	Expires  string
+	Error    string
+	Done     bool // ключ добавлен, сессии учётки завершены
 }
 
 // TOTPSetup — настройка TOTP: QR (SVG на сервере), секрет для ручного ввода, форма кода.
@@ -439,9 +459,20 @@ type RecoveryCodes struct {
 // hls.js — своя копия (web/static/vendor, без CDN), версия закреплена; SRI — sha384 файла
 // (сверяется тестом TestVendoredHLSJS). Обновление — ADR 0013.
 const (
-	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.light.min.js"
-	HLSJSIntegrity = "sha384-GMRZjjumhWPywgLYrubnh5qVhHY0BpD+pxIL57uwAenrOEYDLZ/z+8s/rFIjS+yO"
+	HLSJS          = "/static/vendor/hls.js-1.5.20/hls.min.js" // полная сборка: WebVTT и альтернативные аудиодорожки (ADR 0026)
+	HLSJSIntegrity = "sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr"
 )
+
+// PasskeyVersion — короткий хеш web/static/passkey.js (задаётся при старте сервера).
+var PasskeyVersion string
+
+// PasskeyJS — адрес passkey.js с версией (ADR 0023).
+func PasskeyJS() string {
+	if PasskeyVersion == "" {
+		return "/static/passkey.js"
+	}
+	return "/static/passkey.js?v=" + PasskeyVersion
+}
 
 // PlayerVersion — короткий хеш web/static/player.js (задаётся при старте сервера).
 var PlayerVersion string

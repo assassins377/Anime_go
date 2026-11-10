@@ -22,6 +22,7 @@ jobs:
       APP_ENV: dev
       REQUIRE_DB: "1"
       REQUIRE_FFMPEG: "1"
+      REQUIRE_PROMTOOL: "1"
       ADMIN_DATABASE_URL: postgres://goanime:ci-only-password@127.0.0.1:5433/goanime?sslmode=disable
     steps:
       - uses: actions/checkout@v7
@@ -46,6 +47,12 @@ jobs:
         run: make check-rules
       - name: ffmpeg (media-worker tests, ADR 0011)
         run: command -v ffprobe || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; }; ffprobe -version | head -1
+      - name: promtool 3.16.0 (alert rules, ADR 0028)
+        run: |
+          curl -fsSLo /tmp/prom.tgz https://github.com/prometheus/prometheus/releases/download/v3.16.0/prometheus-3.16.0.linux-amd64.tar.gz
+          echo "68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449d6e0f34  /tmp/prom.tgz" | sha256sum -c -
+          sudo tar xzf /tmp/prom.tgz -C /usr/local/bin --strip-components=1 prometheus-3.16.0.linux-amd64/promtool
+          promtool --version | head -1
       - name: DB roles (goanime_migrator, goanime_app, goanime_worker)
         run: scripts/db/ci-roles.sh
       - name: Migrations up, seed, status
@@ -74,12 +81,24 @@ jobs:
           grep -E -- '--- PASS: TestAdminCLIAudit' /tmp/migtest.log
           grep -E -- '--- PASS: TestAdminPostersGC' /tmp/migtest.log
           grep -E -- '--- PASS: TestAdminPostersWebP' /tmp/migtest.log
+          grep -E -- '--- PASS: TestCriticalActionsReauthRealStack' /tmp/migtest.log
+          grep -E -- '--- PASS: TestGeoRightsAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyRealStack' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyRevokeAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyLoginAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPasskeyRegistrationAsAppRole' /tmp/migtest.log
           grep -E -- '--- PASS: TestSearchPlansUseTrigramIndex' /tmp/migtest.log
           grep -E -- '--- PASS: TestWorkerPrivilegeMatrix' /tmp/migtest.log
           grep -E -- '--- PASS: TestWorkerRoleRuntime' /tmp/migtest.log
           grep -E -- '--- PASS: TestMediaImportAndQueue' /tmp/migtest.log
           grep -E -- '--- PASS: TestMediaQueueRetryAndLease' /tmp/migtest.log
           grep -E -- '--- PASS: TestMediaWorkerEndToEnd' /tmp/migtest.log
+          grep -E -- '--- PASS: TestFeedbackAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPublicationSwitchAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestPublicationSwitchDB' /tmp/migtest.log
+          grep -E -- '--- PASS: TestModeratorRealStack' /tmp/migtest.log
+          grep -E -- '--- PASS: TestEnrollByCodeAsAppRole' /tmp/migtest.log
+          grep -E -- '--- PASS: TestMediaQueueStatsAsAppRole' /tmp/migtest.log
       - name: Privileges report
         run: psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/db/inspect-privileges.sql
       - name: EXPLAIN catalog/search (seed)

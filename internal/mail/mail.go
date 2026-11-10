@@ -16,10 +16,13 @@ import (
 	"net"
 	netmail "net/mail"
 	"net/smtp"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"goanime/internal/logsafe"
 )
 
 // Message — простое текстовое письмо одному получателю.
@@ -36,6 +39,42 @@ type Sender interface {
 
 // ErrHeader — CR/LF или недопустимый адрес в заголовках (защита от подмены заголовков).
 var ErrHeader = errors.New("mail: недопустимый адрес или тема")
+
+// SendError — ошибка отправки без адресов (L3 O2, ADR 0028): этап, код ответа SMTP и текст, из
+// которого удалены адрес получателя, отправителя и всё похожее на email. Исходную ошибку не
+// раскрывает (Unwrap нет): ответ сервера («550 <адрес>: …») не уходит в журнал даже через %+v.
+type SendError struct {
+	Stage string // connect, starttls, auth, mail, rcpt, data, quit
+	Code  int    // код ответа SMTP, 0 — не ответ сервера
+	Msg   string
+}
+
+func (e *SendError) Error() string {
+	if e.Code != 0 {
+		return fmt.Sprintf("mail: %s: %d %s", e.Stage, e.Code, e.Msg)
+	}
+	return fmt.Sprintf("mail: %s: %s", e.Stage, e.Msg)
+}
+
+// safe — ошибка этапа без адресов; addrs — известные адреса письма (на случай, если похожее на
+// email выражение их не узнает).
+func safe(stage string, err error, addrs ...string) error {
+	if err == nil {
+		return nil
+	}
+	e := &SendError{Stage: stage, Msg: err.Error()}
+	var tp *textproto.Error
+	if errors.As(err, &tp) {
+		e.Code, e.Msg = tp.Code, tp.Msg
+	}
+	for _, a := range addrs {
+		if a != "" {
+			e.Msg = strings.ReplaceAll(e.Msg, a, logsafe.Redacted)
+		}
+	}
+	e.Msg = logsafe.Scrub(e.Msg)
+	return e
+}
 
 // build — RFC 5322: заголовки в UTF-8 (RFC 2047), тело — base64.
 func build(from string, m Message, now time.Time) ([]byte, error) {
@@ -77,13 +116,18 @@ type SMTP struct {
 }
 
 func (s SMTP) Send(ctx context.Context, m Message) error {
+	fa, err := netmail.ParseAddress(s.From)
+	if err != nil {
+		return ErrHeader
+	}
+	ad := []string{m.To, fa.Address}
 	msg, err := build(s.From, m, time.Now())
 	if err != nil {
 		return err
 	}
 	host, port, err := net.SplitHostPort(s.Addr)
 	if err != nil {
-		return fmt.Errorf("mail: адрес SMTP: %w", err)
+		return safe("config", err)
 	}
 	tc := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 	if s.TLS != nil {
@@ -98,7 +142,7 @@ func (s SMTP) Send(ctx context.Context, m Message) error {
 		conn, err = d.DialContext(ctx, "tcp", s.Addr)
 	}
 	if err != nil {
-		return fmt.Errorf("mail: соединение: %w", err)
+		return safe("connect", err)
 	}
 	dl := time.Now().Add(30 * time.Second)
 	if t, ok := ctx.Deadline(); ok && t.Before(dl) {
@@ -108,7 +152,7 @@ func (s SMTP) Send(ctx context.Context, m Message) error {
 	c, err := smtp.NewClient(conn, host)
 	if err != nil {
 		conn.Close()
-		return fmt.Errorf("mail: SMTP: %w", err)
+		return safe("connect", err, ad...)
 	}
 	defer c.Close()
 	if port != "465" {
@@ -116,7 +160,7 @@ func (s SMTP) Send(ctx context.Context, m Message) error {
 			return errors.New("mail: сервер не поддерживает STARTTLS")
 		}
 		if err := c.StartTLS(tc); err != nil {
-			return fmt.Errorf("mail: STARTTLS: %w", err)
+			return safe("starttls", err, ad...)
 		}
 	}
 	if s.User != "" {
@@ -124,24 +168,23 @@ func (s SMTP) Send(ctx context.Context, m Message) error {
 			return errors.New("mail: SMTP: ошибка авторизации")
 		}
 	}
-	fa, _ := netmail.ParseAddress(s.From)
 	if err := c.Mail(fa.Address); err != nil {
-		return fmt.Errorf("mail: MAIL FROM: %w", err)
+		return safe("mail", err, ad...)
 	}
 	if err := c.Rcpt(m.To); err != nil {
-		return fmt.Errorf("mail: RCPT TO: %w", err)
+		return safe("rcpt", err, ad...)
 	}
 	w, err := c.Data()
 	if err != nil {
-		return fmt.Errorf("mail: DATA: %w", err)
+		return safe("data", err, ad...)
 	}
 	if _, err := w.Write(msg); err != nil {
-		return fmt.Errorf("mail: DATA: %w", err)
+		return safe("data", err, ad...)
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("mail: DATA: %w", err)
+		return safe("data", err, ad...)
 	}
-	return c.Quit()
+	return safe("quit", c.Quit(), ad...)
 }
 
 // Outbox — только для dev: письмо сохраняется файлом <время>-<случайное>.eml (0600) в Dir.
@@ -157,13 +200,13 @@ func (o Outbox) Send(_ context.Context, m Message) error {
 		return err
 	}
 	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
-		return fmt.Errorf("mail: outbox: %w", err)
+		return safe("outbox", err)
 	}
 	r := make([]byte, 4)
 	_, _ = rand.Read(r)
 	name := filepath.Join(o.Dir, time.Now().UTC().Format("20060102T150405.000000000")+"-"+hex.EncodeToString(r)+".eml")
 	if err := os.WriteFile(name, msg, 0o600); err != nil {
-		return fmt.Errorf("mail: outbox: %w", err)
+		return safe("outbox", err)
 	}
 	return nil
 }

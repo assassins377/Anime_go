@@ -1,6 +1,6 @@
 -- Прогресс просмотра и история (L3, этап 2; ADR 0017). Владелец (user_id) всегда из сессии.
 
--- Сохранение: только для серии, которую сейчас можно смотреть (как PlayableHLS). 0 строк — нельзя.
+-- Сохранение: только для серии, которую сейчас можно смотреть из страны зрителя (как PlayableHLS). 0 строк — нельзя.
 -- name: UpsertWatchProgress :execrows
 INSERT INTO viewer_watch_progress (user_id, episode_id, position_sec, duration_sec)
 SELECT sqlc.arg(user_id), e.id, sqlc.arg(position_sec), sqlc.arg(duration_sec)
@@ -8,7 +8,14 @@ FROM episodes e
 JOIN anime a ON a.id = e.anime_id
 JOIN media_sources s ON s.episode_id = e.id
 WHERE e.id = sqlc.arg(episode_id) AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL
-  AND episode_rights_ok(e.id)
+  AND EXISTS ( -- права действуют и покрывают страну зрителя или весь мир (ADR 0015, ADR 0022)
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ',')) -- способ stream обязателен (ADR 0025)
+      AND (r.territories = 'WW'
+           OR (sqlc.arg(country)::text ~ '^[A-Z]{2}$' AND sqlc.arg(country)::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO') -- как geoip.Code
+               AND sqlc.arg(country)::text = ANY (string_to_array(r.territories, ',')))))
 ON CONFLICT (user_id, episode_id) DO UPDATE
   SET position_sec = EXCLUDED.position_sec, duration_sec = EXCLUDED.duration_sec, updated_at = now();
 

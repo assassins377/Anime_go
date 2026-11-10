@@ -6,16 +6,26 @@
   if (!box) return;
   var video = box.querySelector('video');
   var src = box.getAttribute('data-src');
-  var quality = box.querySelector('select');
+  var quality = box.querySelector('#player-q');
+  // Дорожки (ADR 0026): меню только из дорожек, которые есть в master.m3u8 этой серии; подписи — от сервера.
+  var audioBox = box.querySelector('[data-audio]'), audioSel = box.querySelector('#player-a');
+  var subsBox = box.querySelector('[data-subs]'), subsSel = box.querySelector('#player-s');
   var status = box.querySelector('[data-status]');
   // Только адрес этого сайта: плейлист не берётся из параметров страницы.
   if (!src || src.charAt(0) !== '/' || src.charAt(1) === '/') return;
   function say(t) { status.textContent = t; }
-  function option(value, label) {
+  function option(value, label, sel) {
     var o = document.createElement('option');
     o.value = String(value);
     o.textContent = label;
-    quality.appendChild(o);
+    (sel || quality).appendChild(o);
+  }
+  function fill(wrap, sel, tracks, current, off) {
+    sel.textContent = '';
+    if (off) option(-1, 'Выкл.', sel);
+    tracks.forEach(function (t, i) { option(i, t.name || ('Дорожка ' + (i + 1)), sel); });
+    sel.value = String(current);
+    wrap.hidden = tracks.length < (off ? 1 : 2);
   }
   // Продолжение просмотра (ADR 0017): позиция сохраняется на сервере только для вошедшего зрителя.
   var save = box.getAttribute('data-save');
@@ -57,7 +67,7 @@
   }
   if (window.Hls && window.Hls.isSupported()) {
     var Hls = window.Hls;
-    var hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 30 });
+    var hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 30, subtitleDisplay: false });
     var retries = 0;
     hls.on(Hls.Events.MANIFEST_PARSED, function () {
       quality.textContent = '';
@@ -67,6 +77,17 @@
       say('');
     });
     quality.addEventListener('change', function () { hls.currentLevel = parseInt(quality.value, 10); });
+    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { fill(audioBox, audioSel, hls.audioTracks, hls.audioTrack, false); });
+    hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, function () { audioSel.value = String(hls.audioTrack); });
+    audioSel.addEventListener('change', function () { hls.audioTrack = parseInt(audioSel.value, 10); });
+    hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, function () {
+      fill(subsBox, subsSel, hls.subtitleTracks, hls.subtitleDisplay ? hls.subtitleTrack : -1, true);
+    });
+    subsSel.addEventListener('change', function () {
+      var i = parseInt(subsSel.value, 10);
+      hls.subtitleTrack = i;
+      hls.subtitleDisplay = i >= 0; // «Выкл.» — субтитры не показываются и не загружаются
+    });
     hls.on(Hls.Events.ERROR, function (_, d) {
       if (!d.fatal) return;
       var code = d.response && d.response.code;
@@ -80,7 +101,7 @@
     hls.attachMedia(video);
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = src; // Safari: качество выбирается автоматически
-    quality.hidden = true;
+    quality.hidden = true; // дорожки звука и субтитров — в меню самого Safari
     say('');
   } else {
     say('Браузер не поддерживает воспроизведение этого видео.');

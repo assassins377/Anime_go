@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"goanime/internal/auth"
 )
 
 // Config holds runtime settings. Secrets are never logged.
@@ -24,9 +26,14 @@ type Config struct {
 	WriteTimeout    time.Duration
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
-	BodyLimit       string
-	FlagsPath       string
-	StaticDir       string
+	// MetricsAddr — отдельный listener /metrics (APP_METRICS_ADDR, ADR 0024): только loopback IP:порт; пусто — метрики выключены.
+	MetricsAddr string
+	// BackupStatusFile — файл состояния scripts/backup.sh для метрик бэкапа (APP_BACKUP_STATUS_FILE,
+	// ADR 0028): абсолютный путь; пусто — метрики бэкапа не публикуются.
+	BackupStatusFile string
+	BodyLimit        string
+	FlagsPath        string
+	StaticDir        string
 	// PostersDir — каталог постеров <slug>.webp (APP_POSTERS_DIR, необязательно; отдаёт приложение по /media/posters/ за ageGate).
 	PostersDir string
 	// PosterUploadDir — каталог постеров, загружаемых в админке (APP_POSTER_UPLOAD_DIR; вне web root, запись — только приложение; ADR 0008).
@@ -37,10 +44,27 @@ type Config struct {
 	HLSDir string
 	// Playback — просмотр видео (APP_PLAYBACK, по умолчанию true; false — выключатель, ADR 0013).
 	Playback bool
+	// Publication — публикация тайтлов и эпизодов в админке (APP_PUBLICATION, по умолчанию true;
+	// false — выключатель: перевод в published запрещён, снятие/удаление/отзыв работают; ADR 0020).
+	// Независим от Playback: выключенный просмотр не мешает публиковать карточки, и наоборот.
+	Publication bool
+	// GeoIPDB — локальная база стран MMDB (APP_GEOIP_DB, абсолютный путь; ADR 0022). Пусто — базы нет:
+	// страна зрителя всегда неизвестна, смотреть можно только материал с правами WW. Указанный, но
+	// отсутствующий или испорченный файл — ошибка старта (не тихий обход).
+	GeoIPDB string
 	// HSTS — выдавать Strict-Transport-Security; только за HTTPS-прокси (Caddy).
 	HSTS bool
 	// Admin — вход администратора /login, /logout, /admin (APP_ADMIN=true; L2 этап 1, ADR 0005). По умолчанию выключен.
 	Admin bool
+	// WebAuthn — ключи доступа администратора (ADR 0023): APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS
+	// (через запятую, точные схема://хост[:порт]). Обе пусты — ключи выключены, вход по TOTP.
+	// Задана одна или значение неверно — ошибка старта.
+	WebAuthn auth.PasskeyConfig
+	// PasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED=true (ADR 0027; по умолчанию false): учётка персонала с ключом
+	// входит только ключом, без ключа — по коду с коротким сроком FallbackTTL (APP_ADMIN_FALLBACK_TTL, 10m–12h,
+	// по умолчанию 1h) и пометкой totp_fallback. Требует APP_WEBAUTHN_*.
+	PasskeyRequired bool
+	FallbackTTL     time.Duration
 	// TOTPKey — ключ AES-256 для секретов TOTP (APP_TOTP_KEY, base64 32 байта); обязателен при APP_ADMIN=true.
 	TOTPKey []byte
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
@@ -100,7 +124,18 @@ func Load() (Config, error) {
 		HSTS:            os.Getenv("APP_HSTS") == "true",
 		HLSDir:          os.Getenv("APP_HLS_DIR"),
 		Playback:        true,
+		Publication:     true,
 		ContactEmail:    strings.TrimSpace(os.Getenv("APP_CONTACT_EMAIL")),
+	}
+	if c.MetricsAddr = os.Getenv("APP_METRICS_ADDR"); c.MetricsAddr != "" {
+		if err := checkMetricsAddr(c.MetricsAddr, c.Addr); err != nil {
+			return c, err
+		}
+	}
+	if c.BackupStatusFile = os.Getenv("APP_BACKUP_STATUS_FILE"); c.BackupStatusFile != "" {
+		if !filepath.IsAbs(c.BackupStatusFile) || filepath.Clean(c.BackupStatusFile) != c.BackupStatusFile {
+			return c, fmt.Errorf("config: APP_BACKUP_STATUS_FILE — нужен абсолютный путь в каноническом виде (без ./, ../ и / в конце)")
+		}
 	}
 	if !Envs[c.Env] {
 		return c, fmt.Errorf("config: APP_ENV должен быть dev, staging или production, получено %q", c.Env)
@@ -142,12 +177,27 @@ func Load() (Config, error) {
 	if c.HLSDir == "" && os.Getenv("APP_MEDIA_DIR") != "" {
 		c.HLSDir = filepath.Join(os.Getenv("APP_MEDIA_DIR"), "hls")
 	}
+	if c.GeoIPDB = os.Getenv("APP_GEOIP_DB"); c.GeoIPDB != "" {
+		if !filepath.IsAbs(c.GeoIPDB) {
+			return c, fmt.Errorf("config: APP_GEOIP_DB — абсолютный путь к файлу .mmdb")
+		}
+		if st, err := os.Stat(c.GeoIPDB); err != nil || !st.Mode().IsRegular() {
+			return c, fmt.Errorf("config: APP_GEOIP_DB: файл базы недоступен")
+		}
+	}
 	switch os.Getenv("APP_PLAYBACK") {
 	case "", "true":
 	case "false":
 		c.Playback = false
 	default:
 		return c, fmt.Errorf("config: APP_PLAYBACK — true или false")
+	}
+	switch os.Getenv("APP_PUBLICATION") {
+	case "", "true":
+	case "false":
+		c.Publication = false
+	default:
+		return c, fmt.Errorf("config: APP_PUBLICATION — true или false")
 	}
 	switch v := os.Getenv("APP_ADMIN"); v {
 	case "", "false":
@@ -163,6 +213,40 @@ func Load() (Config, error) {
 		c.TOTPKey = k
 	default:
 		return c, fmt.Errorf("config: APP_ADMIN %q: ожидается true или false", v)
+	}
+	rp, origins := strings.TrimSpace(os.Getenv("APP_WEBAUTHN_RP_ID")), strings.TrimSpace(os.Getenv("APP_WEBAUTHN_ORIGINS"))
+	if rp != "" || origins != "" {
+		if !c.Admin {
+			return c, fmt.Errorf("config: APP_WEBAUTHN_* требует APP_ADMIN=true")
+		}
+		c.WebAuthn = auth.PasskeyConfig{RPID: rp, Dev: c.Env == "dev"}
+		for _, o := range strings.Split(origins, ",") {
+			if o = strings.TrimSpace(o); o != "" {
+				c.WebAuthn.Origins = append(c.WebAuthn.Origins, o)
+			}
+		}
+		if err := c.WebAuthn.Validate(); err != nil {
+			return c, fmt.Errorf("config: %w", err)
+		}
+	}
+	switch v := os.Getenv("APP_ADMIN_PASSKEY_REQUIRED"); v {
+	case "", "false":
+	case "true":
+		if c.WebAuthn.RPID == "" {
+			return c, fmt.Errorf("config: APP_ADMIN_PASSKEY_REQUIRED=true требует APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS")
+		}
+		c.PasskeyRequired = true
+	default:
+		return c, fmt.Errorf("config: APP_ADMIN_PASSKEY_REQUIRED %q: ожидается true или false", v)
+	}
+	if v := os.Getenv("APP_ADMIN_FALLBACK_TTL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 10*time.Minute || d > 12*time.Hour {
+			return c, fmt.Errorf("config: APP_ADMIN_FALLBACK_TTL: длительность от 10m до 12h")
+		}
+		c.FallbackTTL = d
+	} else {
+		c.FallbackTTL = time.Hour
 	}
 	if err := c.loadMail(); err != nil {
 		return c, err
@@ -265,4 +349,18 @@ func (c *Config) loadMail() error {
 // MailConfig — настройки для mail.New.
 func (c Config) MailConfig() (kind, from, outbox, addr, user, password string) {
 	return c.Mail, c.MailFrom, c.MailOutbox, c.SMTPAddr, c.SMTPUser, c.SMTPPassword
+}
+
+// checkMetricsAddr: метрики не публикуются наружу — только литеральный loopback IP с портом,
+// не совпадающий с публичным адресом приложения (имена хостов не принимаются: их разрешение не проверить).
+func checkMetricsAddr(addr, appAddr string) error {
+	h, p, err := net.SplitHostPort(addr)
+	ip := net.ParseIP(h)
+	if err != nil || ip == nil || !ip.IsLoopback() || p == "" || p == "0" {
+		return fmt.Errorf("config: APP_METRICS_ADDR %q: ожидается loopback IP:порт, например 127.0.0.1:9101", addr)
+	}
+	if addr == appAddr {
+		return fmt.Errorf("config: APP_METRICS_ADDR совпадает с APP_ADDR")
+	}
+	return nil
 }

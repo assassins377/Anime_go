@@ -75,8 +75,9 @@ r13=$(grep -nE '(^|[^_A-Z])DATABASE_URL|(приложение|сервис)[^.]*
 if [ -n "$r13" ]; then echo "$r13"; echo "✗ R13 runbook: приложение под суперпользователем/DATABASE_URL"; fail=1; else echo "✓ R13 runbook: приложение только под goanime_app"; fi
 # R6/R7. sqlc: сгенерированный код синхронен с SQL, sqlc vet.
 if [ -f sqlc.yaml ]; then
-  if scripts/sqlc.sh generate && git diff --quiet -- internal/db \
-     && [ -z "$(git ls-files --others --exclude-standard -- internal/db)" ]; then
+  # internal/db/migtest — ручные тесты, не вывод sqlc: их правки не считаются устаревшим кодом.
+  if scripts/sqlc.sh generate && git diff --quiet -- internal/db ':!internal/db/migtest' \
+     && [ -z "$(git ls-files --others --exclude-standard -- internal/db ':!internal/db/migtest')" ]; then
     echo "✓ R6 sqlc generate без диффа"
   else echo "✗ R6 sqlc-код устарел или не закоммичен: make sqlc и закоммитьте internal/db"; fail=1; fi
   scripts/sqlc.sh vet && echo "✓ R7 sqlc vet" || { echo "✗ R7 sqlc vet"; fail=1; }

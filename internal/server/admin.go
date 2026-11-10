@@ -38,6 +38,7 @@ const (
 	loginFailMsg      = "Неверное имя пользователя или пароль."
 	loginThrottledMsg = "Слишком много попыток входа. Попробуйте позже."
 	codeFailMsg       = "Неверный код."
+	passkeyOnlyMsg    = "Для этой учётки вход только с ключом доступа. Если все ключи утеряны, обратитесь к администратору сервера."
 )
 
 func adminCookieName(secure bool) string {
@@ -216,6 +217,12 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 			if mfa && !s.MFA {
 				return c.Redirect(http.StatusSeeOther, mfaStep(s))
 			}
+			// Роль (ADR 0027): право маршрута проверяется на каждом запросе повышенной сессии.
+			if mfa {
+				if cp := routeCap(c); !auth.Can(s.Role, cp) {
+					return forbidRole(c, s, cp)
+				}
+			}
 			if !mfa && s.MFA {
 				return c.Redirect(http.StatusSeeOther, "/admin")
 			}
@@ -241,7 +248,14 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		return err
 	}
 	verifyPage := func(c echo.Context, code int, msg string) error {
-		return render(c, code, templates.TOTPVerify(view.Page{Title: "Код подтверждения", Flags: vf}, view.TOTPVerify{CSRF: csrfTok(c), Error: msg}))
+		v := view.TOTPVerify{CSRF: csrfTok(c), Error: msg}
+		if d.Passkeys != nil {
+			ctx, cancel := timeout(c)
+			v.Passkey = d.Passkeys.Has(ctx, token(c))
+			cancel()
+			v.PasskeyOnly = v.Passkey && d.PasskeyRequired
+		}
+		return render(c, code, templates.TOTPVerify(view.Page{Title: "Код подтверждения", Flags: vf}, v))
 	}
 	e.GET("/admin/totp", withSession(false, func(c echo.Context, s auth.Session) error {
 		if !s.HasTOTP {
@@ -253,6 +267,10 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		ntok, err := a.VerifyMFA(ctx, token(c), c.FormValue("code"))
+		if errors.Is(err, auth.ErrPasskeyOnly) {
+			slog.Warn("admin mfa refused: passkey only", "ip", ipKey(c.Request(), d.TrustLoopbackProxy))
+			return verifyPage(c, http.StatusForbidden, passkeyOnlyMsg)
+		}
 		if err != nil {
 			return codeErr(c, err, func(code int, msg string) error { return verifyPage(c, code, msg) })
 		}
@@ -294,5 +312,15 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 	}), mw...)
 	k.mw = mw
 	k.withMFA = func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc { return withSession(true, h) }
+	// Ключ доступа — альтернатива коду на этом же шаге (ADR 0023); TOTP остаётся.
+	registerPasskeys(e, k, func(h func(c echo.Context, s auth.Session) error) echo.HandlerFunc {
+		return withSession(false, func(c echo.Context, s auth.Session) error {
+			if !s.HasTOTP {
+				return c.Redirect(http.StatusSeeOther, "/admin/totp/setup")
+			}
+			return h(c, s)
+		})
+	}, verifyPage, codeErr)
+	registerEnroll(e, k)
 	registerAdminCatalog(e, k)
 }

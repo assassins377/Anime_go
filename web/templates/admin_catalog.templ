@@ -40,6 +40,30 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Зрители</a>
 						}
+						if b.FeedbackOn {
+							<a
+								href="/admin/feedback"
+								if b.Section == "feedback" {
+									aria-current="page"
+								}
+							>Обратная связь</a>
+						}
+						if b.StaffOn {
+							<a
+								href="/admin/staff"
+								if b.Section == "staff" {
+									aria-current="page"
+								}
+							>Персонал</a>
+						}
+						if b.PasskeysOn {
+							<a
+								href="/admin/passkeys"
+								if b.Section == "passkeys" {
+									aria-current="page"
+								}
+							>Ключи доступа</a>
+						}
 						<a
 							href="/admin/audit"
 							if b.Section == "audit" {
@@ -644,6 +668,8 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
 			<label for="email">Электронная почта</label>
 			<input id="email" name="email" type="email" maxlength="254" required autocomplete="off" value={ m.Email }/>
+			<label for="invite-code">Код из приложения</label>
+			<input id="invite-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
 			<button type="submit" class="btn">Отправить приглашение</button>
 		</form>
 		if !m.MailOn {
@@ -695,14 +721,16 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 						<div class="meta">с <time>{ v.Created }</time> · активных сессий: { fmt.Sprint(v.Sessions) }</div>
 						<div class="job-actions">
 							if v.Disabled {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/enable", v.ID)) } class="inline-form">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/enable", v.ID)) } class="admin-form reauth">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									@codeField()
 									<button type="submit" class="btn btn-ghost">Разблокировать</button>
 								</form>
 							} else {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/disable", v.ID)) } class="inline-form">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/disable", v.ID)) } class="admin-form reauth">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
-									<button type="submit" class="btn btn-ghost">Заблокировать</button>
+									@codeField()
+									<button type="submit" class="btn btn-danger">Заблокировать</button>
 								</form>
 							}
 							if v.Sessions > 0 {
@@ -747,9 +775,10 @@ templ AdminRightsPage(p view.Page, m view.AdminRights) {
 						}
 						<div class="job-actions">
 							if it.CanApprove {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/rights/%d/approve", it.ID)) } class="inline-form">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/rights/%d/approve", it.ID)) } class="admin-form reauth">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
 									<input type="hidden" name="anime" value={ fmt.Sprint(m.AnimeID) }/>
+									@codeField()
 									<button type="submit" class="btn btn-ghost">Подтвердить</button>
 								</form>
 								@rightsReasonForm(fmt.Sprintf("/admin/rights/%d/reject", it.ID), m.Bar.CSRF, m.AnimeID, "Отклонить", false)
@@ -823,6 +852,10 @@ templ AdminRightsPage(p view.Page, m view.AdminRights) {
 						@fieldErr(m.Errors, "state")
 					</div>
 					<div>
+						<label for="rights-code">Код из приложения (обязателен для состояния «подтверждено»)</label>
+						<input id="rights-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24"/>
+					</div>
+					<div>
 						<label for="note">Примечание</label>
 						<textarea id="note" name="note" maxlength="1000" rows="2">{ m.Form.Note }</textarea>
 						@fieldErr(m.Errors, "note")
@@ -853,4 +886,116 @@ templ rightsReasonForm(action, csrf string, animeID int64, label string, code bo
 			<button type="submit" class="btn btn-ghost">{ label }</button>
 		}
 	</form>
+}
+
+// codeField — повторный код TOTP для критического действия (ADR 0021).
+templ codeField() {
+	<label>
+		Код из приложения
+		<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+	</label>
+}
+
+// AdminPasskeysPage — /admin/passkeys: свои ключи доступа (ADR 0023). Добавление и удаление — со свежим кодом.
+templ AdminPasskeysPage(p view.Page, m view.AdminPasskeys) {
+	@adminShell("Ключи доступа", m.Bar) {
+		<h1>Ключи доступа</h1>
+		@adminNotice(m.Notice, m.Error)
+		if m.EnrollOnly || m.KeepLast {
+			<p>Ключ доступа обязателен: учётка с ключом входит только ключом. Код из приложения остаётся для подтверждения действий.</p>
+		} else {
+			<p>Ключ доступа (passkey) можно использовать вместо кода при входе. Код из приложения и коды восстановления продолжают работать.</p>
+		}
+		if m.EnrollOnly {
+			<h2>Первый ключ</h2>
+			<p>Первый ключ добавляется по одноразовому коду регистрации: попросите его у администратора сервера (<code>bin/admin passkey-enroll</code>) и откройте <a href="/admin/enroll">страницу регистрации ключа</a>.</p>
+		} else {
+			<h2>Добавить ключ</h2>
+			<form method="post" action="/admin/passkeys" class="admin-form reauth" data-passkey-register>
+				<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+				<input type="hidden" name="credential" value=""/>
+				<label for="pk-name">Название</label>
+				<input id="pk-name" name="name" type="text" maxlength="64" required autocomplete="off" placeholder="Например, телефон"/>
+				<label for="pk-code">Код из приложения</label>
+				<input id="pk-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+				<button type="submit" class="btn" disabled data-passkey-submit>Добавить ключ</button>
+				<p class="meta" data-passkey-status role="status">Для добавления ключа нужен браузер с поддержкой ключей доступа и JavaScript.</p>
+			</form>
+			<script src={ view.PasskeyJS() } defer></script>
+		}
+		<h2>Мои ключи</h2>
+		if len(m.Keys) == 0 {
+			<p class="meta">Ключей нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, k := range m.Keys {
+					<li>
+						<div class="job-main">
+							<strong>{ k.Name }</strong>
+							if k.Synced {
+								<span>синхронизируется</span>
+							}
+						</div>
+						<div class="meta">
+							добавлен <time>{ k.Created }</time>
+							if k.LastUsed != "" {
+								· последний вход <time>{ k.LastUsed }</time>
+							}
+						</div>
+						if !m.KeepLast {
+							@reauthForm(fmt.Sprintf("/admin/passkeys/%d/revoke", k.ID), m.Bar.CSRF, "Удалить ключ", true)
+						}
+					</li>
+				}
+			</ol>
+			<p class="meta">Не больше { fmt.Sprint(m.Max) } ключей.</p>
+		}
+	}
+}
+
+// AdminStaffPage — /admin/staff (только Admin, ADR 0027): персонал и создание модератора с повторным кодом.
+templ AdminStaffPage(p view.Page, m view.AdminStaff) {
+	@adminShell("Персонал", m.Bar) {
+		<h1>Персонал</h1>
+		@adminNotice("", m.Error)
+		if m.NewPassword != "" {
+			<div class="admin-notice" role="status">
+				<p>Модератор <strong>{ m.NewUser }</strong> создан. Начальный пароль показывается один раз — передайте его лично:</p>
+				<p class="invite-link"><code>{ m.NewPassword }</code></p>
+				<p class="meta">При первом входе модератор настраивает код из приложения. Ключ доступа — по коду регистрации от администратора сервера (bin/admin passkey-enroll).</p>
+			</div>
+		}
+		<h2>Новый модератор</h2>
+		<p class="meta">Модератор может всё, кроме учёток зрителей, выключателей, подтверждения прав и управления персоналом.</p>
+		<form method="post" action="/admin/staff" class="admin-form">
+			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+			<label for="staff-name">Имя пользователя</label>
+			<input id="staff-name" name="username" type="text" maxlength="32" required autocomplete="off" autocapitalize="none" spellcheck="false" value={ m.Username }/>
+			<label for="staff-code">Код из приложения</label>
+			<input id="staff-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+			<button type="submit" class="btn">Создать модератора</button>
+		</form>
+		<h2>Учётки</h2>
+		<ol class="admin-list">
+			for _, it := range m.Items {
+				<li>
+					<div class="job-main">
+						<strong>{ it.Username }</strong> <span>{ it.Role }</span>
+						if it.Disabled {
+							<span>заблокирована</span>
+						}
+					</div>
+					<div class="meta">
+						создана <time>{ it.Created }</time>
+						if it.TOTP {
+							· код настроен
+						} else {
+							· код не настроен
+						}
+						· ключей: { fmt.Sprint(it.Passkeys) }
+					</div>
+				</li>
+			}
+		</ol>
+	}
 }

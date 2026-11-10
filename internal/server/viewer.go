@@ -334,24 +334,35 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		if old := token(c); old != "" {
 			_ = v.Logout(ctx, old)
 		}
-		if stok != "" {
-			setCookie(c, stok, 0)
-			slog.Info("viewer open registered", "ip", ip(c))
-			return c.Redirect(http.StatusSeeOther, "/account?ok=checkmail")
-		}
-		// Занятый подтверждённый адрес — тот же ответ, без сессии.
+		// Сессию не ставим ни в одном исходе (ADR 0018): иначе занятый подтверждённый адрес
+		// отличался бы другим Location и отсутствием cookie. stok зарезервирован интерфейсом и всегда пуст.
+		_ = stok
+		slog.Info("viewer open registered", "ip", ip(c))
 		return c.Redirect(http.StatusSeeOther, "/account/login?ok=checkmail")
 	}, mw...)
 
-	// Подтверждение email (ADR 0018).
+	// Подтверждение email (ADR 0018). GET ничего не меняет — только показывает кнопку: подтверждение
+	// и вход выполняет POST с CSRF-токеном. Иначе чужой сайт переходом по ссылке злоумышленника
+	// вошёл бы за посетителя в чужой аккаунт (login CSRF), а предпросмотр ссылки погасил бы её.
 	e.GET("/account/email/confirm", func(c echo.Context) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		if err := v.CheckConfirm(ctx, link(c, "c")); errors.Is(err, viewer.ErrToken) {
+			setLink(c, "", "", -1)
+			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
+		} else if err != nil {
+			return err
+		}
+		return render(c, http.StatusOK, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{CSRF: csrfTok(c)}))
+	}, mw...)
+	e.POST("/account/email/confirm", func(c echo.Context) error {
 		ctx, cancel := timeout(c)
 		defer cancel()
 		tok := link(c, "c")
 		stok, err := v.ConfirmEmail(ctx, tok)
 		setLink(c, "", "", -1)
 		if errors.Is(err, viewer.ErrToken) {
-			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true, CSRF: csrfTok(c)}))
+			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
 		}
 		if err != nil {
 			return err
@@ -629,6 +640,7 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 	redirect func(echo.Context, string, string, string) error,
 	bar func(echo.Context, auth.Session, string) view.AdminBar,
 	page func(string) view.Page,
+	reauth func(echo.Context, string) (bool, error),
 ) {
 	av := k.d.AdminViewers
 	if av == nil {
@@ -680,6 +692,10 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 		return show(c, s, http.StatusOK, view.AdminViewers{})
 	}), k.mw...)
 	e.POST("/admin/viewers/invites", h(func(c echo.Context, s auth.Session) error {
+		// ADR 0021: приглашение выдаёт доступ к просмотру — повторный код до любых изменений.
+		if ok, err := reauth(c, "/admin/viewers"); !ok {
+			return err
+		}
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		email := c.FormValue("email")
@@ -694,11 +710,17 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 		}
 		return show(c, s, http.StatusOK, view.AdminViewers{NewLink: inv.Link, NewSent: inv.Sent})
 	}), k.mw...)
-	act := func(do func(ctx context.Context, a viewer.Actor, id int64) error, ok string) echo.HandlerFunc {
+	// code — действие требует повторного кода TOTP (ADR 0021).
+	act := func(do func(ctx context.Context, a viewer.Actor, id int64) error, ok string, code bool) echo.HandlerFunc {
 		return h(func(c echo.Context, s auth.Session) error {
 			vid, err := id(c, "id")
 			if err != nil {
 				return err
+			}
+			if code {
+				if okc, err := reauth(c, "/admin/viewers"); !okc {
+					return err
+				}
 			}
 			ctx, cancel := k.timeout(c)
 			defer cancel()
@@ -712,17 +734,17 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 			return redirect(c, "/admin/viewers", "ok", ok)
 		})
 	}
-	e.POST("/admin/viewers/invites/:id/revoke", act(av.RevokeInvite, "invite_revoked"), k.mw...)
+	e.POST("/admin/viewers/invites/:id/revoke", act(av.RevokeInvite, "invite_revoked", false), k.mw...)
 	e.POST("/admin/viewers/:id/disable", act(func(ctx context.Context, a viewer.Actor, id int64) error {
 		return av.SetDisabled(ctx, a, id, true)
-	}, "viewer_disabled"), k.mw...)
+	}, "viewer_disabled", true), k.mw...)
 	e.POST("/admin/viewers/:id/enable", act(func(ctx context.Context, a viewer.Actor, id int64) error {
 		return av.SetDisabled(ctx, a, id, false)
-	}, "viewer_enabled"), k.mw...)
+	}, "viewer_enabled", true), k.mw...)
 	e.POST("/admin/viewers/:id/sessions/revoke", act(func(ctx context.Context, a viewer.Actor, id int64) error {
 		_, err := av.RevokeSessions(ctx, a, id)
 		return err
-	}, "viewer_sessions"), k.mw...)
+	}, "viewer_sessions", false), k.mw...)
 }
 
 // loginURL — вход зрителя с возвратом на текущую страницу.

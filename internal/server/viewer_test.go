@@ -131,19 +131,21 @@ func (f *fakeViewers) RegisterOpen(_ context.Context, email, pw, _ string) (stri
 	}
 	if _, ok := f.pass[e]; ok {
 		if !f.unconf[e] {
-			return "", nil // confirmed exists — no session
+			return "", nil // confirmed/disabled — тот же успех без сессии
 		}
 		f.pass[e] = pw
+		for t, em := range f.sessions {
+			if em == e {
+				delete(f.sessions, t)
+			}
+		}
 	} else {
 		f.pass[e] = pw
 		f.ids[e] = int64(len(f.ids) + 1)
 		f.unconf[e] = true
 	}
-	ct := f.tok()
-	f.confirms[ct] = e
-	t := f.tok()
-	f.sessions[t] = e
-	return t, nil
+	f.confirms[f.tok()] = e
+	return "", nil
 }
 
 func (f *fakeViewers) ConfirmEmail(_ context.Context, tok string) (string, error) {
@@ -155,6 +157,11 @@ func (f *fakeViewers) ConfirmEmail(_ context.Context, tok string) (string, error
 	}
 	delete(f.confirms, tok)
 	delete(f.unconf, e)
+	for t, em := range f.sessions {
+		if em == e {
+			delete(f.sessions, t)
+		}
+	}
 	t := f.tok()
 	f.sessions[t] = e
 	return t, nil
@@ -546,18 +553,18 @@ func TestAdminViewersPage(t *testing.T) {
 		t.Fatalf("раздел: %d", g.Code)
 	}
 	csrf := csrfFrom(t, g.Body.String())
-	r := c.post("/admin/viewers/invites", url.Values{"_csrf": {csrf}, "email": {"tester@example.com"}}, nil)
+	r := c.post("/admin/viewers/invites", url.Values{"_csrf": {csrf}, "email": {"tester@example.com"}, "code": {"654321"}}, nil)
 	if r.Code != 200 || !strings.Contains(r.Body.String(), "/account/invite?t=") || r.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("приглашение: %d", r.Code)
 	}
-	if r := c.post("/admin/viewers/invites", url.Values{"_csrf": {csrf}, "email": {"bad"}}, nil); r.Code != http.StatusUnprocessableEntity {
+	if r := c.post("/admin/viewers/invites", url.Values{"_csrf": {csrf}, "email": {"bad"}, "code": {"654321"}}, nil); r.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("неверный адрес: %d", r.Code)
 	}
 	fv.add("x@example.com", "correct horse battery")
-	if r := c.post(fmt.Sprintf("/admin/viewers/%d/disable", fv.ids["x@example.com"]), url.Values{"_csrf": {csrf}}, nil); r.Code != http.StatusSeeOther {
+	if r := c.post(fmt.Sprintf("/admin/viewers/%d/disable", fv.ids["x@example.com"]), url.Values{"_csrf": {csrf}, "code": {"654321"}}, nil); r.Code != http.StatusSeeOther {
 		t.Fatalf("блокировка: %d", r.Code)
 	}
-	if r := c.post("/admin/viewers/999/disable", url.Values{"_csrf": {csrf}}, nil); r.Code != http.StatusSeeOther || !strings.Contains(r.Header().Get("Location"), "e=") {
+	if r := c.post("/admin/viewers/999/disable", url.Values{"_csrf": {csrf}, "code": {"654321"}}, nil); r.Code != http.StatusSeeOther || !strings.Contains(r.Header().Get("Location"), "e=") {
 		t.Fatalf("чужой id: %d %s", r.Code, r.Header().Get("Location"))
 	}
 	if len(fv.log) < 2 || !strings.HasPrefix(fv.log[0], "owner viewer.invite") {

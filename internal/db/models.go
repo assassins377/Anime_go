@@ -246,6 +246,16 @@ type AdminAuditLog struct {
 	Details    []byte
 }
 
+type AdminPasskeyEnrollment struct {
+	ID        int64
+	UserID    int64
+	CodeHash  []byte
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
 type AdminRecoveryCode struct {
 	UserID   int64
 	CodeHash []byte
@@ -261,6 +271,7 @@ type AdminSession struct {
 	RevokedAt   pgtype.Timestamptz
 	MfaAt       pgtype.Timestamptz
 	TotpPending []byte
+	AuthMethod  pgtype.Text
 }
 
 type AdminUser struct {
@@ -273,6 +284,32 @@ type AdminUser struct {
 	TotpSecret        []byte
 	TotpLastStep      pgtype.Int8
 	TotpEnabledAt     pgtype.Timestamptz
+	WebauthnHandle    []byte
+	Role              string
+}
+
+type AdminWebauthnChallenge struct {
+	SessionHash []byte
+	Purpose     string
+	UserID      int64
+	Data        []byte
+	ExpiresAt   pgtype.Timestamptz
+}
+
+type AdminWebauthnCredential struct {
+	ID             int64
+	UserID         int64
+	CredentialID   []byte
+	PublicKey      []byte
+	SignCount      int64
+	BackupEligible bool
+	BackupState    bool
+	AttestationFmt string
+	Transports     string
+	Aaguid         []byte
+	Name           string
+	CreatedAt      pgtype.Timestamptz
+	LastUsedAt     pgtype.Timestamptz
 }
 
 type Anime struct {
@@ -340,11 +377,32 @@ type Episode struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type FeedbackMessage struct {
+	ID         int64
+	Ref        string
+	Category   string
+	Subject    string
+	Body       string
+	ReplyEmail pgtype.Text
+	ViewerID   pgtype.Int8
+	State      string
+	Note       string
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
 type Genre struct {
 	ID        int64
 	Slug      string
 	Name      string
 	CreatedAt pgtype.Timestamptz
+}
+
+type KillSwitch struct {
+	Name      string
+	Enabled   bool
+	ChangedAt pgtype.Timestamptz
+	ChangedBy string
 }
 
 type LoginThrottle struct {

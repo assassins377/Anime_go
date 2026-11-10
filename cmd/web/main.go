@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,10 +20,14 @@ import (
 	"goanime/internal/db"
 	"goanime/internal/dbrole"
 	"goanime/internal/dbtrace"
+	"goanime/internal/feedback"
 	"goanime/internal/flags"
+	"goanime/internal/geoip"
 	"goanime/internal/home"
+	"goanime/internal/logsafe"
 	"goanime/internal/mail"
 	"goanime/internal/manage"
+	"goanime/internal/metrics"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
@@ -31,6 +36,7 @@ import (
 )
 
 func main() {
+	logsafe.Install() // журнал без адресов email (L3 O2, ADR 0028)
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
@@ -56,6 +62,7 @@ func run() error {
 		slog.Info("постеры загружены", "count", n)
 	}
 	deps := server.Deps{QueryTimeout: cfg.QueryTimeout, TrustLoopbackProxy: cfg.TrustLoopbackProxy, BodyLimit: cfg.BodyLimit, Flags: fl, StaticDir: cfg.StaticDir, PostersDir: cfg.PostersDir, SecureCookies: cfg.Env != "dev", BaseURL: cfg.BaseURL, HSTS: cfg.HSTS, ContactEmail: cfg.ContactEmail}
+	var pgPool *pgxpool.Pool
 	if cfg.DatabaseURL != "" {
 		pcfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 		if err != nil {
@@ -74,6 +81,7 @@ func run() error {
 			}
 		}
 		deps.DB = pool
+		pgPool = pool
 		q := db.New(pool)
 		var posters *poster.Store
 		if cfg.PosterUploadDir != "" {
@@ -91,14 +99,33 @@ func run() error {
 		deps.Home = home.Service{Q: q}
 		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}}
 		deps.Pages = catalog.Service{Q: q}
+		// Обратная связь (ADR 0019): маршруты только при флаге feedback; писем не отправляет.
+		deps.Feedback = feedback.Service{DB: pool}
 		if cfg.Admin {
 			box, err := auth.NewBox(cfg.TOTPKey)
 			if err != nil {
 				return err
 			}
-			deps.Admin = auth.Service{Q: q, Box: box}
-			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters}
+			as := auth.Service{Q: q, Box: box, Policy: auth.Policy{PasskeyRequired: cfg.PasskeyRequired, FallbackTTL: cfg.FallbackTTL}}
+			if cfg.PasskeyRequired {
+				slog.Info("ключ доступа обязателен для персонала с ключом; резервный вход по коду", "fallback_ttl", cfg.FallbackTTL.String())
+			}
+			deps.Admin = as
+			// Ключи доступа (ADR 0023): только при заданных APP_WEBAUTHN_RP_ID и APP_WEBAUTHN_ORIGINS.
+			if cfg.WebAuthn.RPID != "" {
+				pk, err := auth.NewPasskeys(as, pool, cfg.WebAuthn)
+				if err != nil {
+					return err
+				}
+				deps.Passkeys = pk
+				deps.Enroll = pk // первый ключ по коду из bin/admin passkey-enroll (ADR 0027)
+				deps.PasskeyRequired = cfg.PasskeyRequired
+				slog.Info("ключи доступа администратора", "rp_id", cfg.WebAuthn.RPID, "origins", len(cfg.WebAuthn.Origins))
+			}
+			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters, PublishOff: !cfg.Publication}
 			deps.AdminRights = manage.Service{DB: pool}
+			deps.AdminStaff = manage.Service{DB: pool} // модераторов создаёт Admin (ADR 0027)
+			deps.AdminFeedback = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.
 			deps.Playback = manage.Service{DB: pool}
@@ -110,6 +137,19 @@ func run() error {
 				}
 			}
 			slog.Info("просмотр видео", "on", cfg.Playback && deps.HLS != nil)
+			slog.Info("публикация", "on", cfg.Publication)
+			// Территории прав (ADR 0022): только локальная база, без сетевых запросов. Нет базы — только права WW.
+			if cfg.GeoIPDB != "" {
+				g, err := geoip.Open(cfg.GeoIPDB)
+				if err != nil {
+					return err // настроенная, но испорченная база — не стартуем
+				}
+				defer g.Close()
+				deps.Geo, deps.GeoCredit = g, g.DBIP()
+				slog.Info("GeoIP", "type", g.Type, "built", g.Built().Format("2006-01-02"))
+			} else {
+				slog.Warn("APP_GEOIP_DB не задан — страна зрителя неизвестна, доступен только материал с правами WW")
+			}
 			// Аккаунты зрителей (ADR 0014): только вместе с админкой (закрытый staging).
 			k, from, outbox, addr, user, pass := cfg.MailConfig()
 			sender := mail.New(mail.Config{Kind: k, From: from, Outbox: outbox, Addr: addr, User: user, Password: pass})
@@ -123,6 +163,22 @@ func run() error {
 		slog.Warn("APP_DATABASE_URL not set; /readyz unavailable, home is empty")
 	}
 
+	var metricsSrv *http.Server
+	if cfg.MetricsAddr != "" {
+		reg := newMetrics(pgPool, cfg)
+		deps.Metrics = reg
+		metricsSrv = &http.Server{Addr: cfg.MetricsAddr, Handler: reg, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8 << 10}
+		ln, err := net.Listen("tcp", cfg.MetricsAddr)
+		if err != nil {
+			return err // занятый порт — отказ старта, а не тихо без метрик
+		}
+		go func() {
+			slog.Info("metrics listening (loopback)", "addr", cfg.MetricsAddr)
+			if err := metricsSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("metrics listener stopped")
+			}
+		}()
+	}
 	if cfg.RateRPS > 0 {
 		deps.ListLimiter = ratelimit.New(cfg.RateRPS, cfg.RateBurst, cfg.RateMaxClients, nil).
 			WithInitial(cfg.RateNewBurst).
@@ -155,7 +211,39 @@ func run() error {
 	slog.Info("shutting down")
 	sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
+	if metricsSrv != nil {
+		defer metricsSrv.Close()
+	}
 	return srv.Shutdown(sctx)
+}
+
+// newMetrics — реестр с источниками пула, очереди media-worker и свободного места (ADR 0024).
+func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
+	reg := metrics.New()
+	reg.BackupFile = cfg.BackupStatusFile // L3 O4: свежесть бэкапа (ADR 0028)
+	reg.Disks = map[string]string{}
+	for name, dir := range map[string]string{"hls": cfg.HLSDir, "posters": cfg.PosterUploadDir} {
+		if dir != "" {
+			reg.Disks[name] = dir
+		}
+	}
+	if pool == nil {
+		return reg
+	}
+	reg.Ready = func(ctx context.Context) bool { return pool.Ping(ctx) == nil }
+	reg.Pool = func() metrics.PoolStat {
+		s := pool.Stat()
+		return metrics.PoolStat{Total: s.TotalConns(), Idle: s.IdleConns(), Acquired: s.AcquiredConns(), Max: s.MaxConns(),
+			AcquireCount: s.AcquireCount(), EmptyAcquire: s.EmptyAcquireCount(), Canceled: s.CanceledAcquireCount(),
+			AcquireSeconds: s.AcquireDuration().Seconds()}
+	}
+	q := db.New(pool)
+	reg.Queue = func(ctx context.Context) (metrics.QueueStat, error) {
+		r, err := q.MediaQueueStats(ctx)
+		return metrics.QueueStat{Queued: r.Queued, Processing: r.Processing, ExpiredLeases: r.ExpiredLeases,
+			FailedLastHour: r.FailedLastHour, OldestReadySeconds: r.OldestReadySeconds}, err
+	}
+	return reg
 }
 
 // logRateStats — периодическая сводка лимитера (только при изменениях): вытеснения из LRU и 429.

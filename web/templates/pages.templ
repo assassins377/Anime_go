@@ -119,6 +119,14 @@ templ player(pl view.Player) {
 					<select id="player-q" disabled>
 						<option>Авто</option>
 					</select>
+					<span class="player-track" data-audio hidden>
+						<label for="player-a">Звук</label>
+						<select id="player-a"></select>
+					</span>
+					<span class="player-track" data-subs hidden>
+						<label for="player-s">Субтитры</label>
+						<select id="player-s"></select>
+					</span>
 					<p class="player-status" data-status role="status">Для просмотра нужен JavaScript.</p>
 					if pl.Resume > 0 {
 						<button type="button" class="player-restart" data-restart hidden>С начала</button>
@@ -135,9 +143,12 @@ templ player(pl view.Player) {
 				}
 			</p>
 		case view.PlayerNotReady:
-			<p class="player-note">Видео этой серии пока не готово.</p>
+			<p class="player-note">Видео этой серии сейчас недоступно.</p>
 		case view.PlayerOff:
 			<p class="player-note">Просмотр временно выключен.</p>
+	}
+	if pl.GeoCredit {
+		<p class="player-note meta"><a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a></p>
 	}
 }
 

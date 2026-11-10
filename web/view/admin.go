@@ -9,6 +9,37 @@ type AdminBar struct {
 	Section   string // anime | media | audit — активный пункт меню
 	MediaOn   bool   // пункт «Видео» (ADR 0011)
 	ViewersOn bool   // пункт «Зрители» (ADR 0014)
+	// FeedbackOn — пункт «Обратная связь» (ADR 0019).
+	FeedbackOn bool
+	// PasskeysOn — пункт «Ключи доступа» (ADR 0023).
+	PasskeysOn bool
+	// StaffOn — пункт «Персонал» (только Admin, ADR 0027); CanApproveRights — кнопка «Подтвердить права»
+	// и состояние «подтверждено» в форме новой записи (только Admin); Moderator — роль сессии.
+	StaffOn          bool
+	CanApproveRights bool
+	Moderator        bool
+}
+
+// AdminPasskeys — /admin/passkeys: свои ключи доступа.
+type AdminPasskeys struct {
+	Bar    AdminBar
+	Notice string
+	Error  string
+	Keys   []AdminPasskey
+	Max    int
+	// EnrollOnly — APP_ADMIN_PASSKEY_REQUIRED и ключей нет: первый ключ — по коду регистрации (форма скрыта);
+	// KeepLast — единственный ключ не удаляется (ADR 0027).
+	EnrollOnly bool
+	KeepLast   bool
+}
+
+// AdminPasskey — строка списка ключей (без ключевого материала).
+type AdminPasskey struct {
+	ID       int64
+	Name     string
+	Synced   bool
+	Created  string
+	LastUsed string
 }
 
 // AdminAnimeRow — строка списка тайтлов.
@@ -235,4 +266,25 @@ type AdminRightsRow struct {
 	Reason      string
 	CanApprove  bool
 	CanRevoke   bool
+}
+
+// AdminStaff — /admin/staff: учётки персонала и создание модератора (ADR 0027).
+type AdminStaff struct {
+	Bar      AdminBar
+	Error    string
+	Username string // введённое имя (при ошибке)
+	Items    []AdminStaffRow
+	// NewUser, NewPassword — созданная учётка и начальный пароль: показываются один раз.
+	NewUser     string
+	NewPassword string
+}
+
+// AdminStaffRow — строка списка персонала.
+type AdminStaffRow struct {
+	Username string
+	Role     string
+	Disabled bool
+	Created  string
+	TOTP     bool
+	Passkeys int
 }

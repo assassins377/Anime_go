@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"path"
 	"regexp"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/labstack/echo/v4"
 
+	"goanime/internal/geoip"
+	"goanime/internal/hls"
 	"goanime/internal/manage"
 	"goanime/internal/ratelimit"
 	"goanime/web/view"
@@ -22,7 +25,22 @@ import (
 // Playback — готовый HLS опубликованного эпизода (ADR 0013). ErrNotFound (manage.ErrNotFound) —
 // эпизода нет, он или тайтл не опубликован, HLS ещё не готов.
 type Playback interface {
-	PlayableHLS(ctx context.Context, episodeID int64) (string, error)
+	PlayableHLS(ctx context.Context, episodeID int64, country string) (string, error)
+}
+
+// viewerCountry — страна зрителя по локальной GeoIP-базе (ADR 0022). Адрес — только тот, что даёт
+// ratelimit.ClientIP: прямое соединение или X-Forwarded-For от доверенного прокси на loopback;
+// CF-IPCountry и подобные заголовки не читаются. Нет базы, служебный адрес, ошибка — "" (только права WW).
+// Ни адрес, ни страна не логируются и не сохраняются.
+func viewerCountry(r *http.Request, d Deps) string {
+	if d.Geo == nil {
+		return ""
+	}
+	ip, err := netip.ParseAddr(ratelimit.ClientIP(r, d.TrustLoopbackProxy))
+	if err != nil {
+		return ""
+	}
+	return geoip.Code(d.Geo.Country(ip))
 }
 
 // HLSPrefix — URL HLS-ресурсов: /media/hls/<id эпизода>/<файл>. Ключ каталога наружу не выдаётся.
@@ -30,9 +48,11 @@ const HLSPrefix = "/media/hls/"
 
 // hlsFile — только файлы, которые пишет media-worker (internal/hls): master, плейлисты профилей,
 // init- и медиасегменты fMP4. Без «..», точек в начале, лишних каталогов и кодированных символов.
-var hlsFile = regexp.MustCompile(`^(master\.m3u8|[0-9]{3,4}p/(index\.m3u8|init(_[0-9])?\.mp4|seg_[0-9]{5}\.m4s))$`)
+// Плюс альтернативные аудиодорожки a0…a3 и субтитры subs/s0…s3 (ADR 0026) — тот же белый список,
+// что проверяет worker (hls.FileRe), и те же права/гео/сессия на каждый файл.
+var hlsFile = hls.FileRe
 
-var hlsTypes = map[string]string{".m3u8": "application/vnd.apple.mpegurl", ".mp4": "video/mp4", ".m4s": "video/iso.segment"}
+var hlsTypes = map[string]string{".m3u8": "application/vnd.apple.mpegurl", ".mp4": "video/mp4", ".m4s": "video/iso.segment", ".vtt": "text/vtt; charset=utf-8"}
 
 var hlsKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
@@ -101,7 +121,7 @@ func registerHLS(e *echo.Echo, d Deps) {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
 		ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
-		key, err := d.Playback.PlayableHLS(ctx, id)
+		key, err := d.Playback.PlayableHLS(ctx, id, viewerCountry(req, d))
 		cancel()
 		if errors.Is(err, manage.ErrNotFound) || (err == nil && !hlsKeyRe.MatchString(key)) {
 			return echo.NewHTTPError(http.StatusNotFound)
@@ -147,10 +167,12 @@ func playerFor(c echo.Context, d Deps, episodeID int64) view.Player {
 	}
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
 	defer cancel()
-	if _, err := d.Playback.PlayableHLS(ctx, episodeID); err != nil {
-		return view.Player{State: view.PlayerNotReady}
+	credit := d.GeoCredit && d.Geo != nil
+	if _, err := d.Playback.PlayableHLS(ctx, episodeID, viewerCountry(c.Request(), d)); err != nil {
+		// Нет HLS, прав или прав в стране зрителя — одно сообщение; страна не показывается.
+		return view.Player{State: view.PlayerNotReady, GeoCredit: credit}
 	}
-	pl := view.Player{State: view.PlayerReady, Src: fmt.Sprintf("%s%d/master.m3u8", HLSPrefix, episodeID)}
+	pl := view.Player{State: view.PlayerReady, Src: fmt.Sprintf("%s%d/master.m3u8", HLSPrefix, episodeID), GeoCredit: credit}
 	pl.Resume, pl.SaveURL = resumeFor(c, d, episodeID)
 	return pl
 }

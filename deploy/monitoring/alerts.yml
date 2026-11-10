@@ -1,0 +1,84 @@
+# Правила алертов Prometheus для goanime (ADR 0024, подключение — ADR 0028). Проверка: promtool check rules
+# и promtool test rules deploy/monitoring/alerts_test.yml (тест TestAlertRulesPromtool, шаг CI).
+# install.sh ставит файл в /etc/prometheus/rules/goanime.yml, если Prometheus установлен (иначе — сообщение);
+# пример scrape-конфигурации — deploy/monitoring/prometheus.yml. Канал оповещений (Alertmanager) — решение владельца.
+# Пороги 5xx и p95 — из docs/spec/performance.md (13.1); остальные — стартовые, уточнить по замерам.
+# job="goanime" — scrape 127.0.0.1:9101/metrics (APP_METRICS_ADDR), только с самого сервера.
+groups:
+  - name: goanime
+    rules:
+      - alert: GoanimeDown
+        expr: up{job="goanime"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "Метрики goanime не отвечают 2 мин (процесс упал или listener не поднят)"}
+      - alert: GoanimeNotReady
+        expr: goanime_ready == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "/readyz 503: PostgreSQL не отвечает за 2 с"}
+      - alert: GoanimeHigh5xx
+        expr: |
+          sum(rate(goanime_http_requests_total{code="5xx"}[5m]))
+            / clamp_min(sum(rate(goanime_http_requests_total[5m])), 1e-9) > 0.005
+          and sum(rate(goanime_http_requests_total[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Доля 5xx > 0,5% за 10 мин (SLO 13.1)"}
+      - alert: GoanimeSlowPages
+        expr: |
+          histogram_quantile(0.95, sum by (le, route) (rate(goanime_http_request_duration_seconds_bucket{route=~"/catalog|/search|/anime/:slug"}[10m]))) > 0.5
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "p95 {{ $labels.route }} > 500 мс (SLO 13.1)"}
+      - alert: GoanimeDBPoolExhausted
+        expr: |
+          goanime_db_pool_acquired_connections >= goanime_db_pool_max_connections
+          and rate(goanime_db_pool_acquire_seconds_total[5m]) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Пул PostgreSQL исчерпан: все соединения заняты и запросы ждут"}
+      - alert: GoanimeMediaQueueLag
+        expr: goanime_media_queue_oldest_ready_seconds > 900
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Готовая задача media-worker ждёт > 15 мин (воркер остановлен или MEDIA_PROCESSING=off)"}
+      - alert: GoanimeMediaStuckLease
+        expr: goanime_media_jobs_expired_leases > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Задачи в обработке с истёкшей арендой: воркер завис или упал"}
+      - alert: GoanimeMediaFailures
+        expr: goanime_media_jobs_failed_last_hour > 0
+        labels: {severity: warning}
+        annotations: {summary: "Окончательно проваленные задачи media-worker за час — /admin/media"}
+      - alert: GoanimeQueueStatsDown
+        expr: goanime_media_queue_stats_up == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Статистика очереди не читается (БД/права)"}
+      - alert: GoanimeDiskPressure
+        expr: goanime_disk_free_ratio < 0.10
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "Свободно < 10% на ФС каталога {{ $labels.dir }}"}
+      # Бэкап (ADR 0028): scripts/backup.sh пишет APP_BACKUP_STATUS_FILE, приложение отдаёт его числа.
+      - alert: GoanimeBackupStale
+        expr: time() - goanime_backup_last_success_timestamp_seconds > 2 * 86400
+        for: 1h
+        labels: {severity: critical}
+        annotations: {summary: "Нет успешного бэкапа > 2 суток — scripts/backup.sh (docs/runbooks/backup-restore.md)"}
+      - alert: GoanimeBackupFailed
+        expr: goanime_backup_last_failure_timestamp_seconds > goanime_backup_last_success_timestamp_seconds
+        labels: {severity: warning}
+        annotations: {summary: "Последний запуск scripts/backup.sh провалился (успешная копия старше провала)"}
+      - alert: GoanimeBackupStatusDown
+        expr: goanime_backup_status_up == 0
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Состояние бэкапа не читается (APP_BACKUP_STATUS_FILE не задан, нет файла или неверный формат)"}
+      - alert: GoanimeBackupStatusAbsent
+        expr: absent(goanime_backup_status_up{job="goanime"}) and on() up{job="goanime"} == 1
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Метрика бэкапа не публикуется: в .env нет APP_BACKUP_STATUS_FILE"}

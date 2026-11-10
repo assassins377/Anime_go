@@ -39,6 +39,19 @@
 | `/admin/totp` | POST | то же; лимит кодов в PostgreSQL, защита от повтора | да | `APP_ADMIN` | L2 | staging |
 | `/admin/totp/setup` | GET | сессия после пароля, TOTP ещё не включён (обязательная настройка) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/totp/setup` | POST | то же | да | `APP_ADMIN` | L2 | staging |
+| `/admin/passkey/options` | POST | сессия после пароля с включённым TOTP, без второго фактора; параметры WebAuthn (JSON, `no-store`), одноразовый вызов на 3 мин, привязан к сессии (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkey` | POST | то же; ответ ключа (поле `credential`) вместо кода: подпись, Origin, RP ID, UV, владение, счётчик; общий лимит второго фактора; успех — ротация сессии, отказ — 401 без новой сессии (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys` | GET | сессия с подтверждённым вторым фактором; свои ключи доступа (ADR 0023) | — | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys/options` | POST | то же и повторный код TOTP; параметры регистрации (JSON, `no-store`), не больше 10 ключей (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys` | POST | то же; ответ устройства на вызов регистрации этой сессии; ключ + журнал в одной транзакции (ADR 0023) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/passkeys/{id}/revoke` | POST | то же и повторный код TOTP; только свой ключ (чужой → 404) + журнал (ADR 0023); при `APP_ADMIN_PASSKEY_REQUIRED` последний ключ не удаляется (ADR 0027) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/enroll` | GET | без сессии; форма одноразового кода регистрации первого ключа из `bin/admin passkey-enroll` (ADR 0027) | — | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/enroll` | POST | без сессии; проверка кода (15 мин, одноразовый, в БД только SHA-256), лимит попыток с адреса (429); код — в cookie `HttpOnly`, `SameSite=Strict`, `Path=/admin/enroll`; админку не открывает (ADR 0027) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/enroll/key` | GET | cookie кода; страница регистрации ключа (`no-store`) (ADR 0027) | — | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/enroll/options` | POST | cookie кода; параметры регистрации WebAuthn (JSON, `no-store`), вызов привязан к коду; лимит (ADR 0027) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/enroll/key` | POST | cookie кода; ответ устройства; в одной транзакции: код погашен, ключ, отзыв всех сессий учётки, журнал `auth.passkey_enroll`; лимит (ADR 0027) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/staff` | GET | сессия с подтверждённым вторым фактором; список персонала. **Только Admin** (ADR 0027) | — | `APP_ADMIN` | L3 | staging |
+| `/admin/staff` | POST | то же и повторный код TOTP; создание модератора (имя; пароль генерируется и показывается один раз, `no-store`) + журнал `staff.create_moderator`; модератор не создаёт персонал (ADR 0027) | да | `APP_ADMIN` | L3 | staging |
 | `/admin/anime/new` | GET | сессия с подтверждённым TOTP (ADR 0007) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime` | POST | сессия с подтверждённым TOTP; создание черновика + запись в журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
@@ -72,27 +85,28 @@
 | `/admin/media/jobs/{id}/cancel` | POST | сессия с подтверждённым TOTP; queued/processing → cancelled + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/*` | GET | роль + capability + 2FA | — | — | L2 | скрыт |
 | `/admin/*` | POST | роль + capability + 2FA | да | — | L2 | скрыт |
-| `/media/hls/{episode}/*` | GET | age gate; сессия зрителя (ADR 0014) или администратора с подтверждённым TOTP на каждый запрос, включая HEAD и Range; лимит частоты на учётку и IP (429 + `Retry-After`); эпизод и тайтл опубликованы, HLS готов; имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
+| `/media/hls/{episode}/*` | GET | age gate; сессия зрителя (ADR 0014) или администратора с подтверждённым TOTP на каждый запрос, включая HEAD и Range; лимит частоты на учётку и IP (429 + `Retry-After`); эпизод и тайтл опубликованы, HLS готов, действующие права покрывают страну зрителя по локальной GeoIP-базе или весь мир (неизвестная страна — только WW; ADR 0022); имена файлов по шаблону; `private, no-store`; гость → 403, иначе → одинаковый 404; `APP_PLAYBACK=false` → 404 (ADR 0013) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/rights` | GET | сессия с подтверждённым TOTP; записи прав на материал тайтла и форма новой записи (ADR 0015) | — | `APP_ADMIN` | L2 | staging |
-| `/admin/anime/{id}/rights` | POST | сессия с подтверждённым TOTP; новая запись прав (тайтл или эпизод по номеру) + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/rights/{id}/approve` | POST | сессия с подтверждённым TOTP; pending → approved + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/rights` | POST | сессия с подтверждённым TOTP; новая запись прав (тайтл или эпизод по номеру) + журнал; со state=approved — повторный код (ADR 0021) и только Admin (модератору 403 до проверки кода, ADR 0027) | да | `APP_ADMIN` | L2 | staging |
+| `/admin/rights/{id}/approve` | POST | сессия с подтверждённым TOTP и повторный код (ADR 0021); pending → approved + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
 | `/admin/rights/{id}/reject` | POST | сессия с подтверждённым TOTP; pending → rejected, причина обязательна + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/rights/{id}/revoke` | POST | сессия с подтверждённым TOTP и повторный код; approved → revoked, причина обязательна + журнал; публикация и просмотр закрываются сразу | да | `APP_ADMIN` | L2 | staging |
-| `/admin/viewers` | GET | сессия с подтверждённым TOTP; приглашения и аккаунты зрителей (ADR 0014) | — | `APP_ADMIN` | L2 | staging |
-| `/admin/viewers/invites` | POST | сессия с подтверждённым TOTP; приглашение на адрес + письмо + журнал; ссылка показывается один раз | да | `APP_ADMIN` | L2 | staging |
-| `/admin/viewers/invites/{id}/revoke` | POST | сессия с подтверждённым TOTP; отзыв неиспользованного приглашения + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/viewers/{id}/disable` | POST | сессия с подтверждённым TOTP; блокировка зрителя, все его сессии отзываются + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/viewers/{id}/enable` | POST | сессия с подтверждённым TOTP; разблокировка + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/viewers/{id}/sessions/revoke` | POST | сессия с подтверждённым TOTP; отзыв всех сессий зрителя + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers` | GET | сессия с подтверждённым TOTP; приглашения и аккаунты зрителей (ADR 0014) **Только Admin** (модератору 403, ADR 0027). | — | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/invites` | POST | сессия с подтверждённым TOTP и повторный код (ADR 0021); приглашение на адрес + письмо + журнал; ссылка показывается один раз **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/invites/{id}/revoke` | POST | сессия с подтверждённым TOTP; отзыв неиспользованного приглашения + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/{id}/disable` | POST | сессия с подтверждённым TOTP и повторный код (ADR 0021); блокировка зрителя, все его сессии отзываются + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/{id}/enable` | POST | сессия с подтверждённым TOTP и повторный код (ADR 0021); разблокировка + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
+| `/admin/viewers/{id}/sessions/revoke` | POST | сессия с подтверждённым TOTP; отзыв всех сессий зрителя + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
 | `/account` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); адрес, никнейм, смена пароля, свои сессии, выход (ADR 0014, 0016) | — | `APP_ADMIN` | L2 | staging |
 | `/account/login` | GET | age gate; с сессией → 303 `/account`; `?next=` — только локальный путь | — | `APP_ADMIN` | L2 | staging |
 | `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса и неверного пароля | да | `APP_ADMIN` | L2 | staging |
 | `/account/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
 | `/account/invite` | GET | ссылка из письма (вне age gate): `?t=` переносится в HttpOnly cookie на час, 303 `/account/register` | — | `APP_ADMIN` | L2 | staging |
 | `/account/register` | GET | age gate; приглашение из cookie или (флаг `open_registration`) открытая форма; иначе 404 | — | `APP_ADMIN` | L2 | staging |
-| `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение или открытая регистрация (флаг); согласие 18+; без перечисления адресов | да | `APP_ADMIN` | L2 | staging |
+| `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение или открытая регистрация (флаг); согласие 18+; открытая — 303 `/account/login?ok=checkmail` без cookie сессии во всех исходах (нет перечисления адресов, ADR 0018) | да | `APP_ADMIN` | L2 | staging |
 | `/account/confirm` | GET | ссылка из письма (вне age gate): `?t=` → cookie, 303 `/account/email/confirm` (ADR 0018) | — | `APP_ADMIN` | L3 | staging |
-| `/account/email/confirm` | GET | age gate; подтверждение из cookie, новая сессия, 303 `/account?ok=confirmed`; иначе 404 | — | `APP_ADMIN` | L3 | staging |
+| `/account/email/confirm` | GET | age gate; страница с кнопкой «Подтвердить адрес» (ничего не меняет); недействительная ссылка — 404 | — | `APP_ADMIN` | L3 | staging |
+| `/account/email/confirm` | POST | age gate, Origin/Fetch Metadata, CSRF; подтверждение из cookie, прежние сессии отозваны, новая сессия, 303 `/account?ok=confirmed`; иначе 404 | да | `APP_ADMIN` | L3 | staging |
 | `/account/confirm/resend` | GET | age gate; форма повторной отправки письма подтверждения | — | `APP_ADMIN` | L3 | staging |
 | `/account/confirm/resend` | POST | age gate, Origin/Fetch Metadata, CSRF; один ответ для любого адреса; для вошедшего неподтверждённого — по сессии | да | `APP_ADMIN` | L3 | staging |
 | `/account/password/forgot` | GET | age gate | — | `APP_ADMIN` | L2 | staging |
@@ -107,7 +121,14 @@
 | `/account/logout-all` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; выход на всех устройствах, включая текущее | да | `APP_ADMIN` | L3 | staging |
 | `/account/history` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); свои последние просмотры (до 50, только опубликованное), `no-store`, noindex (ADR 0017) | — | `APP_ADMIN` | L3 | staging |
 | `/account/history/clear` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия зрителя; удаляет только свой прогресс | да | `APP_ADMIN` | L3 | staging |
-| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия зрителя (нет → 403); лимит частоты; только серия, которую можно смотреть (иначе 404); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
+| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть (иначе 404); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
+| `/feedback` | GET | age gate; форма обратной связи, `no-store`, noindex; регистрируется только при флаге `feedback` (по умолчанию выключен) и настроенной БД (ADR 0019) | — | `feedback` | L3 | скрыт |
+| `/feedback` | POST | age gate, Origin/Fetch Metadata, CSRF; проверка полей на сервере (422), лимит 5 за 15 мин с IP в PostgreSQL (429 + `Retry-After`); ответ — номер обращения `FB-XXXXXXXX` (случайный); владелец — только из сессии зрителя; писем не отправляет | да | `feedback` | L3 | скрыт |
+| `/admin/feedback` | GET | сессия с подтверждённым TOTP; очередь обращений, фильтры `category`/`state` из allowlist (иное — «все»), `before` — число ≥ 1 (иначе 400), по 50 (ADR 0019) | — | `APP_ADMIN` | L3 | staging |
+| `/admin/feedback/{id}` | GET | сессия с подтверждённым TOTP; карточка: тема, текст, почта для ответа, аккаунт; несуществующее — 404 | — | `APP_ADMIN` | L3 | staging |
+| `/admin/feedback/{id}/state` | POST | сессия с подтверждённым TOTP; `state` = open/closed/spam (иное — 400) + журнал `feedback.state` | да | `APP_ADMIN` | L3 | staging |
+| `/admin/feedback/{id}/note` | POST | сессия с подтверждённым TOTP; внутренняя заметка до 2000 символов + журнал `feedback.note` (без текста) | да | `APP_ADMIN` | L3 | staging |
+| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть из страны зрителя, как HLS (иначе 404; ADR 0022); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
 | `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |
@@ -140,7 +161,9 @@
 | метод не разрешён | — | 405 | — | — | — |
 | `/` и страницы за age gate без cookie | — | 303 на `/age?next=…` | — | — | — |
 
-`/livez` → 200; `/readyz` → 200 или 503 без деталей ошибки.
+`/livez` → 200 (без БД); `/readyz` → 200 или 503 без деталей ошибки (ping PostgreSQL ≤ 2 с). Оба — `Cache-Control: no-store`, `X-Robots-Tag: noindex` (ADR 0024).
+
+`/metrics` в публичном роутере нет (без cookie 303, с cookie 404). Метрики — отдельный listener `APP_METRICS_ADDR` только на loopback IP (по умолчанию выключен), GET/HEAD `/metrics`, прочее 404; pprof/debug нет (ADR 0024).
 
 БД недоступна или схема не применена: `/` → 200 с пустыми блоками (ошибка только в лог), `/readyz` → 503.
 
@@ -163,3 +186,5 @@ HEAD обслуживается для всех GET-маршрутов тем ж
 | `page` | все списки | целое 1…500 | `1` |
 
 Размер страницы фиксирован на сервере: 24, верхний лимит 48; параметра `per_page` нет. Сортировки по оценкам и популярности нет до L4 (`ratings`, `trending_auto`).
+
+**Роли (ADR 0027, принят).** Две роли персонала: Admin и Moderator (`admin_users.role`). Право проверяется на сервере для каждого маршрута `/admin/*` с подтверждённым вторым фактором по таблице `internal/server/admin_roles.go` (метод + шаблон пути); маршрут без записи — только Admin (fail-closed), полноту таблицы проверяет `TestAdminRouteCapsComplete`. Модератору запрещены (403 + `WARN` в логе): учётки зрителей (`/admin/viewers*`), подтверждение прав (`/admin/rights/{id}/approve` и новая запись сразу `approved`), персонал (`/admin/staff`); выключатели (`APP_PLAYBACK`, `APP_PUBLICATION`, `MEDIA_PROCESSING`, `MEDIA_UPLOADS`) — только в окружении, маршрутов нет, право `kill_switch` зарезервировано. Отрицательные проверки — `TestModeratorRouteMatrix`, `TestModeratorRealStack`. При `APP_ADMIN_PASSKEY_REQUIRED=true` учётка с ключом входит только по ключу; без ключа — резервный TOTP с короткой сессией (`auth_method=totp_fallback`, `APP_ADMIN_FALLBACK_TTL`, по умолчанию 1 ч).

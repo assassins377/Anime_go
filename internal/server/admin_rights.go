@@ -81,8 +81,17 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 		m := view.AdminRights{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
 			AnimeID: aid, AnimeTitle: a.Title, Form: f, Errors: bad,
 			Bases: optionList(manage.RightsBases, rightsBasisLabels), States: optionList(manage.RightsNewStates, rightsStateLabels)}
+		// Модератор (ADR 0027): без подтверждения прав — только состояние «ожидает», кнопки «Подтвердить» нет.
+		if !m.Bar.CanApproveRights {
+			m.States = optionList([]string{"pending"}, rightsStateLabels)
+			if m.Form.State != "pending" {
+				m.Form.State = "pending"
+			}
+		}
 		for _, r := range rows {
-			m.Items = append(m.Items, rightsRow(r))
+			it := rightsRow(r)
+			it.CanApprove = it.CanApprove && m.Bar.CanApproveRights
+			m.Items = append(m.Items, it)
 		}
 		return render(c, code, templates.AdminRightsPage(page("Права: "+a.Title), m))
 	}
@@ -97,6 +106,16 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 		aid, err := id(c, "id")
 		if err != nil {
 			return err
+		}
+		// ADR 0021: запись сразу в состоянии «подтверждено» открывает публикацию и просмотр — как approve, с кодом.
+		if c.FormValue("state") == "approved" {
+			// ADR 0027: это подтверждение прав — только Admin (до проверки кода: отказ не расходует код).
+			if !auth.Can(s.Role, auth.CapRightsApprove) {
+				return forbidRole(c, s, auth.CapRightsApprove)
+			}
+			if ok, err := reauth(c, fmt.Sprintf("/admin/anime/%d/rights", aid)); !ok {
+				return err
+			}
 		}
 		fv, _ := c.FormParams()
 		in := manage.RightsInput{Episode: c.FormValue("episode"), Basis: c.FormValue("basis"), Holder: c.FormValue("holder"),
@@ -119,7 +138,7 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 		}
 		return redirect(c, fmt.Sprintf("/admin/anime/%d/rights", aid), "ok", "rights_created")
 	}), k.mw...)
-	// Подтверждение — без кода (как публикация); отклонение — с причиной; отзыв — с причиной и кодом (как снятие).
+	// Подтверждение — с кодом (ADR 0021: открывает публикацию и просмотр); отклонение — с причиной; отзыв — с причиной и кодом.
 	move := func(t manage.RightsTransition) echo.HandlerFunc {
 		return h(func(c echo.Context, s auth.Session) error {
 			rid, err := id(c, "id")
@@ -133,7 +152,7 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 			if v, err := strconv.ParseInt(c.FormValue("anime"), 10, 64); err == nil && v > 0 {
 				back = fmt.Sprintf("/admin/anime/%d/rights", v)
 			}
-			if t == manage.RightsRevoke {
+			if t == manage.RightsRevoke || t == manage.RightsApprove {
 				if ok, err := reauth(c, back); !ok {
 					return err
 				}

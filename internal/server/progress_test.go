@@ -20,7 +20,7 @@ func (f *fakeViewers) uid(tok string) (int64, bool) {
 	return f.ids[e], true
 }
 
-func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos, dur int) error {
+func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos, dur int, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if pos < 0 || dur < 0 || pos > viewer.MaxMediaSec || dur > viewer.MaxMediaSec {
@@ -105,6 +105,15 @@ func TestWatchProgressSaveGuards(t *testing.T) {
 	}
 	if len(fv.progress) != 0 {
 		t.Fatal("сохранено в обход проверок")
+	}
+	// Неподтверждённый зритель (видео ему закрыто) прогресс не сохраняет.
+	fv.unconf["a@example.com"] = true
+	if r := c.post("/account/progress/1", form, progressHdr); r.Code != http.StatusForbidden {
+		t.Errorf("неподтверждённый: %d", r.Code)
+	}
+	delete(fv.unconf, "a@example.com")
+	if len(fv.progress) != 0 {
+		t.Fatal("сохранено неподтверждённым")
 	}
 	for _, bad := range []url.Values{{"pos": {"-1"}, "dur": {"10"}}, {"pos": {"x"}, "dur": {"10"}}, {"pos": {"10"}}, {"pos": {"99999999"}, "dur": {"1"}}} {
 		if r := c.post("/account/progress/1", bad, progressHdr); r.Code != http.StatusBadRequest {

@@ -28,6 +28,8 @@ type fakeAdminCatalog struct {
 	log     []string
 	// noRights — SetEpisodePublished(true) отвечает ErrNoRights (ADR 0015).
 	noRights bool
+	// publishOff — SetAnimePublished/SetEpisodePublished(true) отвечают ErrPublishOff (ADR 0020).
+	publishOff bool
 }
 
 func newFakeAdminCatalog() *fakeAdminCatalog {
@@ -90,6 +92,9 @@ func (f *fakeAdminCatalog) UpdateAnime(_ context.Context, a manage.Actor, id int
 	return nil
 }
 func (f *fakeAdminCatalog) SetAnimePublished(_ context.Context, a manage.Actor, id int64, p bool) error {
+	if p && f.publishOff {
+		return manage.ErrPublishOff
+	}
 	x, ok := f.anime[id]
 	if !ok {
 		return manage.ErrNotFound
@@ -150,6 +155,9 @@ func (f *fakeAdminCatalog) SetEpisodePublished(_ context.Context, a manage.Actor
 	e, ok := f.eps[id]
 	if !ok {
 		return manage.ErrNotFound
+	}
+	if p && f.publishOff {
+		return manage.ErrPublishOff
 	}
 	if p && f.noRights {
 		return manage.ErrNoRights

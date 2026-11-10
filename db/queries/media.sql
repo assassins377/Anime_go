@@ -68,13 +68,21 @@ SELECT COALESCE(media_enqueue_hls(sqlc.arg(source_id)::bigint), 0)::bigint AS id
 -- Просмотр (goanime_app, ADR 0013) -----------------------------------------
 
 -- name: PlayableHLS :one
--- Ключ готового HLS: эпизод и тайтл опубликованы, HLS собран, права действуют. Иначе — нет строки (404).
+-- Ключ готового HLS: эпизод и тайтл опубликованы, HLS собран, права действуют в стране зрителя.
+-- country — ISO 3166-1 alpha-2 из локальной GeoIP-базы или '' (неизвестна: только права WW). Иначе — нет строки (404).
 SELECT s.hls_key::text AS hls_key
 FROM episodes e
 JOIN anime a ON a.id = e.anime_id
 JOIN media_sources s ON s.episode_id = e.id
-WHERE e.id = $1 AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL
-  AND episode_rights_ok(e.id); -- права подтверждены и не истекли (ADR 0015)
+WHERE e.id = sqlc.arg(episode_id) AND e.status = 'published' AND a.status = 'published' AND s.hls_key IS NOT NULL
+  AND EXISTS ( -- права действуют и покрывают страну зрителя или весь мир (ADR 0015, ADR 0022)
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ',')) -- способ stream обязателен (ADR 0025)
+      AND (r.territories = 'WW'
+           OR (sqlc.arg(country)::text ~ '^[A-Z]{2}$' AND sqlc.arg(country)::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO') -- как geoip.Code
+               AND sqlc.arg(country)::text = ANY (string_to_array(r.territories, ',')))));
 
 -- name: AdminListMediaJobs :many
 SELECT j.id, j.kind, j.state, j.attempts, j.max_attempts, j.last_error, j.created_at, j.updated_at,

@@ -15,11 +15,13 @@ import (
 
 	"goanime/internal/dbrole"
 	"goanime/internal/hls"
+	"goanime/internal/logsafe"
 	"goanime/internal/mediasrc"
 	"goanime/internal/worker"
 )
 
 func main() {
+	logsafe.Install() // журнал без адресов email (L3 O2, ADR 0028)
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)

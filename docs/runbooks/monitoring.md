@@ -1,0 +1,42 @@
+# Мониторинг и нагрузочный прогон (ADR 0024)
+
+## Пробы
+- `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/livez` → 200: процесс жив (БД не проверяется).
+- `/readyz` → 200 или 503 `db unavailable` (PostgreSQL не ответил за 2 с). Используется `scripts/smoke.sh` при деплое.
+
+## Метрики
+1. В `/opt/anime_go/.env`: `APP_METRICS_ADDR=127.0.0.1:9101` (только loopback IP; иное — сервис не стартует). `systemctl restart goanime`.
+2. На сервере: `curl -s http://127.0.0.1:9101/metrics | grep -E 'goanime_(ready|http_requests_total|db_pool_acquired|media_queue)'`.
+3. Снаружи порт недоступен: listener на loopback; в Caddyfile **не** добавлять `reverse_proxy 127.0.0.1:9101` и маршрут `/metrics`. Удалённый просмотр — только `ssh -L 9101:127.0.0.1:9101 iron-179`.
+4. Prometheus (если будет поставлен на том же сервере): пример — `deploy/monitoring/prometheus.yml` (job `goanime`, `127.0.0.1:9101`, 30 с, `rule_files: /etc/prometheus/rules/goanime.yml`). Правила `deploy/monitoring/alerts.yml` ставит `install.sh` при каждом деплое, если есть каталог `/etc/prometheus/rules` и `promtool`: `promtool check rules` → установка (только при изменении) → `systemctl reload prometheus`; иначе — сообщение «Prometheus не установлен», деплой не падает (ADR 0028). Правила проверены `promtool check rules` и модульными тестами `promtool test rules deploy/monitoring/alerts_test.yml` (CI). **Prometheus и Alertmanager на сервере не установлены; канал оповещений не выбран.**
+5. Бэкап (ADR 0028): в `/opt/anime_go/.env` — `APP_BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom` (каталог создаёт `install.sh`), `systemctl restart goanime`. `scripts/backup.sh` (читает тот же `.env`) после успешной копии пишет время и размер, при провале — время провала. Проверка: `curl -s http://127.0.0.1:9101/metrics | grep goanime_backup`.
+
+| Алерт | Что делать |
+|---|---|
+| GoanimeDown / NotReady | `systemctl status goanime`, `journalctl -u goanime -n 100`; `docker ps` — контейнер PostgreSQL; `/readyz` |
+| GoanimeHigh5xx | журнал за 10 мин, последний деплой → откат (`deploy-test-server.md`) |
+| GoanimeSlowPages | пул (`goanime_db_pool_*`), `scripts/db/explain-catalog.sql`, лимитер, CPU |
+| GoanimeDBPoolExhausted | долгие запросы `pg_stat_activity`; размер пула `pool_max_conns` в URL |
+| GoanimeMediaQueueLag / StuckLease / Failures | `systemctl status goanime-media-worker`, `MEDIA_PROCESSING`, `/admin/media` (повтор/отмена) |
+| GoanimeDiskPressure | `df -h /opt/anime_go/media`; отключить загрузки `MEDIA_UPLOADS` (bin/admin) |
+| GoanimeBackupStale / BackupFailed | `ls -lt /opt/anime_go/backups`, `journalctl -u goanime-backup`, вручную `cd /opt/anime_go && scripts/backup.sh`; таймер `goanime-backup.timer` (03:15 Якутск) |
+| GoanimeBackupStatusDown / StatusAbsent | нет `APP_BACKUP_STATUS_FILE` в `.env`, нет файла (бэкап ещё не делался) или он испорчен: `cat /var/lib/goanime/backup.prom` |
+
+## Локальный нагрузочный прогон
+Только изолированный локальный экземпляр с seed (не сервер, не реальные данные):
+```
+make css && go run ./cmd/migrate up && go run ./cmd/migrate seed        # тестовая БД
+APP_ENV=dev APP_ADDR=127.0.0.1:18081 APP_METRICS_ADDR=127.0.0.1:19101 APP_RATE_RPS=0 go run ./cmd/web &
+go run ./cmd/loadsmoke -base http://127.0.0.1:18081 -c 16 -d 15s -n 20000 -out /tmp/load.json
+```
+`APP_RATE_RPS=0` — иначе лимит частоты каталога (верно) отвечает 429 одному IP. Цель вне loopback отклоняется, пределы: c ≤ 32, d ≤ 60 с, n ≤ 20000.
+
+### Замер 2026-11-08 (код ветки l3-stage7-ops, синтетика)
+Окружение: общий box, 8 vCPU Intel Xeon, 15 ГБ RAM, PostgreSQL 17 в Docker на той же машине, seed (≈ десятки тайтлов), без Caddy/TLS, без админки и HLS; клиент на той же машине. 8 путей по кругу: `/`, `/catalog`, `/catalog?sort=year`, `/search?q=вож`, `/genres`, `/anime/frieren`, `/anime/frieren/episodes/1`, `/livez`; прогрев 2 с; остановка по n=20000.
+
+| c | запросов | ошибок / не-2xx | RPS | p50 | p95 | p99 | max |
+|---|---|---|---|---|---|---|---|
+| 4 | 20000 | 0 / 0 | 6720 | 0,6 мс | 1,1 мс | 1,3 мс | 6,0 мс |
+| 16 | 20000 | 0 / 0 | 10880 | 1,4 мс | 3,1 мс | 3,8 мс | 10,6 мс |
+
+Пул после прогона: 8/8 соединений, 49033 из 105179 получений ждали (суммарно 8,8 с) — при c=16 пул (по умолчанию 8 = число CPU) узкое место раньше CPU. Это не ёмкость сервера и не число зрителей: требуется прогон на сервере (профили 13.2, HLS отдельно) — **не выполнен**.

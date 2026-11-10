@@ -1,4 +1,6 @@
-# Тестовый сервер hentaiplus.com.ru: автоматический HTTPS (Let's Encrypt), www → apex, HTTP → HTTPS. Ставится в /etc/caddy/Caddyfile.
+# Тестовый сервер: автоматический HTTPS (Let's Encrypt), www → apex, HTTP → HTTPS. Ставится в /etc/caddy/Caddyfile.
+# Домен — {$SITE_DOMAIN}: install.sh берёт его из SITE_DOMAIN / APP_DOMAIN / PUBLIC_URL / APP_BASE_URL
+# и записывает /etc/caddy/site-domain.env (без секретов) для systemd.
 {
 	servers {
 		timeouts {
@@ -11,13 +13,26 @@
 	}
 }
 
-www.hentaiplus.com.ru {
-	redir https://hentaiplus.com.ru{uri} permanent
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
 }
 
-hentaiplus.com.ru {
+{$SITE_DOMAIN} {
 	encode zstd gzip
-	request_body {
+	# Загрузка постера в админке — до 5 МБ файл (internal/poster.MaxBytes) плюс поля формы; приложение
+	# проверяет размер само (posterLimit). Всё остальное — 1 МБ, как APP_BODY_LIMIT.
+	@poster {
+		method POST
+		path_regexp ^/admin/anime/[0-9]+/poster$
+	}
+	@notPoster not {
+		method POST
+		path_regexp ^/admin/anime/[0-9]+/poster$
+	}
+	request_body @poster {
+		max_size 6MB
+	}
+	request_body @notPoster {
 		max_size 1MB
 	}
 	header {
@@ -39,6 +54,15 @@ hentaiplus.com.ru {
 		output file /var/log/caddy/goanime.log {
 			roll_disabled
 		}
-		format json
+		# Одноразовые токены приглашения/сброса/подтверждения (?t=) не пишутся в журнал (ADR 0025).
+		# Cookie и Authorization Caddy и так не пишет (log_credentials выключен по умолчанию).
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace t REDACTED
+				}
+			}
+		}
 	}
 }
