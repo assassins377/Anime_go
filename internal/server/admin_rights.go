@@ -81,8 +81,17 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 		m := view.AdminRights{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
 			AnimeID: aid, AnimeTitle: a.Title, Form: f, Errors: bad,
 			Bases: optionList(manage.RightsBases, rightsBasisLabels), States: optionList(manage.RightsNewStates, rightsStateLabels)}
+		// Модератор (ADR 0027): без подтверждения прав — только состояние «ожидает», кнопки «Подтвердить» нет.
+		if !m.Bar.CanApproveRights {
+			m.States = optionList([]string{"pending"}, rightsStateLabels)
+			if m.Form.State != "pending" {
+				m.Form.State = "pending"
+			}
+		}
 		for _, r := range rows {
-			m.Items = append(m.Items, rightsRow(r))
+			it := rightsRow(r)
+			it.CanApprove = it.CanApprove && m.Bar.CanApproveRights
+			m.Items = append(m.Items, it)
 		}
 		return render(c, code, templates.AdminRightsPage(page("Права: "+a.Title), m))
 	}
@@ -100,6 +109,10 @@ func registerAdminRights(e *echo.Echo, k *adminKit, h func(func(echo.Context, au
 		}
 		// ADR 0021: запись сразу в состоянии «подтверждено» открывает публикацию и просмотр — как approve, с кодом.
 		if c.FormValue("state") == "approved" {
+			// ADR 0027: это подтверждение прав — только Admin (до проверки кода: отказ не расходует код).
+			if !auth.Can(s.Role, auth.CapRightsApprove) {
+				return forbidRole(c, s, auth.CapRightsApprove)
+			}
 			if ok, err := reauth(c, fmt.Sprintf("/admin/anime/%d/rights", aid)); !ok {
 				return err
 			}

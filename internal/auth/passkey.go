@@ -45,6 +45,12 @@ var (
 	ErrPasskeyName = errors.New("auth: название ключа: 1–64 символа")
 	// ErrNotFound — ключ не найден у этой учётки.
 	ErrNotFound = errors.New("auth: не найдено")
+	// ErrEnrollCodeRequired — APP_ADMIN_PASSKEY_REQUIRED: первый ключ — только по коду регистрации
+	// из bin/admin passkey-enroll (ADR 0027); из сессии, повышенной кодом, ключ не добавляется.
+	ErrEnrollCodeRequired = errors.New("auth: первый ключ — по коду регистрации")
+	// ErrLastPasskey — APP_ADMIN_PASSKEY_REQUIRED: последний ключ не удаляется из админки (иначе учётка
+	// вернулась бы к входу по коду); утеря всех ключей — bin/admin passkey-reset.
+	ErrLastPasskey = errors.New("auth: последний ключ доступа")
 )
 
 // PasskeyConfig — RP ID и точный список допустимых Origin (APP_WEBAUTHN_RP_ID, APP_WEBAUTHN_ORIGINS).
@@ -295,7 +301,7 @@ func (p *Passkeys) Login(ctx context.Context, tok string, body []byte) (string, 
 	if n != 1 {
 		return "", ErrInvalid
 	}
-	ntok, err := p.Auth.elevate(ctx, se)
+	ntok, err := p.Auth.elevate(ctx, se, MethodPasskey)
 	if err != nil {
 		return "", err
 	}
@@ -306,6 +312,10 @@ func (p *Passkeys) Login(ctx context.Context, tok string, body []byte) (string, 
 // RegisterOptions — параметры navigator.credentials.create. Только повышенная сессия и свежий код
 // TOTP (Reauth: тот же лимит и защита от повтора); не больше PasskeyMax ключей.
 func (p *Passkeys) RegisterOptions(ctx context.Context, tok, code string) ([]byte, error) {
+	// До повторного кода: отказ не расходует код и попытку.
+	if err := p.requireKey(ctx, tok, 1, ErrEnrollCodeRequired); err != nil {
+		return nil, err
+	}
 	if err := p.Auth.Reauth(ctx, tok, code); err != nil {
 		return nil, err
 	}
@@ -369,6 +379,30 @@ func (p *Passkeys) Register(ctx context.Context, tok, name string, body []byte, 
 	if err != nil || !cred.Flags.UserVerified || !cred.Flags.UserPresent {
 		return 0, ErrInvalid
 	}
+	in := credentialParams(se.UserID, cred, name)
+	var id int64
+	err = p.tx(ctx, func(q *db.Queries) error {
+		n, err := q.CountAdminPasskeys(ctx, se.UserID)
+		if err != nil {
+			return err
+		}
+		if n >= PasskeyMax {
+			return ErrPasskeyLimit
+		}
+		if id, err = q.InsertAdminPasskey(ctx, in); err != nil {
+			var pe *pgconn.PgError
+			if errors.As(err, &pe) && (pe.Code == "23505" || pe.Code == "23514") {
+				return ErrInvalid // ключ уже зарегистрирован (в том числе другой учёткой) или вне пределов
+			}
+			return err
+		}
+		return auditPasskey(ctx, q, se, a, "auth.passkey_add", id)
+	})
+	return id, err
+}
+
+// credentialParams — строка ключа из проверенного ответа: transports и формат в пределах CHECK.
+func credentialParams(uid int64, cred *webauthn.Credential, name string) db.InsertAdminPasskeyParams {
 	var tr []string
 	for _, t := range cred.Transport {
 		if s := string(t); len(s) <= 16 && !strings.Contains(s, ",") {
@@ -387,28 +421,12 @@ func (p *Passkeys) Register(ctx context.Context, tok, name string, body []byte, 
 	if fmtName == "" || len(fmtName) > 32 {
 		fmtName = "none"
 	}
-	var id int64
-	err = p.tx(ctx, func(q *db.Queries) error {
-		n, err := q.CountAdminPasskeys(ctx, se.UserID)
-		if err != nil {
-			return err
-		}
-		if n >= PasskeyMax {
-			return ErrPasskeyLimit
-		}
-		if id, err = q.InsertAdminPasskey(ctx, db.InsertAdminPasskeyParams{UserID: se.UserID, CredentialID: cred.ID, PublicKey: cred.PublicKey,
-			SignCount: int64(cred.Authenticator.SignCount), BackupEligible: cred.Flags.BackupEligible, BackupState: cred.Flags.BackupState,
-			AttestationFmt: fmtName, Transports: trs, Aaguid: aaguid, Name: name}); err != nil {
-			var pe *pgconn.PgError
-			if errors.As(err, &pe) && (pe.Code == "23505" || pe.Code == "23514") {
-				return ErrInvalid // ключ уже зарегистрирован (в том числе другой учёткой) или вне пределов
-			}
-			return err
-		}
-		return auditPasskey(ctx, q, se, a, "auth.passkey_add", id)
-	})
-	return id, err
+	return db.InsertAdminPasskeyParams{UserID: uid, CredentialID: cred.ID, PublicKey: cred.PublicKey,
+		SignCount: int64(cred.Authenticator.SignCount), BackupEligible: cred.Flags.BackupEligible, BackupState: cred.Flags.BackupState,
+		AttestationFmt: fmtName, Transports: trs, Aaguid: aaguid, Name: name}
 }
+
+func marshalOptions(v any) ([]byte, error) { return json.Marshal(v) }
 
 // List — свои ключи (владелец из сессии).
 func (p *Passkeys) List(ctx context.Context, tok string) ([]Passkey, error) {
@@ -433,6 +451,9 @@ func (p *Passkeys) List(ctx context.Context, tok string) ([]Passkey, error) {
 // Revoke удаляет свой ключ после свежего кода TOTP; чужой или несуществующий — ErrNotFound.
 // TOTP и коды восстановления остаются — удаление ключа не запирает учётку.
 func (p *Passkeys) Revoke(ctx context.Context, tok, code string, id int64, a Actor) error {
+	if err := p.requireKey(ctx, tok, 2, ErrLastPasskey); err != nil {
+		return err
+	}
 	if err := p.Auth.Reauth(ctx, tok, code); err != nil {
 		return err
 	}
@@ -450,6 +471,29 @@ func (p *Passkeys) Revoke(ctx context.Context, tok, code string, id int64, a Act
 		}
 		return auditPasskey(ctx, q, se, a, "auth.passkey_revoke", id)
 	})
+}
+
+// requireKey — при PasskeyRequired у учётки сессии должно быть не меньше min ключей, иначе errOut.
+// Без PasskeyRequired — без проверки (поведение ADR 0023).
+func (p *Passkeys) requireKey(ctx context.Context, tok string, min int32, errOut error) error {
+	if !p.Auth.Policy.PasskeyRequired {
+		return nil
+	}
+	se, err := p.Auth.Session(ctx, tok)
+	if err != nil {
+		return err
+	}
+	if !se.MFA {
+		return ErrMFAState
+	}
+	n, err := db.New(p.DB).CountAdminPasskeys(ctx, se.UserID)
+	if err != nil {
+		return err
+	}
+	if n < min {
+		return errOut
+	}
+	return nil
 }
 
 func (p *Passkeys) tx(ctx context.Context, f func(q *db.Queries) error) error {

@@ -235,6 +235,12 @@ templ AccountConfirm(p view.Page, f view.AccountForm) {
 			if f.Invalid {
 				<p class="auth-error" role="alert">Ссылка подтверждения недействительна, истекла или уже использована.</p>
 				<p class="account-links"><a href="/account/confirm/resend">Запросить новую ссылку</a> · <a href="/account/login">Войти</a></p>
+			} else {
+				<p>Нажмите кнопку, чтобы подтвердить адрес и войти в аккаунт.</p>
+				<form method="post" action="/account/email/confirm" class="auth-form">
+					<input type="hidden" name="_csrf" value={ f.CSRF }/>
+					<button type="submit">Подтвердить адрес</button>
+				</form>
 			}
 		</div>
 	}

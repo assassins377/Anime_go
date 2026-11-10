@@ -41,6 +41,7 @@ type Store interface {
 	EnableAdminTOTP(ctx context.Context, arg db.EnableAdminTOTPParams) (int64, error)
 	UseTOTPStep(ctx context.Context, arg db.UseTOTPStepParams) (int64, error)
 	UseRecoveryCode(ctx context.Context, arg db.UseRecoveryCodeParams) (int64, error)
+	CountAdminPasskeys(ctx context.Context, userID int64) (int32, error)
 }
 
 // Policy — сроки и лимиты (нули → значения по умолчанию).
@@ -51,6 +52,11 @@ type Policy struct {
 	UserLimit   int           // неудач на имя за окно → вход временно невозможен
 	IPLimit     int           // неудач с адреса/подсети за окно → 429
 	MFALimit    int           // неверных кодов второго фактора на учётку за окно → сессия отзывается, 429
+	// PasskeyRequired — APP_ADMIN_PASSKEY_REQUIRED (ADR 0027): учётка с ключом входит только ключом;
+	// учётка без ключа — по коду как «контролируемый резерв» (короткая сессия, auth_method=totp_fallback).
+	PasskeyRequired bool
+	// FallbackTTL — абсолютный срок сессии, повышенной кодом при PasskeyRequired (APP_ADMIN_FALLBACK_TTL).
+	FallbackTTL time.Duration
 }
 
 func (p Policy) withDefaults() Policy {
@@ -72,6 +78,9 @@ func (p Policy) withDefaults() Policy {
 	if p.MFALimit <= 0 {
 		p.MFALimit = 5
 	}
+	if p.FallbackTTL <= 0 {
+		p.FallbackTTL = time.Hour
+	}
 	return p
 }
 
@@ -91,6 +100,10 @@ type Session struct {
 	Username string
 	MFA      bool // второй фактор подтверждён в этой сессии
 	HasTOTP  bool // у учётки включён TOTP (иначе — обязательная настройка)
+	// Role — роль учётки (RoleAdmin | RoleModerator); права — Can(Role, …).
+	Role string
+	// AuthMethod — чем повышена сессия (MethodTOTP, MethodRecovery, MethodPasskey, MethodTOTPFallback); пусто — не повышена.
+	AuthMethod string
 
 	hash    []byte
 	expires time.Time
@@ -224,7 +237,7 @@ func (s Service) Session(ctx context.Context, tok string) (Session, error) {
 		}
 	}
 	return Session{UserID: r.UserID, Username: r.Username, MFA: r.MfaAt.Valid && r.TotpSecret != nil, HasTOTP: r.TotpSecret != nil,
-		hash: h, expires: r.ExpiresAt.Time, pending: r.TotpPending, secret: r.TotpSecret}, nil
+		Role: r.Role, AuthMethod: r.AuthMethod.String, hash: h, expires: r.ExpiresAt.Time, pending: r.TotpPending, secret: r.TotpSecret}, nil
 }
 
 // Logout отзывает сессию (идемпотентно).
@@ -238,17 +251,26 @@ func (s Service) Logout(ctx context.Context, tok string) error {
 var (
 	// ErrMFAState — действие не подходит к состоянию сессии (уже повышена, TOTP уже включён или ещё нет).
 	ErrMFAState = errors.New("auth: неподходящее состояние второго фактора")
-	errNoBox    = errors.New("auth: APP_TOTP_KEY не задан")
+	// ErrPasskeyOnly — APP_ADMIN_PASSKEY_REQUIRED: у учётки есть ключ, вход по коду запрещён (ADR 0027).
+	ErrPasskeyOnly = errors.New("auth: вход только с ключом доступа")
+	errNoBox       = errors.New("auth: APP_TOTP_KEY не задан")
 )
 
-// elevate — ротация при повышении привилегий: новая сессия с mfa_at, тот же абсолютный срок; старая отозвана.
-func (s Service) elevate(ctx context.Context, se Session) (string, error) {
+// elevate — ротация при повышении привилегий: новая сессия с mfa_at и способом входа, тот же абсолютный
+// срок (для резервного входа по коду — не дольше FallbackTTL); старая отозвана.
+func (s Service) elevate(ctx context.Context, se Session, method string) (string, error) {
 	tok, err := newToken()
 	if err != nil {
 		return "", err
 	}
+	exp := se.expires
+	if method == MethodTOTPFallback {
+		if lim := s.now().Add(s.Policy.withDefaults().FallbackTTL); lim.Before(exp) {
+			exp = lim
+		}
+	}
 	if err := s.Q.CreateAdminSessionMFA(ctx, db.CreateAdminSessionMFAParams{TokenHash: HashToken(tok), UserID: se.UserID,
-		ExpiresAt: pgtype.Timestamptz{Time: se.expires, Valid: true}}); err != nil {
+		ExpiresAt: pgtype.Timestamptz{Time: exp, Valid: true}, AuthMethod: pgtype.Text{String: method, Valid: true}}); err != nil {
 		return "", fmt.Errorf("auth: mfa session: %w", err)
 	}
 	if err := s.Q.RevokeAdminSession(ctx, se.hash); err != nil {
@@ -265,6 +287,26 @@ func (s Service) verify(password, encoded string) (bool, error) {
 }
 
 func mfaKey(uid int64) string { return fmt.Sprintf("mfa:%d", uid) }
+
+// keyOnly — при PasskeyRequired у учётки есть хотя бы один ключ: вход по коду запрещён.
+func (s Service) keyOnly(ctx context.Context, uid int64) (bool, error) {
+	if !s.Policy.PasskeyRequired {
+		return false, nil
+	}
+	n, err := s.Q.CountAdminPasskeys(ctx, uid)
+	if err != nil {
+		return false, fmt.Errorf("auth: passkeys: %w", err)
+	}
+	return n > 0, nil
+}
+
+// codeMethod — способ входа по коду: при PasskeyRequired — контролируемый резерв.
+func (s Service) codeMethod(m string) string {
+	if s.Policy.PasskeyRequired {
+		return MethodTOTPFallback
+	}
+	return m
+}
 
 // mfaGuard атомарно резервирует попытку ввода кода до проверки; при превышении лимита отзывает сессию
 // (снова нужен пароль). Успех обнуляет счётчик (ClearLoginFailures).
@@ -359,11 +401,18 @@ func (s Service) CompleteEnroll(ctx context.Context, tok, code string) (string, 
 	if n == 0 {
 		return "", nil, ErrMFAState
 	}
-	ntok, err := s.elevate(ctx, se)
+	_ = s.Q.ClearLoginFailures(ctx, mfaKey(se.UserID))
+	// Учётка с ключом при PasskeyRequired (например, после totp-reset): TOTP включён, но вход — только ключом,
+	// сессия не повышается.
+	if ko, err := s.keyOnly(ctx, se.UserID); err != nil {
+		return "", nil, err
+	} else if ko {
+		return tok, codes, nil
+	}
+	ntok, err := s.elevate(ctx, se, s.codeMethod(MethodTOTP))
 	if err != nil {
 		return "", nil, err
 	}
-	_ = s.Q.ClearLoginFailures(ctx, mfaKey(se.UserID))
 	return ntok, codes, nil
 }
 
@@ -380,17 +429,23 @@ func (s Service) VerifyMFA(ctx context.Context, tok, code string) (string, error
 	if se.MFA || !se.HasTOTP {
 		return "", ErrMFAState
 	}
+	// До проверки кода: код восстановления не расходуется, попытка не учитывается.
+	if ko, err := s.keyOnly(ctx, se.UserID); err != nil {
+		return "", err
+	} else if ko {
+		return "", ErrPasskeyOnly
+	}
 	if err := s.mfaGuard(ctx, se); err != nil {
 		return "", err
 	}
-	ok, err := s.checkCode(ctx, se, code)
+	method, err := s.checkCode(ctx, se, code)
 	if err != nil {
 		return "", err
 	}
-	if !ok {
+	if method == "" {
 		return "", s.mfaFail(ctx, se)
 	}
-	ntok, err := s.elevate(ctx, se)
+	ntok, err := s.elevate(ctx, se, s.codeMethod(method))
 	if err != nil {
 		return "", err
 	}
@@ -399,28 +454,35 @@ func (s Service) VerifyMFA(ctx context.Context, tok, code string) (string, error
 }
 
 // checkCode — код TOTP (шаг однократно) или одноразовый код восстановления; попытка уже учтена mfaGuard.
-func (s Service) checkCode(ctx context.Context, se Session, code string) (bool, error) {
+// Возвращает способ (MethodTOTP | MethodRecovery) или "" — код не подошёл.
+func (s Service) checkCode(ctx context.Context, se Session, code string) (string, error) {
 	c := NormalizeCode(code)
 	if looksLikeRecovery(c) {
 		n, err := s.Q.UseRecoveryCode(ctx, db.UseRecoveryCodeParams{UserID: se.UserID, CodeHash: RecoveryHash(c)})
 		if err != nil {
-			return false, fmt.Errorf("auth: recovery: %w", err)
+			return "", fmt.Errorf("auth: recovery: %w", err)
 		}
-		return n == 1, nil
+		if n != 1 {
+			return "", nil
+		}
+		return MethodRecovery, nil
 	}
 	secret, err := s.Box.Open(se.UserID, se.secret)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	step := matchTOTP(secret, c, s.now())
 	if step < 0 {
-		return false, nil
+		return "", nil
 	}
 	n, err := s.Q.UseTOTPStep(ctx, db.UseTOTPStepParams{Step: step, UserID: se.UserID})
 	if err != nil {
-		return false, fmt.Errorf("auth: totp step: %w", err)
+		return "", fmt.Errorf("auth: totp step: %w", err)
 	}
-	return n == 1, nil // 0 — код этого или более раннего шага уже использован (повтор)
+	if n != 1 {
+		return "", nil // код этого или более раннего шага уже использован (повтор)
+	}
+	return MethodTOTP, nil
 }
 
 // Reauth — повторная проверка второго фактора перед критическим действием (удаление, снятие с публикации;
@@ -440,11 +502,11 @@ func (s Service) Reauth(ctx context.Context, tok, code string) error {
 	if err := s.mfaGuard(ctx, se); err != nil {
 		return err
 	}
-	ok, err := s.checkCode(ctx, se, code)
+	method, err := s.checkCode(ctx, se, code)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	if method == "" {
 		return s.mfaFail(ctx, se)
 	}
 	_ = s.Q.ClearLoginFailures(ctx, mfaKey(se.UserID))

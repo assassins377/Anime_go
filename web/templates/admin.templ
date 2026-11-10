@@ -47,7 +47,11 @@ templ TOTPVerify(p view.Page, v view.TOTPVerify) {
 		<body class="admin-auth">
 			<main id="main" class="container auth-box">
 				<h1>Код подтверждения</h1>
-				<p>Введите 6-значный код из приложения-аутентификатора или один из кодов восстановления.</p>
+				if v.PasskeyOnly {
+					<p>Для этой учётки вход только с ключом доступа.</p>
+				} else {
+					<p>Введите 6-значный код из приложения-аутентификатора или один из кодов восстановления.</p>
+				}
 				if v.Error != "" {
 					<p class="auth-error" role="alert">{ v.Error }</p>
 				}
@@ -57,7 +61,9 @@ templ TOTPVerify(p view.Page, v view.TOTPVerify) {
 							<h2 id="pk-h">Ключ доступа</h2>
 							<button type="button" data-passkey-start>Войти с ключом доступа</button>
 							<p class="meta" data-passkey-status role="status"></p>
-							<p class="meta">Или введите код ниже.</p>
+							if !v.PasskeyOnly {
+								<p class="meta">Или введите код ниже.</p>
+							}
 						</div>
 						<form method="post" action="/admin/passkey" data-passkey-form>
 							<input type="hidden" name="_csrf" value={ v.CSRF }/>
@@ -66,12 +72,16 @@ templ TOTPVerify(p view.Page, v view.TOTPVerify) {
 					</section>
 					<script src={ view.PasskeyJS() } defer></script>
 				}
-				<form method="post" action="/admin/totp" class="auth-form">
-					<input type="hidden" name="_csrf" value={ v.CSRF }/>
-					<label for="code">Код</label>
-					<input id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24" required autofocus/>
-					<button type="submit">Подтвердить</button>
-				</form>
+				if !v.PasskeyOnly {
+					<form method="post" action="/admin/totp" class="auth-form">
+						<input type="hidden" name="_csrf" value={ v.CSRF }/>
+						<label for="code">Код</label>
+						<input id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24" required autofocus/>
+						<button type="submit">Подтвердить</button>
+					</form>
+				} else {
+					<p class="meta">Без поддержки ключей доступа в браузере войти нельзя. Если все ключи утеряны, обратитесь к администратору сервера.</p>
+				}
 				<form method="post" action="/logout" class="auth-form">
 					<input type="hidden" name="_csrf" value={ v.CSRF }/>
 					<button type="submit" class="auth-secondary">Выйти</button>
@@ -129,6 +139,64 @@ templ RecoveryCodes(p view.Page, r view.RecoveryCodes) {
 					}
 				</ol>
 				<p><a href="/admin">Я сохранил коды — перейти в админку</a></p>
+			</main>
+		</body>
+	</html>
+}
+
+// EnrollCode — ввод одноразового кода регистрации первого ключа доступа (bin/admin passkey-enroll, ADR 0027).
+templ EnrollCode(p view.Page, v view.EnrollCode) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead("Регистрация ключа доступа")
+		</head>
+		<body class="admin-auth">
+			<main id="main" class="container auth-box">
+				<h1>Регистрация ключа доступа</h1>
+				<p>Введите код регистрации, полученный от администратора сервера. Код действует 15 минут и только один раз.</p>
+				if v.Error != "" {
+					<p class="auth-error" role="alert">{ v.Error }</p>
+				}
+				<form method="post" action="/admin/enroll" class="auth-form">
+					<input type="hidden" name="_csrf" value={ v.CSRF }/>
+					<label for="enroll-code">Код регистрации</label>
+					<input id="enroll-code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" required autofocus/>
+					<button type="submit">Продолжить</button>
+				</form>
+			</main>
+		</body>
+	</html>
+}
+
+// EnrollKey — регистрация ключа по принятому коду; после успеха — вход заново (пароль, затем ключ).
+templ EnrollKey(p view.Page, v view.EnrollKey) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			@adminHead("Регистрация ключа доступа")
+		</head>
+		<body class="admin-auth">
+			<main id="main" class="container auth-box">
+				<h1>Регистрация ключа доступа</h1>
+				if v.Done {
+					<p role="status">Ключ доступа для учётки <strong>{ v.Username }</strong> добавлен. Все прежние сессии учётки завершены.</p>
+					<p><a href="/login">Войти: пароль, затем ключ доступа</a></p>
+				} else {
+					<p>Учётка: <strong>{ v.Username }</strong>. Код действует до <time>{ v.Expires }</time>.</p>
+					if v.Error != "" {
+						<p class="auth-error" role="alert">{ v.Error }</p>
+					}
+					<form method="post" action="/admin/enroll/key" class="auth-form" data-passkey-register data-options="/admin/enroll/options">
+						<input type="hidden" name="_csrf" value={ v.CSRF }/>
+						<input type="hidden" name="credential" value=""/>
+						<label for="pk-name">Название ключа</label>
+						<input id="pk-name" name="name" type="text" maxlength="64" required autocomplete="off" placeholder="Например, телефон"/>
+						<button type="submit" disabled data-passkey-submit>Создать ключ</button>
+						<p class="meta" data-passkey-status role="status">Для регистрации ключа нужен браузер с поддержкой ключей доступа и JavaScript.</p>
+					</form>
+					<script src={ view.PasskeyJS() } defer></script>
+				}
 			</main>
 		</body>
 	</html>

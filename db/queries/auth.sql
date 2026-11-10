@@ -13,7 +13,7 @@ VALUES ($1, $2, $3);
 -- Действующая сессия: не отозвана, пользователь не заблокирован (сроки проверяет код).
 -- name: GetAdminSession :one
 SELECT s.user_id, u.username, s.created_at, s.last_seen_at, s.expires_at, s.mfa_at, s.totp_pending,
-       u.totp_secret, u.totp_last_step
+       u.totp_secret, u.totp_last_step, u.role, s.auth_method
 FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND NOT u.disabled;
 
@@ -43,10 +43,11 @@ UPDATE login_throttle SET failures = greatest(failures - 1, 0) WHERE key = $1;
 -- name: ClearLoginFailures :exec
 UPDATE login_throttle SET failures = 0 WHERE key = $1;
 
--- Повышенная сессия (после TOTP): новый токен, тот же абсолютный срок (ротация при повышении привилегий).
+-- Повышенная сессия (после TOTP или ключа): новый токен, тот же или более короткий абсолютный срок
+-- (ротация при повышении привилегий); auth_method — чем подтверждён вход (ADR 0027).
 -- name: CreateAdminSessionMFA :exec
-INSERT INTO admin_sessions (token_hash, user_id, expires_at, mfa_at)
-VALUES ($1, $2, $3, now());
+INSERT INTO admin_sessions (token_hash, user_id, expires_at, mfa_at, auth_method)
+VALUES (sqlc.arg(token_hash), sqlc.arg(user_id), sqlc.arg(expires_at), now(), sqlc.arg(auth_method));
 
 -- name: SetSessionTOTPPending :exec
 UPDATE admin_sessions SET totp_pending = $2
@@ -101,9 +102,10 @@ WHERE revoked_at IS NULL AND user_id = (SELECT id FROM admin_users WHERE usernam
 
 -- CLI: список учётных записей.
 -- name: ListAdminUsers :many
-SELECT u.username, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
+SELECT u.username, u.role, u.disabled, u.created_at, (u.totp_secret IS NOT NULL) AS totp,
        (SELECT count(*) FROM admin_recovery_codes r WHERE r.user_id = u.id AND r.used_at IS NULL)::int AS recovery_left,
-       (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions
+       (SELECT count(*) FROM admin_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions,
+       (SELECT count(*) FROM admin_webauthn_credentials c WHERE c.user_id = u.id)::int AS passkeys
 FROM admin_users u ORDER BY u.username;
 
 -- CLI: уборка истёкших/отозванных сессий и старых счётчиков.
@@ -112,3 +114,7 @@ DELETE FROM admin_sessions WHERE expires_at < now() - interval '1 day' OR revoke
 
 -- name: DeleteStaleLoginThrottle :execrows
 DELETE FROM login_throttle WHERE window_start < now() - interval '1 day';
+
+-- Рантайм: все сессии учётки отзываются после регистрации первого ключа по коду (ADR 0027).
+-- name: RevokeAdminSessionsByUser :execrows
+UPDATE admin_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
