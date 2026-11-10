@@ -23,6 +23,25 @@ func (q *Queries) ClearWatchHistory(ctx context.Context, userID int64) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const deleteWatchProgress = `-- name: DeleteWatchProgress :execrows
+DELETE FROM viewer_watch_progress
+WHERE user_id = $1 AND episode_id = $2
+`
+
+type DeleteWatchProgressParams struct {
+	UserID    int64
+	EpisodeID int64
+}
+
+// Одна карточка «Убрать»: только своя строка (user_id из сессии). 0 строк — уже нет или чужой id.
+func (q *Queries) DeleteWatchProgress(ctx context.Context, arg DeleteWatchProgressParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWatchProgress, arg.UserID, arg.EpisodeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getWatchProgress = `-- name: GetWatchProgress :one
 SELECT position_sec, duration_sec FROM viewer_watch_progress
 WHERE user_id = $1 AND episode_id = $2

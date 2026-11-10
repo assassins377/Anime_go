@@ -161,4 +161,29 @@ func TestContinueWatchingAsAppRole(t *testing.T) {
 	if err := app.QueryRow(ctx, `SELECT remember_progress, show_continue_watching FROM viewer_users WHERE id = $1`, uidB).Scan(&rememberB, &showB); err != nil || !rememberB || !showB {
 		t.Fatal("обновление A задело B")
 	}
+
+	// «Убрать»: удаляет только свою строку; повторное сохранение возвращает карточку.
+	nDel, err := q.DeleteWatchProgress(ctx, db.DeleteWatchProgressParams{UserID: uidA, EpisodeID: ep})
+	if err != nil || nDel != 1 {
+		t.Fatalf("delete A: %d %v", nDel, err)
+	}
+	if ids := list(uidA, "JP"); has(ids, ep) {
+		t.Fatal("удалённая карточка осталась")
+	}
+	save(uidA, ep, 120, 1440, "JP")
+	if ids := list(uidA, "JP"); !has(ids, ep) {
+		t.Fatal("карточка не вернулась после нового просмотра")
+	}
+	save(uidB, ep, 200, 1440, "JP")
+	nDel, err = q.DeleteWatchProgress(ctx, db.DeleteWatchProgressParams{UserID: uidA, EpisodeID: ep})
+	if err != nil || nDel != 1 {
+		t.Fatalf("delete A again: %d %v", nDel, err)
+	}
+	if ids := list(uidB, "JP"); !has(ids, ep) {
+		t.Fatal("удаление A задело B")
+	}
+	nDel, err = q.DeleteWatchProgress(ctx, db.DeleteWatchProgressParams{UserID: uidA, EpisodeID: ep})
+	if err != nil || nDel != 0 {
+		t.Fatalf("повторное удаление: %d %v", nDel, err)
+	}
 }

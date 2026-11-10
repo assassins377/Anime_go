@@ -120,3 +120,8 @@ img{max-width:100%}
 
 /* Блок «Продолжить просмотр»: лента как у последних серий, полоса прогресса без inline-стиля. */
 .continue-cards .continue-bar{margin-top:var(--space-1);height:4px;width:100%}
+/* «Убрать»: вне ссылки карточки, цель нажатия не меньше 44px (телефон). */
+.continue-hide{margin-top:var(--space-1)}
+.continue-hide button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:44px;min-width:44px;padding:var(--space-2) var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-bg);color:var(--color-text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.continue-hide button:hover{background:var(--color-chip)}
+.continue-hide button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}

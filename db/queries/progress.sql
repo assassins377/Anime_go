@@ -37,6 +37,11 @@ LIMIT sqlc.arg(lim);
 -- name: ClearWatchHistory :execrows
 DELETE FROM viewer_watch_progress WHERE user_id = sqlc.arg(user_id);
 
+-- Одна карточка «Убрать»: только своя строка (user_id из сессии). 0 строк — уже нет или чужой id.
+-- name: DeleteWatchProgress :execrows
+DELETE FROM viewer_watch_progress
+WHERE user_id = sqlc.arg(user_id) AND episode_id = sqlc.arg(episode_id);
+
 
 -- Незавершённые серии для блока «Продолжить просмотр» (ADR 0030): те же пороги, что ResumeAt,
 -- и та же проверка «сейчас можно смотреть», что у UpsertWatchProgress / PlayableHLS.

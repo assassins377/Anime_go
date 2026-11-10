@@ -275,6 +275,43 @@ func TestIDORRealStack(t *testing.T) {
 	if body := b.do(http.MethodGet, fmt.Sprintf("/account/history?user_id=%d", ids["a@example.com"]), nil).Body.String(); !strings.Contains(body, "0:45 ·") || strings.Contains(body, "5:00 ·") {
 		t.Fatal("B видит историю A")
 	}
+	// 3b. «Убрать» карточку (ADR 0030): только своя строка; без CSRF — 403; чужой user_id в форме игнорируется.
+	if r := a.do(http.MethodPost, fmt.Sprintf("/account/continue/%d", ep), url.Values{}); r.Code != http.StatusForbidden {
+		t.Fatalf("убрать без CSRF: %d", r.Code)
+	}
+	tok = b.csrf("/")
+	if r := b.do(http.MethodPost, fmt.Sprintf("/account/continue/%d", ep), url.Values{"_csrf": {tok}, "user_id": {fmt.Sprint(ids["a@example.com"])}}); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
+		t.Fatalf("убрать B: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	var hideN int
+	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["a@example.com"]).Scan(&hideN)
+	if hideN != 1 {
+		t.Fatalf("убрать B задело A: %d", hideN)
+	}
+	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["b@example.com"]).Scan(&hideN)
+	if hideN != 0 {
+		t.Fatalf("убрать B: осталось %d", hideN)
+	}
+	if !strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
+		t.Fatal("A потерял блок после убрать B")
+	}
+	if strings.Contains(b.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
+		t.Fatal("B всё ещё видит блок")
+	}
+	tok = a.csrf("/")
+	if r := a.do(http.MethodPost, fmt.Sprintf("/account/continue/%d", ep), url.Values{"_csrf": {tok}}); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
+		t.Fatalf("убрать A: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	_ = owner.QueryRow(ctx, `SELECT count(*) FROM viewer_watch_progress WHERE user_id = $1`, ids["a@example.com"]).Scan(&hideN)
+	if hideN != 0 {
+		t.Fatalf("убрать A: осталось %d", hideN)
+	}
+	if strings.Contains(a.do(http.MethodGet, "/", nil).Body.String(), "Продолжить просмотр") {
+		t.Fatal("карточка A не исчезла")
+	}
+	if c := save(a, ep, "300", true); c != http.StatusNoContent {
+		t.Fatalf("вернуть прогресс A: %d", c)
+	}
 	tok = b.csrf("/account/history")
 	if r := b.do(http.MethodPost, "/account/history/clear", url.Values{"_csrf": {tok}, "user_id": {fmt.Sprint(ids["a@example.com"])}}); r.Code != http.StatusSeeOther {
 		t.Fatalf("очистка B: %d", r.Code)
