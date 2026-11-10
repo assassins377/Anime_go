@@ -103,6 +103,10 @@ setup_state_dir() {
   install -d -m 750 "$STATE_DIR" || { echo "предупреждение: нет каталога $STATE_DIR — метрика бэкапа не заработает" >&2; return 0; }
   if [ -n "$MEDIA_OWNER" ]; then chown "root:$MEDIA_OWNER" "$STATE_DIR" || true; fi
 }
+# Каталог локальной GeoIP-базы (ADR 0022): root:root 0755, файл 0644 читает goanime через ReadOnlyPaths.
+setup_geoip_dir() {
+  install -d -m 755 "$APP_DIR/geoip" || echo "предупреждение: нет $APP_DIR/geoip — база стран не установится" >&2
+}
 
 # Off-site копия (ADR 0028): rclone + age из пакетов, конфиг без секретов.
 # Секрет S3 и открытый ключ age на сервер кладёт оператор (не из репозитория); существующие файлы не перезаписываются.
@@ -246,11 +250,13 @@ configure_caddy_domain
 # Обслуживание по таймеру (bin/admin cleanup + audit-purge) и каталог постеров из админки (ADR 0008).
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
 install -m 644 deploy/server/goanime-backup.service deploy/server/goanime-backup.timer "$UNIT_DIR/"
+install -m 644 deploy/server/goanime-geoip.service deploy/server/goanime-geoip.timer "$UNIT_DIR/"
 install_backup_offsite
 # Обёртка таймера — вне релиза (не откатывается): пропускает команды, которых нет в bin/admin.
 install -D -m 755 deploy/server/maintenance.sh "$MAINT_BIN"
 install_log_retention
 setup_state_dir
+setup_geoip_dir
 install_alert_rules
 mkdir -p media/uploads/posters
 if [ -n "$MEDIA_OWNER" ]; then
@@ -271,6 +277,7 @@ $SYSTEMCTL daemon-reload </dev/null &&
   $SYSTEMCTL restart goanime </dev/null &&
   { $SYSTEMCTL enable --now goanime-maintenance.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер обслуживания не включён" >&2; } &&
   { $SYSTEMCTL enable --now goanime-backup.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер бэкапа не включён" >&2; } &&
+  { $SYSTEMCTL enable --now goanime-geoip.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер GeoIP не включён" >&2; } &&
   start_media_worker &&
   reload_caddy || ok=0
 

@@ -92,3 +92,13 @@ groups:
         for: 1h
         labels: {severity: critical}
         annotations: {summary: "Нет успешной выгрузки off-site > 2 суток — docs/runbooks/backup-restore.md"}
+
+      - alert: GoanimeGeoIPUpdateFailed
+        expr: goanime_geoip_last_failure_timestamp_seconds > goanime_geoip_last_success_timestamp_seconds
+        labels: {severity: warning}
+        annotations: {summary: "Последнее обновление GeoIP-базы провалилось (успешная база старше провала)"}
+      - alert: GoanimeGeoIPUpdateStale
+        expr: goanime_geoip_last_success_timestamp_seconds > 0 and time() - goanime_geoip_last_success_timestamp_seconds > 45 * 86400
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Нет успешного обновления GeoIP-базы > 45 суток — scripts/update-geoip.sh (ADR 0022)"}

@@ -114,3 +114,17 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, job: goanime, instance: "127.0.0.1:9101", dir: hls}
             exp_annotations: {summary: "Свободно < 10% на ФС каталога hls"}
+
+  # GeoIP: провал сразу. Устаревание (> 45 суток) — alerts_geoip_test.yml (evaluation_interval 1h, иначе прогон слишком долгий).
+  - interval: 1m
+    input_series:
+      - series: 'goanime_geoip_last_success_timestamp_seconds{job="node",instance="127.0.0.1:9100"}'
+        values: '100x120'
+      - series: 'goanime_geoip_last_failure_timestamp_seconds{job="node",instance="127.0.0.1:9100"}'
+        values: '200x120'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GoanimeGeoIPUpdateFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: "127.0.0.1:9100"}
+            exp_annotations: {summary: "Последнее обновление GeoIP-базы провалилось (успешная база старше провала)"}

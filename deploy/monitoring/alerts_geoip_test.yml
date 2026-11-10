@@ -1,0 +1,24 @@
+# promtool test rules deploy/monitoring/alerts_geoip_test.yml
+# Отдельно от alerts_test.yml: evaluation_interval 1h, иначе проверка порога 45 суток
+# при интервале 1m занимает десятки секунд и сбрасывает for: 1h (точки series раз в час).
+rule_files:
+  - alerts.yml
+evaluation_interval: 1h
+tests:
+  - interval: 1h
+    input_series:
+      - series: 'goanime_geoip_last_success_timestamp_seconds{job="node",instance="127.0.0.1:9100"}'
+        values: '1x1200'
+    alert_rule_test:
+      - {eval_time: 1056h, alertname: GoanimeGeoIPUpdateStale, exp_alerts: []}
+      - eval_time: 1105h
+        alertname: GoanimeGeoIPUpdateStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: "127.0.0.1:9100"}
+            exp_annotations: {summary: "Нет успешного обновления GeoIP-базы > 45 суток — scripts/update-geoip.sh (ADR 0022)"}
+  - interval: 1h
+    input_series:
+      - series: 'goanime_geoip_last_success_timestamp_seconds{job="node",instance="a"}'
+        values: '0x1200'
+    alert_rule_test:
+      - {eval_time: 1105h, alertname: GoanimeGeoIPUpdateStale, exp_alerts: []}

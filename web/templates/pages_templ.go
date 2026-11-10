@@ -1156,12 +1156,12 @@ func Legal(p view.Page, kind string, contact string) templ.Component {
 			}
 			switch kind {
 			case "help":
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<p>Каталог аниме для совершеннолетних. Поиск и фильтры работают без JavaScript.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<p>Каталог аниме для совершеннолетних. Поиск и фильтры работают без JavaScript.</p><p>Страна для проверки территорий прав определяется по локальной базе. Определение страны: <a href=\"https://db-ip.com\" rel=\"noopener\">IP Geolocation by DB-IP</a>.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			case "privacy":
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "<p>Сайт хранит cookie подтверждения возраста (около 30 дней) и технический cookie защиты формы. Учётных записей посетителей нет.</p><p>Веб-сервер и приложение записывают в технические журналы IP-адрес, время, запрошенную страницу и данные браузера (User-Agent) — для защиты от злоупотреблений, ограничения попыток входа и диагностики. Журналы хранятся не дольше 15 дней.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "<p>Сайт хранит cookie подтверждения возраста (около 30 дней) и технический cookie защиты формы. Учётных записей посетителей нет.</p><p>Веб-сервер и приложение записывают в технические журналы IP-адрес, время, запрошенную страницу и данные браузера (User-Agent) — для защиты от злоупотреблений, ограничения попыток входа и диагностики. Журналы хранятся не дольше 15 дней.</p><p>Страна зрителя для проверки территорий прав определяется по локальной базе DB-IP «IP to Country Lite» на сервере. Адрес зрителя третьим сторонам не передаётся. Источник базы: <a href=\"https://db-ip.com\" rel=\"noopener\">IP Geolocation by DB-IP</a> (лицензия CC BY 4.0).</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1179,7 +1179,7 @@ func Legal(p view.Page, kind string, contact string) templ.Component {
 				var templ_7745c5c3_Var62 string
 				templ_7745c5c3_Var62, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL("mailto:" + contact)).ResolveURL(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/pages.templ`, Line: 229, Col: 119}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/pages.templ`, Line: 231, Col: 119}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var62)
 				if templ_7745c5c3_Err != nil {
@@ -1192,7 +1192,7 @@ func Legal(p view.Page, kind string, contact string) templ.Component {
 				var templ_7745c5c3_Var63 string
 				templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(contact)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/pages.templ`, Line: 229, Col: 131}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/pages.templ`, Line: 231, Col: 131}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
 				if templ_7745c5c3_Err != nil {

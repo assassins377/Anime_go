@@ -10,6 +10,7 @@
 3. Снаружи порт недоступен: listener на loopback; в Caddyfile **не** добавлять `reverse_proxy 127.0.0.1:9101` и маршрут `/metrics`. Удалённый просмотр — только `ssh -L 9101:127.0.0.1:9101 iron-179`.
 4. Prometheus (если будет поставлен на том же сервере): пример — `deploy/monitoring/prometheus.yml` (job `goanime`, `127.0.0.1:9101`, 30 с, `rule_files: /etc/prometheus/rules/goanime.yml`). Правила `deploy/monitoring/alerts.yml` ставит `install.sh` при каждом деплое, если есть каталог `/etc/prometheus/rules` и `promtool`: `promtool check rules` → установка (только при изменении) → `systemctl reload prometheus`; иначе — сообщение «Prometheus не установлен», деплой не падает (ADR 0028). Правила проверены `promtool check rules` и модульными тестами `promtool test rules deploy/monitoring/alerts_test.yml` (CI). На srv177 ставятся `deploy/server/install-monitoring.sh`: Prometheus `127.0.0.1:9090` (хранение 7 дней / 256 МиБ), Alertmanager `127.0.0.1:9093` (письмо на lainlinux@lainlinux.ru, пароль в `/etc/prometheus/smtp.password`), node_exporter `127.0.0.1:9100` (textfile `/var/lib/node_exporter/textfile`). Наружу порты не публиковать и в Caddy не проксировать.
 5. Бэкап (ADR 0028): в `/opt/anime_go/.env` — `APP_BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom` (каталог создаёт `install.sh`), `systemctl restart goanime`. `scripts/backup.sh` (читает тот же `.env`) после успешной копии пишет время и размер, при провале — время провала. Проверка: `curl -s http://127.0.0.1:9101/metrics | grep goanime_backup`.
+6. GeoIP (ADR 0022): `scripts/update-geoip.sh` пишет `/var/lib/goanime/geoip.prom` и копию в `/var/lib/node_exporter/textfile/goanime_geoip.prom`. Проверка: `curl -s http://127.0.0.1:9100/metrics | grep goanime_geoip`. Алерты устаревания (> 45 суток) и провала.
 
 | Алерт | Что делать |
 |---|---|
@@ -22,6 +23,8 @@
 | GoanimeBackupStale / BackupFailed | `ls -lt /opt/anime_go/backups`, `journalctl -u goanime-backup`, вручную `cd /opt/anime_go && scripts/backup.sh`; таймер `goanime-backup.timer` (03:15 Якутск) |
 | GoanimeBackupOffsiteFailed / OffsiteStale | `journalctl -u goanime-backup`, наличие `/root/goanime-s3.env` и `/etc/goanime/backup-age.pub`, `rclone lsf twc:…/goanime/` (секрет не печатать) |
 | GoanimeBackupStatusDown / StatusAbsent | нет `APP_BACKUP_STATUS_FILE` в `.env`, нет файла (бэкап ещё не делался) или он испорчен: `cat /var/lib/goanime/backup.prom` |
+| GoanimeGeoIPUpdateFailed / UpdateStale | `journalctl -u goanime-geoip`, `ls -l /opt/anime_go/geoip/`, `bin/admin geoip-check /opt/anime_go/geoip/dbip-country-lite.mmdb 8.8.8.8=US 77.88.8.8=RU`; вручную `systemctl start goanime-geoip.service`; таймер 3-го числа 05:15 Якутск; метрика `cat /var/lib/goanime/geoip.prom` или `curl -s http://127.0.0.1:9100/metrics | grep goanime_geoip` |
+
 
 ## Локальный нагрузочный прогон
 Только изолированный локальный экземпляр с seed (не сервер, не реальные данные):

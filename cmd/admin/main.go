@@ -22,6 +22,8 @@
 //	                        журнал пишет триггер. APP_PUBLICATION в .env приложения действует как прежде.
 //	admin mail-test <адрес> — одно тестовое письмо через mail.SMTP (те же APP_MAIL*/APP_SMTP_*);
 //	                        без БД и без создания зрителей. Пароль в вывод не попадает.
+//	admin geoip-check <файл.mmdb> [ip[=CC] ...] — проверка локальной базы MMDB (ADR 0022): открытие,
+//	                        Verify, контрольные lookups; без БД и без сети. Адрес зрителя никуда не уходит.
 //	admin viewers         — список зрителей (адрес, заблокирован, создан, активных сессий)
 //	admin media-import <id эпизода> <файл> [--replace] — исходное видео эпизода в APP_MEDIA_DIR/sources и задача
 //	                        проверки для media-worker (ADR 0011); группа файла MEDIA_GROUP (по умолчанию goanime-media,
@@ -52,11 +54,11 @@ import (
 	"goanime/internal/poster"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -79,6 +81,9 @@ func run(args []string) error {
 	}
 	if args[0] == "mail-test" {
 		return mailTest(args[1:])
+	}
+	if args[0] == "geoip-check" {
+		return geoipCheck(args[1:])
 	}
 	dsn := os.Getenv("MIGRATE_DATABASE_URL")
 	if dsn == "" {
