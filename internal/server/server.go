@@ -203,7 +203,7 @@ func New(d Deps) *echo.Echo {
 		}
 		return c.String(http.StatusOK, "ok")
 	})
-	e.GET("/", func(c *echo.Context) error {
+	home := func(c *echo.Context) error {
 		var h view.Home
 		if d.Home != nil {
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
@@ -218,8 +218,20 @@ func New(d Deps) *echo.Echo {
 		}
 		personalized := fillContinue(c, d, &h)
 		setHomeCache(c, personalized)
+		if personalized {
+			h.CSRF = viewerCSRFToken(c)
+		}
 		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf, Section: "home"}, h))
-	})
+	}
+	// CSRF на главной только для вошедшего: гостевой ответ кэшируется публично и не должен нести Set-Cookie.
+	if d.Viewers != nil && d.Admin != nil {
+		e.GET("/", home, viewerCSRF(d.SecureCookies, func(c *echo.Context) bool {
+			_, ok := viewerSession(c, d)
+			return !ok
+		}))
+	} else {
+		e.GET("/", home)
+	}
 	// listing: каталог, поиск, жанр и год. fix задаёт фильтр из пути.
 	listing := func(action string, fix func(c *echo.Context, q *catalog.Query) (string, error)) echo.HandlerFunc {
 		return func(c *echo.Context) error {

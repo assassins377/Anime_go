@@ -61,11 +61,22 @@ type Facet struct {
 // Home — данные главной.
 // ContinueItem — карточка блока «Продолжить просмотр» на главной (ADR 0030).
 type ContinueItem struct {
+	EpisodeID  int64
 	AnimeTitle string
 	Number     int
 	Percent    int
 	CoverURL   string
 	URL        string
+}
+
+// HideURL — POST «Убрать» эту карточку (номер серии в каталоге — внутренний id записи прогресса).
+func (e ContinueItem) HideURL() string {
+	return fmt.Sprintf("/account/continue/%d", e.EpisodeID)
+}
+
+// HideLabel — доступное имя кнопки «Убрать» (название экранирует шаблон).
+func (e ContinueItem) HideLabel() string {
+	return fmt.Sprintf("Убрать «%s», серия %d", e.AnimeTitle, e.Number)
 }
 
 type Home struct {
@@ -77,6 +88,8 @@ type Home struct {
 	Kinds          []Facet
 	// Continue — незавершённые серии текущего зрителя; пусто у гостя и при выключенном показе.
 	Continue []ContinueItem
+	// CSRF — токен формы «Убрать»; пусто у гостя (формы нет).
+	CSRF string
 }
 
 // Page — общие данные layout.

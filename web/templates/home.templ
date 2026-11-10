@@ -29,6 +29,12 @@ templ Home(p view.Page, h view.Home) {
 										<strong class="card-title" title={ e.AnimeTitle }>{ e.AnimeTitle }</strong>
 										<small>серия { strconv.Itoa(e.Number) }</small>
 									</a>
+									if h.CSRF != "" && e.EpisodeID > 0 {
+										<form method="post" action={ templ.SafeURL(e.HideURL()) } class="continue-hide">
+											<input type="hidden" name="_csrf" value={ h.CSRF }/>
+											<button type="submit" aria-label={ e.HideLabel() }>Убрать</button>
+										</form>
+									}
 								</li>
 							}
 						</ol>

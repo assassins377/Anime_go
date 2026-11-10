@@ -17,7 +17,8 @@ WHERE e.id = sqlc.arg(episode_id) AND e.status = 'published' AND a.status = 'pub
            OR (sqlc.arg(country)::text ~ '^[A-Z]{2}$' AND sqlc.arg(country)::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO') -- как geoip.Code
                AND sqlc.arg(country)::text = ANY (string_to_array(r.territories, ',')))))
 ON CONFLICT (user_id, episode_id) DO UPDATE
-  SET position_sec = EXCLUDED.position_sec, duration_sec = EXCLUDED.duration_sec, updated_at = now();
+  SET position_sec = EXCLUDED.position_sec, duration_sec = EXCLUDED.duration_sec, updated_at = now(),
+      continue_hidden_at = NULL;
 
 -- name: GetWatchProgress :one
 SELECT position_sec, duration_sec FROM viewer_watch_progress
@@ -37,6 +38,12 @@ LIMIT sqlc.arg(lim);
 -- name: ClearWatchHistory :execrows
 DELETE FROM viewer_watch_progress WHERE user_id = sqlc.arg(user_id);
 
+-- Одна карточка «Убрать»: скрыть свою строку, прогресс и историю не трогать. 0 строк — нет или чужой id.
+-- name: HideContinueWatching :execrows
+UPDATE viewer_watch_progress
+SET continue_hidden_at = now()
+WHERE user_id = sqlc.arg(user_id) AND episode_id = sqlc.arg(episode_id);
+
 
 -- Незавершённые серии для блока «Продолжить просмотр» (ADR 0030): те же пороги, что ResumeAt,
 -- и та же проверка «сейчас можно смотреть», что у UpsertWatchProgress / PlayableHLS.
@@ -50,6 +57,7 @@ JOIN media_sources s ON s.episode_id = e.id
 WHERE p.user_id = sqlc.arg(user_id)
   AND e.status = 'published' AND a.status = 'published'
   AND s.hls_key IS NOT NULL
+  AND p.continue_hidden_at IS NULL
   AND p.position_sec >= 10
   AND (p.duration_sec = 0 OR p.position_sec <= p.duration_sec - 30)
   AND EXISTS (

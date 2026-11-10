@@ -45,6 +45,26 @@ func (q *Queries) GetWatchProgress(ctx context.Context, arg GetWatchProgressPara
 	return i, err
 }
 
+const hideContinueWatching = `-- name: HideContinueWatching :execrows
+UPDATE viewer_watch_progress
+SET continue_hidden_at = now()
+WHERE user_id = $1 AND episode_id = $2
+`
+
+type HideContinueWatchingParams struct {
+	UserID    int64
+	EpisodeID int64
+}
+
+// Одна карточка «Убрать»: скрыть свою строку, прогресс и историю не трогать. 0 строк — нет или чужой id.
+func (q *Queries) HideContinueWatching(ctx context.Context, arg HideContinueWatchingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, hideContinueWatching, arg.UserID, arg.EpisodeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listContinueWatching = `-- name: ListContinueWatching :many
 SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
        e.number AS episode_number, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
@@ -55,6 +75,7 @@ JOIN media_sources s ON s.episode_id = e.id
 WHERE p.user_id = $1
   AND e.status = 'published' AND a.status = 'published'
   AND s.hls_key IS NOT NULL
+  AND p.continue_hidden_at IS NULL
   AND p.position_sec >= 10
   AND (p.duration_sec = 0 OR p.position_sec <= p.duration_sec - 30)
   AND EXISTS (
@@ -189,7 +210,8 @@ WHERE e.id = $4 AND e.status = 'published' AND a.status = 'published' AND s.hls_
            OR ($5::text ~ '^[A-Z]{2}$' AND $5::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO') -- как geoip.Code
                AND $5::text = ANY (string_to_array(r.territories, ',')))))
 ON CONFLICT (user_id, episode_id) DO UPDATE
-  SET position_sec = EXCLUDED.position_sec, duration_sec = EXCLUDED.duration_sec, updated_at = now()
+  SET position_sec = EXCLUDED.position_sec, duration_sec = EXCLUDED.duration_sec, updated_at = now(),
+      continue_hidden_at = NULL
 `
 
 type UpsertWatchProgressParams struct {

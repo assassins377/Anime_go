@@ -27,6 +27,7 @@ type WatchHistory interface {
 	History(ctx context.Context, tok string) ([]viewer.HistoryItem, error)
 	ClearHistory(ctx context.Context, tok string) (int64, error)
 	ContinueWatching(ctx context.Context, tok, country string) ([]viewer.ContinueItem, error)
+	HideProgress(ctx context.Context, tok string, episodeID int64) error
 }
 
 // ProgressPrefix — POST /account/progress/<id эпизода> (из player.js).
@@ -159,6 +160,23 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		}
 		return c.Redirect(http.StatusSeeOther, "/account/history?ok=cleared")
 	}, mw...)
+
+	// «Убрать» на главной: скрывает карточку, прогресс и историю оставляет (ADR 0030).
+	e.POST("/account/continue/:episode", func(c *echo.Context) error {
+		if _, ok := viewerSession(c, d); !ok {
+			return c.Redirect(http.StatusSeeOther, "/account/login")
+		}
+		id, err := strconv.ParseInt(c.Param("episode"), 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != c.Param("episode") {
+			return echo.NewHTTPError(http.StatusNotFound, "")
+		}
+		ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
+		defer cancel()
+		if err := w.HideProgress(ctx, viewerToken(c, d), id); err != nil && !errors.Is(err, viewer.ErrNoSession) {
+			return err
+		}
+		return c.Redirect(http.StatusSeeOther, "/")
+	}, mw...)
 }
 
 // resumeFor — позиция продолжения для зрителя (не администратора); ошибка — с начала.
@@ -204,6 +222,7 @@ func fillContinue(c *echo.Context, d Deps, h *view.Home) (personalized bool) {
 	}
 	for _, it := range items {
 		h.Continue = append(h.Continue, view.ContinueItem{
+			EpisodeID:  it.EpisodeID,
 			AnimeTitle: it.AnimeTitle,
 			Number:     it.Number,
 			Percent:    viewer.Percent(it.Position, it.Duration),

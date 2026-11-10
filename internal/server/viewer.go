@@ -74,6 +74,30 @@ func viewerCookieName(secure bool) string {
 	return viewerCookieDev
 }
 
+// viewerCSRF — токен формы для маршрутов /account (cookie Path=/account).
+// skipper nil — проверять каждый запрос (POST). На GET / пропускаем гостя,
+// чтобы публичный кэш главной не получал Set-Cookie (ADR 0030).
+func viewerCSRF(secure bool, skipper middleware.Skipper) echo.MiddlewareFunc {
+	return middleware.CSRFWithConfig(middleware.CSRFConfig{
+		TokenLookup:    "form:_csrf",
+		CookieName:     viewerCSRFCookie,
+		CookiePath:     "/account",
+		CookieHTTPOnly: true,
+		CookieSecure:   secure,
+		CookieSameSite: http.SameSiteStrictMode,
+		CookieMaxAge:   3600,
+		Skipper:        skipper,
+		ErrorHandler: func(c *echo.Context, err error) error {
+			return echo.NewHTTPError(http.StatusForbidden, "")
+		},
+	})
+}
+
+func viewerCSRFToken(c *echo.Context) string {
+	t, _ := c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
+	return t
+}
+
 // viewerSession — сессия зрителя из cookie; ошибка БД — как отсутствие сессии (fail closed).
 func viewerSession(c *echo.Context, d Deps) (viewer.Session, bool) {
 	if d.Viewers == nil {
@@ -103,18 +127,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	if secure {
 		linkName = viewerLinkSecure
 	}
-	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
-		TokenLookup:    "form:_csrf",
-		CookieName:     viewerCSRFCookie,
-		CookiePath:     "/account",
-		CookieHTTPOnly: true,
-		CookieSecure:   secure,
-		CookieSameSite: http.SameSiteStrictMode,
-		CookieMaxAge:   3600,
-		ErrorHandler: func(c *echo.Context, err error) error {
-			return echo.NewHTTPError(http.StatusForbidden, "")
-		},
-	})
+	csrf := viewerCSRF(secure, nil)
 	mw := []echo.MiddlewareFunc{noStore, sameOrigin(d.BaseURL), csrf}
 	setCookie := func(c *echo.Context, val string, maxAge int) {
 		c.SetCookie(&http.Cookie{Name: name, Value: val, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
@@ -140,10 +153,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		return ck.Value[2:]
 	}
-	csrfTok := func(c *echo.Context) string {
-		t, _ := c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
-		return t
-	}
+	csrfTok := viewerCSRFToken
 	timeout := func(c *echo.Context) (context.Context, context.CancelFunc) {
 		// Метка устройства для новой сессии (вход, регистрация, смена пароля); полный UA не хранится.
 		return context.WithTimeout(viewer.WithDevice(c.Request().Context(), c.Request().UserAgent()), 10*time.Second)

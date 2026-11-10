@@ -16,7 +16,7 @@
 | `/readyz` | GET | все | — | — | L0 | есть |
 | `/static*` | GET | все | — | — | L0 | есть |
 | `/media/posters/*` | GET | age gate (без cookie: картинка → 403, переход → 303 /age) | — | — | L1 | есть |
-| `/` | GET | age gate; гость — `public, max-age=60` и `Vary: Cookie` без персональных данных; вошедший зритель — `private, no-store` и `Vary: Cookie`, блок «Продолжить просмотр» (ADR 0030) | — | — | L1 | есть |
+| `/` | GET | age gate; гость — `public, max-age=60` и `Vary: Cookie` без персональных данных; вошедший зритель — `private, no-store` и `Vary: Cookie`, блок «Продолжить просмотр» и CSRF-токен формы «Убрать» (ADR 0030) | — | — | L1 | есть |
 | `/age` | GET | все | — | — | L1 | есть |
 | `/age` | POST | все | да | — | L1 | есть |
 | `/catalog` | GET | age gate | — | — | L1 | есть |
@@ -121,6 +121,7 @@
 | `/account/logout-all` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; выход на всех устройствах, включая текущее | да | `APP_ADMIN` | L3 | staging |
 | `/account/history` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); свои последние просмотры (до 50, только опубликованное), `no-store`, noindex (ADR 0017) | — | `APP_ADMIN` | L3 | staging |
 | `/account/history/clear` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия зрителя; удаляет только свой прогресс | да | `APP_ADMIN` | L3 | staging |
+| `/account/continue/{episode}` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия зрителя; скрывает карточку «Продолжить просмотр» (`continue_hidden_at`), прогресс и история остаются; новое сохранение прогресса снова показывает карточку; чужая/отсутствующая строка — тот же 303 `/`; неверный номер — 404; нет сессии — 303 `/account/login` (ADR 0030) | да | `APP_ADMIN` | L3 | staging |
 | `/account/watch-prefs` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия зрителя; `remember`/`show_continue` = 1 включает сохранение прогресса и показ блока на главной (ADR 0030); владелец только из cookie | да | `APP_ADMIN` | L3 | staging |
 | `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть (иначе 404); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
 | `/feedback` | GET | age gate; форма обратной связи, `no-store`, noindex; регистрируется только при флаге `feedback` (по умолчанию выключен) и настроенной БД (ADR 0019) | — | `feedback` | L3 | скрыт |

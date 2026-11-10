@@ -43,6 +43,9 @@ func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos,
 		f.progress[u] = map[int64][2]int{}
 	}
 	f.progress[u][ep] = [2]int{pos, dur}
+	if f.hidden != nil {
+		delete(f.hidden[u], ep)
+	}
 	return nil
 }
 
@@ -83,6 +86,29 @@ func (f *fakeViewers) ClearHistory(_ context.Context, tok string) (int64, error)
 	return n, nil
 }
 
+func (f *fakeViewers) HideProgress(_ context.Context, tok string, ep int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.uid(tok)
+	if !ok {
+		return viewer.ErrNoSession
+	}
+	if f.progress[u] == nil {
+		return nil
+	}
+	if _, ok := f.progress[u][ep]; !ok {
+		return nil
+	}
+	if f.hidden == nil {
+		f.hidden = map[int64]map[int64]bool{}
+	}
+	if f.hidden[u] == nil {
+		f.hidden[u] = map[int64]bool{}
+	}
+	f.hidden[u][ep] = true
+	return nil
+}
+
 func (f *fakeViewers) ContinueWatching(_ context.Context, tok, _ string) ([]viewer.ContinueItem, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -92,7 +118,7 @@ func (f *fakeViewers) ContinueWatching(_ context.Context, tok, _ string) ([]view
 	}
 	var out []viewer.ContinueItem
 	for ep, p := range f.progress[u] {
-		if ep != 1 || viewer.ResumeAt(p[0], p[1]) == 0 {
+		if ep != 1 || viewer.ResumeAt(p[0], p[1]) == 0 || f.hidden[u][ep] {
 			continue
 		}
 		out = append(out, viewer.ContinueItem{EpisodeID: ep, AnimeID: 1, AnimeSlug: "lantern", AnimeTitle: "Фонарь <b>", Number: int(ep), Position: p[0], Duration: p[1]})
@@ -243,6 +269,11 @@ func TestContinueWatchingHomeCacheAndIsolation(t *testing.T) {
 	if guest.Header().Get("Cache-Control") != "public, max-age=60" || !strings.Contains(guest.Header().Get("Vary"), "Cookie") {
 		t.Fatalf("кэш гостя: %q vary=%q", guest.Header().Get("Cache-Control"), guest.Header().Get("Vary"))
 	}
+	for _, ck := range guest.Result().Cookies() {
+		if ck.Name == viewerCSRFCookie {
+			t.Fatal("гость получил CSRF cookie главной")
+		}
+	}
 
 	c.viewerLogin("a@example.com", "correct horse battery", "")
 	empty := c.get("/")
@@ -267,7 +298,8 @@ func TestContinueWatchingHomeCacheAndIsolation(t *testing.T) {
 	if home.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(home.Header().Get("Vary"), "Cookie") {
 		t.Fatalf("кэш зрителя: %q", home.Header().Get("Cache-Control"))
 	}
-	for _, w := range []string{`id="continue"`, "Продолжить просмотр", `href="/anime/lantern/episodes/1"`, "серия 1", `value="8"`, `href="/account/history"`} {
+	for _, w := range []string{`id="continue"`, "Продолжить просмотр", `href="/anime/lantern/episodes/1"`, "серия 1", `value="8"`, `href="/account/history"`,
+		`action="/account/continue/1"`, "Убрать", `aria-label="Убрать «Фонарь &lt;b&gt;», серия 1"`, `name="_csrf"`} {
 		if !strings.Contains(hb, w) {
 			t.Errorf("нет %q", w)
 		}
@@ -276,7 +308,18 @@ func TestContinueWatchingHomeCacheAndIsolation(t *testing.T) {
 		t.Error("название не экранировано")
 	}
 
-	// Зритель B не видит прогресс A.
+	// Гость и без CSRF — отказ; неверный id — 404.
+	if r := c.post("/account/continue/1", url.Values{}, nil); r.Code != http.StatusForbidden {
+		t.Fatalf("убрать без CSRF: %d", r.Code)
+	}
+	for _, p := range []string{"/account/continue/01", "/account/continue/0", "/account/continue/abc"} {
+		csrfBad := csrfFrom(t, c.get("/").Body.String())
+		if r := c.post(p, url.Values{"_csrf": {csrfBad}}, nil); r.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, r.Code)
+		}
+	}
+
+	// Зритель B не видит прогресс A и не удаляет его.
 	tb := fv.loginOther("b@example.com")
 	ca := c.cookies[viewerCookieSecure]
 	c.cookies[viewerCookieSecure] = &http.Cookie{Name: viewerCookieSecure, Value: tb}
@@ -287,7 +330,41 @@ func TestContinueWatchingHomeCacheAndIsolation(t *testing.T) {
 	if c.get("/").Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatal("кэш B")
 	}
+	csrfB := csrfFrom(t, c.get("/account").Body.String())
+	if r := c.post("/account/continue/1", url.Values{"_csrf": {csrfB}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
+		t.Fatalf("B убирает чужую карточку: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{120, 1440} {
+		t.Fatalf("B изменил прогресс A: %v", fv.progress)
+	}
 	c.cookies[viewerCookieSecure] = ca
+
+	// Убрать свою карточку: исчезает с главной, история и позиция остаются; новое сохранение возвращает карточку.
+	csrfHide := csrfFrom(t, c.get("/").Body.String())
+	if r := c.post("/account/continue/1", url.Values{"_csrf": {csrfHide}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/" {
+		t.Fatalf("убрать: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{120, 1440} {
+		t.Fatalf("прогресс стёрт: %v", fv.progress)
+	}
+	gone := c.get("/")
+	if strings.Contains(gone.Body.String(), `id="continue"`) || gone.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("карточка после скрытия:\n%s", gone.Body.String())
+	}
+	hb = c.get("/account/history").Body.String()
+	if !strings.Contains(hb, "2:00 · 8%") || !strings.Contains(hb, `href="/anime/lantern/episodes/1"`) {
+		t.Fatalf("история после скрытия:\n%s", hb)
+	}
+	if b := c.get("/anime/lantern/episodes/1").Body.String(); !strings.Contains(b, `data-resume="120"`) {
+		t.Fatalf("позиция после скрытия:\n%s", b)
+	}
+	if r := c.post("/account/progress/1", url.Values{"pos": {"120"}, "dur": {"1440"}}, progressHdr); r.Code != http.StatusNoContent {
+		t.Fatal(r.Code)
+	}
+	back := c.get("/").Body.String()
+	if !strings.Contains(back, `id="continue"`) || !strings.Contains(back, `action="/account/continue/1"`) {
+		t.Fatalf("карточка не вернулась после нового просмотра:\n%s", back)
+	}
 
 	// Скрыть блок.
 	csrf := csrfFrom(t, c.get("/account").Body.String())
@@ -329,5 +406,8 @@ func TestContinueWatchingHomeCacheAndIsolation(t *testing.T) {
 	}
 	if c.get("/").Header().Get("Cache-Control") != "public, max-age=60" {
 		t.Fatal("кэш гостя после выхода")
+	}
+	if r := c.post("/account/continue/1", url.Values{}, nil); r.Code != http.StatusForbidden {
+		t.Fatalf("гость убрать без CSRF: %d", r.Code)
 	}
 }
