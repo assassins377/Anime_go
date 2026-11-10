@@ -1,0 +1,12 @@
+[Unit]
+Description=GO_anime_1: ежемесячное обновление локальной GeoIP-базы (ADR 0022)
+
+[Timer]
+# 3-е число месяца, после выхода сборки DB-IP (обычно 1-е) и после ночного бэкапа/обслуживания.
+# Asia/Yakutsk = Asia/Chita (UTC+9).
+OnCalendar=*-*-03 05:15:00 Asia/Yakutsk
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

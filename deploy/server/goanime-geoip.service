@@ -1,0 +1,21 @@
+[Unit]
+Description=GO_anime_1: ежемесячное обновление локальной GeoIP-базы DB-IP Lite (ADR 0022)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/anime_go
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=GEOIP_DIR=/opt/anime_go/geoip
+Environment=GEOIP_DB=/opt/anime_go/geoip/dbip-country-lite.mmdb
+Environment=GEOIP_STATUS_FILE=/var/lib/goanime/geoip.prom
+Environment=GEOIP_TEXTFILE_DIR=/var/lib/node_exporter/textfile
+Environment=ADMIN_BIN=/opt/anime_go/bin/admin
+Environment=ENV_FILE=/opt/anime_go/.env
+ExecStart=/bin/bash /opt/anime_go/scripts/update-geoip.sh
+Nice=10
+# Каталог базы, .env (дописать APP_GEOIP_DB при первом успехе), метрики.
+ReadWritePaths=/opt/anime_go/geoip /opt/anime_go/.env /var/lib/goanime /var/lib/node_exporter/textfile
+PrivateTmp=true
+NoNewPrivileges=true

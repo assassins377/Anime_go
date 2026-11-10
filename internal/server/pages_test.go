@@ -159,6 +159,13 @@ func TestLegalContact(t *testing.T) {
 	if b := req(t, deps(), http.MethodGet, "/privacy").Body.String(); !strings.Contains(b, "IP-адрес") {
 		t.Error("/privacy: не описаны технические журналы")
 	}
+	priv := req(t, deps(), http.MethodGet, "/privacy").Body.String()
+	if !strings.Contains(priv, "https://db-ip.com") || !strings.Contains(priv, "третьим сторонам не передаётся") {
+		t.Error("/privacy: нет описания локальной GeoIP и атрибуции DB-IP")
+	}
+	if help := req(t, deps(), http.MethodGet, "/help").Body.String(); !strings.Contains(help, "https://db-ip.com") {
+		t.Error("/help: нет атрибуции DB-IP")
+	}
 }
 
 func TestPagesDBError500(t *testing.T) {
