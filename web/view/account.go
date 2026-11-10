@@ -31,6 +31,9 @@ type AccountHome struct {
 	Notice    string
 	Error     string
 	Confirmed bool // false — баннер «подтвердите почту» и кнопка resend
+	// RememberProgress / ShowContinue — настройки истории (ADR 0030); по умолчанию включены.
+	RememberProgress bool
+	ShowContinue     bool
 }
 
 // AccountSession — строка списка своих сеансов (L3, ADR 0016).

@@ -27,6 +27,24 @@ func (f *fakeViewers) sid(tok string) int64 {
 	return id
 }
 
+func (f *fakeViewers) SetWatchPrefs(_ context.Context, tok string, remember, show bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e, ok := f.sessions[tok]
+	if !ok {
+		return viewer.ErrNoSession
+	}
+	if f.forget == nil {
+		f.forget = map[string]bool{}
+	}
+	if f.hideCont == nil {
+		f.hideCont = map[string]bool{}
+	}
+	f.forget[e] = !remember
+	f.hideCont[e] = !show
+	return nil
+}
+
 func (f *fakeViewers) SetNickname(_ context.Context, tok, nick string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

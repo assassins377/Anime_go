@@ -22,8 +22,23 @@ const MaxMediaSec = 86400
 // HistoryLimit — сколько последних просмотров показывать.
 const HistoryLimit = 50
 
+// ContinueLimit — сколько незавершённых серий на главной (ADR 0030).
+const ContinueLimit = 8
+
 // ErrProgress — позиция или длительность вне допустимого диапазона.
 var ErrProgress = errors.New("viewer: неверный прогресс")
+
+// ContinueItem — незавершённая серия для блока на главной.
+type ContinueItem struct {
+	EpisodeID  int64
+	AnimeID    int64
+	AnimeSlug  string
+	AnimeTitle string
+	Number     int
+	Position   int
+	Duration   int
+	Updated    time.Time
+}
 
 // HistoryItem — строка истории просмотра.
 type HistoryItem struct {
@@ -49,6 +64,9 @@ func (s Service) SaveProgress(ctx context.Context, tok string, episodeID int64, 
 	se, err := s.Session(ctx, tok)
 	if err != nil {
 		return err
+	}
+	if !se.RememberProgress {
+		return nil
 	}
 	n, err := db.New(s.DB).UpsertWatchProgress(ctx, db.UpsertWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID, PositionSec: int32(pos), DurationSec: int32(dur), Country: geoip.Code(country)})
 	if err != nil {
@@ -101,6 +119,40 @@ func (s Service) ClearHistory(ctx context.Context, tok string) (int64, error) {
 		return 0, err
 	}
 	return db.New(s.DB).ClearWatchHistory(ctx, se.UserID)
+}
+
+// ContinueWatching — последние незавершённые серии, которые зрителю сейчас можно смотреть.
+func (s Service) ContinueWatching(ctx context.Context, tok, country string) ([]ContinueItem, error) {
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.New(s.DB).ListContinueWatching(ctx, db.ListContinueWatchingParams{UserID: se.UserID, Country: geoip.Code(country), Lim: ContinueLimit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ContinueItem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ContinueItem{EpisodeID: r.EpisodeID, AnimeID: r.AnimeID, AnimeSlug: r.AnimeSlug, AnimeTitle: r.AnimeTitle,
+			Number: int(r.EpisodeNumber), Position: int(r.PositionSec), Duration: int(r.DurationSec), Updated: r.UpdatedAt.Time})
+	}
+	return out, nil
+}
+
+// SetWatchPrefs — включить или выключить сохранение прогресса и показ блока на главной.
+func (s Service) SetWatchPrefs(ctx context.Context, tok string, remember, show bool) error {
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return err
+	}
+	n, err := db.New(s.DB).UpdateViewerWatchPrefs(ctx, db.UpdateViewerWatchPrefsParams{ID: se.UserID, RememberProgress: remember, ShowContinueWatching: show})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNoSession
+	}
+	return nil
 }
 
 // ResumeAt — с какой секунды продолжить: только если просмотрено хотя бы 10 с и до конца

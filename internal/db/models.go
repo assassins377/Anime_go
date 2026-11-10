@@ -488,14 +488,16 @@ type ViewerSession struct {
 }
 
 type ViewerUser struct {
-	ID                int64
-	Email             string
-	PasswordHash      string
-	Disabled          bool
-	CreatedAt         pgtype.Timestamptz
-	PasswordChangedAt pgtype.Timestamptz
-	Nickname          pgtype.Text
-	EmailConfirmedAt  pgtype.Timestamptz
+	ID                   int64
+	Email                string
+	PasswordHash         string
+	Disabled             bool
+	CreatedAt            pgtype.Timestamptz
+	PasswordChangedAt    pgtype.Timestamptz
+	Nickname             pgtype.Text
+	EmailConfirmedAt     pgtype.Timestamptz
+	RememberProgress     bool
+	ShowContinueWatching bool
 }
 
 type ViewerWatchProgress struct {

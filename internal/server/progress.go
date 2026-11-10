@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -25,6 +26,7 @@ type WatchHistory interface {
 	Progress(ctx context.Context, tok string, episodeID int64) (pos, dur int, err error)
 	History(ctx context.Context, tok string) ([]viewer.HistoryItem, error)
 	ClearHistory(ctx context.Context, tok string) (int64, error)
+	ContinueWatching(ctx context.Context, tok, country string) ([]viewer.ContinueItem, error)
 }
 
 // ProgressPrefix — POST /account/progress/<id эпизода> (из player.js).
@@ -164,14 +166,60 @@ func resumeFor(c *echo.Context, d Deps, episodeID int64) (resume int, save strin
 	if d.Watch == nil {
 		return 0, ""
 	}
-	if _, ok := viewerSession(c, d); !ok {
+	s, ok := viewerSession(c, d)
+	if !ok {
 		return 0, ""
 	}
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 3*time.Second)
 	defer cancel()
 	pos, dur, err := d.Watch.Progress(ctx, viewerToken(c, d), episodeID)
-	if err != nil {
-		return 0, ProgressPrefix + strconv.FormatInt(episodeID, 10)
+	save = ""
+	if s.RememberProgress {
+		save = ProgressPrefix + strconv.FormatInt(episodeID, 10)
 	}
-	return viewer.ResumeAt(pos, dur), ProgressPrefix + strconv.FormatInt(episodeID, 10)
+	if err != nil {
+		return 0, save
+	}
+	return viewer.ResumeAt(pos, dur), save
+}
+
+// fillContinue добавляет на главную незавершённые серии текущего зрителя.
+// personalized — ответ зависит от сессии и не должен попадать в общий кэш.
+func fillContinue(c *echo.Context, d Deps, h *view.Home) (personalized bool) {
+	s, ok := viewerSession(c, d)
+	if !ok {
+		return false
+	}
+	if !s.Confirmed || !s.ShowContinue || d.Watch == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
+	defer cancel()
+	items, err := d.Watch.ContinueWatching(ctx, viewerToken(c, d), viewerCountry(c.Request(), d))
+	if err != nil {
+		if !errors.Is(err, viewer.ErrNoSession) {
+			slog.Error("home: continue watching", "err", err)
+		}
+		return true
+	}
+	for _, it := range items {
+		h.Continue = append(h.Continue, view.ContinueItem{
+			AnimeTitle: it.AnimeTitle,
+			Number:     it.Number,
+			Percent:    viewer.Percent(it.Position, it.Duration),
+			CoverURL:   view.Cover(it.AnimeID, it.AnimeSlug),
+			URL:        fmt.Sprintf("/anime/%s/episodes/%d", it.AnimeSlug, it.Number),
+		})
+	}
+	return true
+}
+
+func setHomeCache(c *echo.Context, personalized bool) {
+	h := c.Response().Header()
+	h.Add("Vary", "Cookie")
+	if personalized {
+		h.Set("Cache-Control", "private, no-store")
+	} else {
+		h.Set("Cache-Control", "public, max-age=60")
+	}
 }

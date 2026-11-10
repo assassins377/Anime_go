@@ -139,3 +139,30 @@ func TestAdminBadgeNotAbsolute(t *testing.T) {
 		t.Fatal("в 40-admin.css нет сброса position для .admin .badge")
 	}
 }
+
+func TestContinueWatchingBlock(t *testing.T) {
+	var b bytes.Buffer
+	h := view.Home{Continue: []view.ContinueItem{{
+		AnimeTitle: "Фонарь <b>", Number: 2, Percent: 16, CoverURL: view.CoverURL(1), URL: "/anime/lantern/episodes/2",
+	}}}
+	if err := Home(view.Page{Title: "Главная"}, h).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	s := b.String()
+	for _, w := range []string{`id="continue"`, "Продолжить просмотр", `href="/anime/lantern/episodes/2"`, "серия 2",
+		`class="history-bar continue-bar"`, `value="16"`, `href="/account/history"`, `src="` + view.CoverURL(1)} {
+		if !strings.Contains(s, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	if strings.Contains(s, "<b>") || strings.Contains(s, `style=`) {
+		t.Error("нет экранирования или есть inline-стиль")
+	}
+	var empty bytes.Buffer
+	if err := Home(view.Page{Title: "Главная"}, view.Home{}).Render(context.Background(), &empty); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(empty.String(), `id="continue"`) {
+		t.Error("пустой блок нарисован")
+	}
+}

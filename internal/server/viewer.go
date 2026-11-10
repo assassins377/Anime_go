@@ -43,6 +43,7 @@ type ViewerAuth interface {
 	RevokeSession(ctx context.Context, tok string, id int64) (bool, error)
 	RevokeOtherSessions(ctx context.Context, tok string) (int64, error)
 	LogoutAll(ctx context.Context, tok string) (int64, error)
+	SetWatchPrefs(ctx context.Context, tok string, remember, show bool) error
 }
 
 // AdminViewers — приглашения и управление зрителями из админки.
@@ -469,6 +470,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 
 	showHome := func(c *echo.Context, code int, s viewer.Session, h view.AccountHome) error {
 		h.CSRF, h.Email, h.Nickname, h.Confirmed = csrfTok(c), s.Email, s.Nickname, s.Confirmed
+		h.RememberProgress, h.ShowContinue = s.RememberProgress, s.ShowContinue
 		if h.NickInput == "" && code == http.StatusOK {
 			h.NickInput = s.Nickname
 		}
@@ -508,6 +510,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			h.Notice = "Пароль изменён. Другие входы завершены."
 		case "nick":
 			h.Notice = "Никнейм сохранён."
+		case "prefs":
+			h.Notice = "Настройки просмотра сохранены."
 		case "session":
 			h.Notice = "Сеанс завершён."
 		case "others":
@@ -559,6 +563,19 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 	}
 	registerProgress(e, vf, d, mw, csrfTok)
+	e.POST("/account/watch-prefs", withSession(func(c *echo.Context, _ viewer.Session) error {
+		ctx, cancel := timeout(c)
+		defer cancel()
+		err := v.SetWatchPrefs(ctx, token(c), c.FormValue("remember") == "1", c.FormValue("show_continue") == "1")
+		switch {
+		case errors.Is(err, viewer.ErrNoSession):
+			setCookie(c, "", -1)
+			return c.Redirect(http.StatusSeeOther, "/account/login")
+		case err != nil:
+			return err
+		}
+		return c.Redirect(http.StatusSeeOther, "/account?ok=prefs")
+	}), mw...)
 	e.POST("/account/nickname", withSession(func(c *echo.Context, s viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()

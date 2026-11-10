@@ -117,3 +117,6 @@ a{color:inherit}
 @media (max-width:720px){.block-head{flex-wrap:wrap}.all-link{padding:var(--space-2) 0}}
 img{max-width:100%}
 .related{margin-top:var(--space-8)}
+
+/* Блок «Продолжить просмотр»: лента как у последних серий, полоса прогресса без inline-стиля. */
+.continue-cards .continue-bar{margin-top:var(--space-1);height:4px;width:100%}
