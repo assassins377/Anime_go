@@ -113,8 +113,10 @@ offsite_upload() {
   [ -f "$conf" ] || { echo "off-site: нет $conf" >&2; return 1; }
   command -v age >/dev/null || { echo "off-site: нет age" >&2; return 1; }
   command -v rclone >/dev/null || { echo "off-site: нет rclone" >&2; return 1; }
-  # shellcheck disable=SC1090
-  set -a; . "$s3env"; set +a
+  set -a
+  # shellcheck source=/dev/null
+  . "$s3env"
+  set +a
   [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] || { echo "off-site: пустые реквизиты S3" >&2; return 1; }
 
   local tmp
