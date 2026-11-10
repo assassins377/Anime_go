@@ -144,7 +144,12 @@ if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
   # Порт мог занять параллельный запуск: отвечать должен наш процесс.
   kill -0 "$pid" 2>/dev/null || { echo "restore-test: smoke-процесс завершился (см. /tmp/goanime-restore-$T.log)" >&2; fail=1; }
   r=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/readyz" || true)
-  c=$(curl -s -b age_ok=v1 "http://127.0.0.1:$PORT/catalog" | grep -o 'Найдено: [0-9]*' || true)
+  # Пустой каталог (контент не загружен / публикация выключена): шаблон пишет «Ничего не найдено.», без «Найдено: N».
+  body=$(curl -s -b age_ok=v1 "http://127.0.0.1:$PORT/catalog" || true)
+  c=$(printf '%s\n' "$body" | grep -o 'Найдено: [0-9]*' | head -1 || true)
+  if [ -z "$c" ] && printf '%s\n' "$body" | grep -q 'Ничего не найдено.'; then
+    c='Ничего не найдено.'
+  fi
   echo "smoke: /readyz $r, каталог «$c»"
   [ "$r" = 200 ] && [ -n "$c" ] || fail=1
 fi

@@ -68,7 +68,7 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 Дамп снят с `--no-owner --no-privileges`, но содержит `ALTER SCHEMA public OWNER TO goanime_migrator`, поэтому:
 1. До `pg_restore`: `psql -v ON_ERROR_STOP=1 -d <БД> < scripts/db/roles.sql` (создаёт роли; иначе `role "goanime_migrator" does not exist`).
 2. `pg_restore --exit-on-error -d <БД> <дамп>`; затем снова `roles.sql` (владелец всех объектов — `goanime_migrator`).
-3. Гранты `goanime_app` и `goanime_worker` не входят в дамп: применить под `SET ROLE goanime_migrator` строки `REVOKE`/`GRANT` из блоков Up всех миграций, где они есть (`00006`–`00016`, в том числе `00016_content_rights.sql` — права на `content_rights` и `episode_rights_ok`) (goose считает миграции уже применёнными; `CREATE TABLE` не повторять). Без этого у `goanime_app` нет прав и страницы отдают 503, а вход администратора не работает.
+3. Гранты `goanime_app` и `goanime_worker` не входят в дамп: применить под `SET ROLE goanime_migrator` строки `REVOKE`/`GRANT` из блоков Up всех миграций, где они есть (`00006`–`00024`, включая поздние таблицы зрителей, feedback, WebAuthn, passkey, `kill_switches`; `00016_content_rights.sql` — права на `content_rights` и `episode_rights_ok`) (goose считает миграции уже применёнными; `CREATE TABLE` не повторять). Без этого у `goanime_app` нет прав и страницы отдают 503, а вход администратора не работает.
 4. Проверить `scripts/db/inspect-privileges.sql`: SELECT на 7 таблиц каталога и `admin_users` (+UPDATE TOTP-колонок), SELECT+INSERT (+UPDATE отдельных колонок) на `admin_sessions`, `login_throttle`, `admin_recovery_codes`, остальное f.
 5. Секреты TOTP в дампе зашифрованы `APP_TOTP_KEY` (не входит в дамп): при восстановлении на другой сервер нужен тот же ключ из резервной копии `.env`; без него — `bin/admin totp-reset` каждому администратору (ADR 0006).
 Проверено 2026-10-30 на `goanime-20261030T052914Z.dump` в одноразовом контейнере.
@@ -92,3 +92,29 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 ### Журнал: локально на ПК владельца, 2026-11-05
 Тестового сервера нет. БД — контейнер `anime_go-db-1` (PostgreSQL 17, 127.0.0.1:5433). CLI `docker` на ПК сейчас смотрит на другой демон (docker-ce, установлен 2026-11-05 01:16), поэтому `docker compose exec db …` для запуска подменялся локальной прокладкой на клиенты PostgreSQL 18 (`pg_dump`/`pg_restore`/`psql` на 127.0.0.1:5433) — скрипты не менялись.
 Результат: 20 таблиц (включая `content_rights`), строки и md5 совпали, версия схемы 16; постеры — 0 в БД, архив OK; видео — 26 файлов, контрольные суммы OK, исходников 1 и HLS 1 (2 профиля) на месте со всеми сегментами; smoke `/readyz` 200, «Найдено: 30»; 13 с — **OK**.
+
+### Журнал: srv177 (lainlinux.ru), 2026-11-10 (Asia/Chita, UTC+9)
+
+Свежая копия командой runbook `cd /opt/anime_go && scripts/backup.sh` (тот же ExecStart, что у `goanime-backup.service`). Живая БД `goanime` не изменялась. Восстановление — в отдельную БД `goanime_restore_drill` в том же контейнере `anime_go-db-1` (PostgreSQL 17, лимит памяти 256 MiB). После сверки scratch-БД удалена (`DROP DATABASE … WITH (FORCE)`); в `\l` остались только `goanime`, `postgres`, `template0`, `template1`. `/readyz` живого приложения после сверки — 200.
+
+| Параметр | Значение |
+|---|---|
+| Копия | `goanime-20261110T104806Z.dump` (снята 19:48:06 Asia/Chita) |
+| Размер дампа | 96581 байт (~95K) |
+| sha256 дампа | `34858196e5d1cfa93d5c731c869415ca5c9babf5f601dc164cccc25bc618a583` (`sha256sum -c` дампа, `posters.tar.gz` и `media.tar` — OK) |
+| Шифрование файла копии | нет (как в спецификации: `pg_dump -Fc`, только sha256; секреты TOTP в дампе закрыты `APP_TOTP_KEY`, ключ в дамп не входит) |
+| Длительность бэкапа | 0,661 с |
+| Длительность восстановления (CREATE + roles.sql + pg_restore + гранты Up + сверка до DROP) | 1,819 с |
+| Схема | live=24, копия=24 |
+| Таблицы public | 27, набор совпал |
+| Строки и md5 содержимого | совпали по всем 27 таблицам. Ненулевые: `admin_audit_log` 2, `admin_users` 1, `goose_db_version` 25, `kill_switches` 1; остальные 0 (каталог пуст, публикация выключена) |
+| Постеры / видео | ключей в БД 0; архивы на месте, файлов 0, опись media пуста — OK |
+| Роли и гранты | после `roles.sql` и GRANT/REVOKE из Up `00006`–`00024` эффективные права `goanime_app`/`goanime_worker` и владельцы таблиц совпали с live; все объекты `public` принадлежат `goanime_migrator`; CONNECT у трёх ролей на scratch — да |
+| Память Postgres | 65,91 → пик 71,82 MiB из 256 MiB |
+| Хост во время сверки | available 443–460 MiB из 889; swap 184/2047 MiB, без роста |
+| Итог | **OK** |
+
+Официальный `scripts/restore-test.sh` на этой копии не запускался как есть: его smoke до правки требовал «Найдено: N» и падал бы на пустом каталоге. Проверки скрипта (sha256, набор таблиц, строки/md5, goose, постеры/видео, DROP только своей БД) повторены вручную на имени `goanime_restore_drill`. Smoke приложения против scratch не поднимали (чтобы не держать второй `bin/web` на 1 vCPU); живой `/readyz` остался 200. В том же PR `restore-test.sh` принимает «Ничего не найдено.».
+
+Копия off-host и формальные RPO/RTO по-прежнему решение владельца.
+
