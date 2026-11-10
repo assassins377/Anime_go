@@ -270,7 +270,9 @@ func TestIDORRealStack(t *testing.T) {
 	if body := a.do(http.MethodGet, epPath, nil).Body.String(); !strings.Contains(body, `data-resume="300"`) {
 		t.Fatalf("A: нет продолжения с 300 на %s", epPath)
 	}
-	if body := b.do(http.MethodGet, fmt.Sprintf("/account/history?user_id=%d", ids["a@example.com"]), nil).Body.String(); !strings.Contains(body, "0:45") || strings.Contains(body, "5:00") {
+	// Ищем «0:45 ·» / «5:00 ·» (позиция в истории), а не подстроку «5:00»: метка времени UTC
+	// в формате 15:04 в 15:00 даёт «15:00» и ложно срабатывала бы как чужой прогресс.
+	if body := b.do(http.MethodGet, fmt.Sprintf("/account/history?user_id=%d", ids["a@example.com"]), nil).Body.String(); !strings.Contains(body, "0:45 ·") || strings.Contains(body, "5:00 ·") {
 		t.Fatal("B видит историю A")
 	}
 	tok = b.csrf("/account/history")
