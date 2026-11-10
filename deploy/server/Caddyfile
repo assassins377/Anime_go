@@ -17,7 +17,20 @@ www.hentaiplus.com.ru {
 
 hentaiplus.com.ru {
 	encode zstd gzip
-	request_body {
+	# Загрузка постера в админке — до 5 МБ файл (internal/poster.MaxBytes) плюс поля формы; приложение
+	# проверяет размер само (posterLimit). Всё остальное — 1 МБ, как APP_BODY_LIMIT.
+	@poster {
+		method POST
+		path_regexp ^/admin/anime/[0-9]+/poster$
+	}
+	@notPoster not {
+		method POST
+		path_regexp ^/admin/anime/[0-9]+/poster$
+	}
+	request_body @poster {
+		max_size 6MB
+	}
+	request_body @notPoster {
 		max_size 1MB
 	}
 	header {

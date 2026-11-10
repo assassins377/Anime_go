@@ -105,7 +105,8 @@
 | `/account/register` | GET | age gate; приглашение из cookie или (флаг `open_registration`) открытая форма; иначе 404 | — | `APP_ADMIN` | L2 | staging |
 | `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение или открытая регистрация (флаг); согласие 18+; без перечисления адресов | да | `APP_ADMIN` | L2 | staging |
 | `/account/confirm` | GET | ссылка из письма (вне age gate): `?t=` → cookie, 303 `/account/email/confirm` (ADR 0018) | — | `APP_ADMIN` | L3 | staging |
-| `/account/email/confirm` | GET | age gate; подтверждение из cookie, новая сессия, 303 `/account?ok=confirmed`; иначе 404 | — | `APP_ADMIN` | L3 | staging |
+| `/account/email/confirm` | GET | age gate; страница с кнопкой «Подтвердить адрес» (ничего не меняет); недействительная ссылка — 404 | — | `APP_ADMIN` | L3 | staging |
+| `/account/email/confirm` | POST | age gate, Origin/Fetch Metadata, CSRF; подтверждение из cookie, прежние сессии отозваны, новая сессия, 303 `/account?ok=confirmed`; иначе 404 | да | `APP_ADMIN` | L3 | staging |
 | `/account/confirm/resend` | GET | age gate; форма повторной отправки письма подтверждения | — | `APP_ADMIN` | L3 | staging |
 | `/account/confirm/resend` | POST | age gate, Origin/Fetch Metadata, CSRF; один ответ для любого адреса; для вошедшего неподтверждённого — по сессии | да | `APP_ADMIN` | L3 | staging |
 | `/account/password/forgot` | GET | age gate | — | `APP_ADMIN` | L2 | staging |
@@ -120,14 +121,14 @@
 | `/account/logout-all` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; выход на всех устройствах, включая текущее | да | `APP_ADMIN` | L3 | staging |
 | `/account/history` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); свои последние просмотры (до 50, только опубликованное), `no-store`, noindex (ADR 0017) | — | `APP_ADMIN` | L3 | staging |
 | `/account/history/clear` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия зрителя; удаляет только свой прогресс | да | `APP_ADMIN` | L3 | staging |
-| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия зрителя (нет → 403); лимит частоты; только серия, которую можно смотреть (иначе 404); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
+| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть (иначе 404); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
 | `/feedback` | GET | age gate; форма обратной связи, `no-store`, noindex; регистрируется только при флаге `feedback` (по умолчанию выключен) и настроенной БД (ADR 0019) | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | age gate, Origin/Fetch Metadata, CSRF; проверка полей на сервере (422), лимит 5 за 15 мин с IP в PostgreSQL (429 + `Retry-After`); ответ — номер обращения `FB-XXXXXXXX` (случайный); владелец — только из сессии зрителя; писем не отправляет | да | `feedback` | L3 | скрыт |
 | `/admin/feedback` | GET | сессия с подтверждённым TOTP; очередь обращений, фильтры `category`/`state` из allowlist (иное — «все»), `before` — число ≥ 1 (иначе 400), по 50 (ADR 0019) | — | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}` | GET | сессия с подтверждённым TOTP; карточка: тема, текст, почта для ответа, аккаунт; несуществующее — 404 | — | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}/state` | POST | сессия с подтверждённым TOTP; `state` = open/closed/spam (иное — 400) + журнал `feedback.state` | да | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}/note` | POST | сессия с подтверждённым TOTP; внутренняя заметка до 2000 символов + журнал `feedback.note` (без текста) | да | `APP_ADMIN` | L3 | staging |
-| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия зрителя (нет → 403); лимит частоты; только серия, которую можно смотреть из страны зрителя, как HLS (иначе 404; ADR 0022); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
+| `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть из страны зрителя, как HLS (иначе 404; ADR 0022); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
 | `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
 | `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |

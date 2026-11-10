@@ -56,6 +56,10 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	if len(e.mail.msgs) != nMail+1 {
 		t.Fatal("нет нового письма")
 	}
+	// Прежняя сессия отозвана: пароль сменил другой человек (защита от pre-hijacking).
+	if _, err := s.Session(ctx, otok); err == nil {
+		t.Fatal("сессия до повторной регистрации жива")
+	}
 	// Прежняя ссылка погашена.
 	if err := s.CheckConfirm(ctx, ctok); !errors.Is(err, viewer.ErrToken) {
 		t.Fatalf("старая ссылка жива: %v", err)
@@ -101,6 +105,10 @@ func TestViewerEmailConfirmAsAppRole(t *testing.T) {
 	}
 	if _, err := s.ConfirmEmail(ctx, ctok); !errors.Is(err, viewer.ErrToken) {
 		t.Fatalf("повтор confirm: %v", err)
+	}
+	// Сессии до подтверждения не наследуют подтверждённый доступ.
+	if _, err := s.Session(ctx, otok2); err == nil {
+		t.Fatal("сессия до подтверждения жива")
 	}
 
 	// Без Mail — ErrMail.
