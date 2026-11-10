@@ -29,7 +29,9 @@
 - Метрика бэкапа: `scripts/backup.sh` пишет атомарно (0644) textfile Prometheus `BACKUP_STATUS_FILE` (по умолчанию `APP_BACKUP_STATUS_FILE` из `.env`): `goanime_backup_last_success_timestamp_seconds`, `…_last_failure_timestamp_seconds`, `…_last_size_bytes`. Приложение (`APP_BACKUP_STATUS_FILE`, абсолютный путь) при scrape loopback-листенера читает не больше 4 КБ и только эти три числа (метки, чужие строки, отрицательные/нечисловые значения, время из будущего — файл отвергается); `goanime_backup_status_up`. Каталог `/var/lib/goanime` (root:goanime 0750) создаёт `install.sh`; доступа к `backups/` у приложения по-прежнему нет. Формат совместим с textfile-коллектором node_exporter.
 - Алерты: `GoanimeBackupStale` (нет успеха > 2 суток, 1 ч), `GoanimeBackupFailed` (провал позже успеха), `GoanimeBackupStatusDown` (файл не читается, 1 ч), `GoanimeBackupStatusAbsent` (метрика не публикуется при живом приложении, 1 ч).
 
-**Не сделано (решение владельца).** Prometheus/Alertmanager на сервере не установлены и канал оповещений не выбран; регулярного запуска `scripts/backup.sh` по таймеру и выгрузки во внешнее хранилище нет — без них `GoanimeBackupStale` сработает (это и есть цель алерта).
+**Дополнено 2026-11-10.** `goanime-backup.timer` (03:15 Якутск) запускает `scripts/backup.sh`; в `docker-compose.yml` PostgreSQL пишет DDL в журнал (`log_statement=ddl`) — видно отключение триггера выключателя публикации.
+
+**Не сделано (решение владельца).** Prometheus/Alertmanager на сервере не установлены и канал оповещений не выбран; выгрузки копий во внешнее хранилище нет.
 
 ## Последствия
 - O2, O3 — исправлено; O3 — с остаточным риском выше. O4 — правила и метрика есть, сбор на сервере не развёрнут.

@@ -172,6 +172,7 @@ install -m 644 deploy/server/goanime.service "$UNIT"
 install -m 644 deploy/server/Caddyfile "$CADDYFILE"
 # Обслуживание по таймеру (bin/admin cleanup + audit-purge) и каталог постеров из админки (ADR 0008).
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
+install -m 644 deploy/server/goanime-backup.service deploy/server/goanime-backup.timer "$UNIT_DIR/"
 # Обёртка таймера — вне релиза (не откатывается): пропускает команды, которых нет в bin/admin.
 install -D -m 755 deploy/server/maintenance.sh "$MAINT_BIN"
 install_log_retention
@@ -195,6 +196,7 @@ $SYSTEMCTL daemon-reload </dev/null &&
   { $SYSTEMCTL enable goanime >/dev/null 2>&1 </dev/null || true; } &&
   $SYSTEMCTL restart goanime </dev/null &&
   { $SYSTEMCTL enable --now goanime-maintenance.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер обслуживания не включён" >&2; } &&
+  { $SYSTEMCTL enable --now goanime-backup.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер бэкапа не включён" >&2; } &&
   start_media_worker &&
   reload_caddy || ok=0
 

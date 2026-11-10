@@ -11,7 +11,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 - PostgreSQL 17 — docker compose (`anime_go-db-1`), порт только `127.0.0.1:5433`, том `anime_go_pgdata`.
 - Приложение — systemd `goanime.service` (пользователь `goanime`, 127.0.0.1:8081, Restart=always).
 - Caddy (apt) — `/etc/caddy/Caddyfile` из `deploy/server/Caddyfile`: HTTPS Let's Encrypt, www → apex, HTTP → HTTPS. Лог `/var/log/caddy/goanime.log` (срок 15 дней, см. «Журналы»).
-- Бэкап — `/etc/cron.d/goanime-backup`, ежедневно 03:30 (время сервера), `BACKUP_KEEP=7`, в `/opt/anime_go/backups`, лог `/var/log/goanime-backup.log`.
+- Бэкап — `goanime-backup.timer` (03:15 по Якутску, ADR 0028) запускает `scripts/backup.sh /opt/anime_go/backups`, `BACKUP_KEEP=7`, состояние `/var/lib/goanime/backup.prom`. Если на сервере ещё есть старый `/etc/cron.d/goanime-backup` (03:30) — отключить, чтобы не снимать копию дважды.
 
 ## Обновление
 `deploy/server/deploy.sh` (с машины разработчика): собирает linux/amd64 бинарники, отправляет архив (~10 МБ), ставит unit и Caddyfile, поднимает БД, `migrate up`, перезапускает сервис.
@@ -87,6 +87,8 @@ bin/admin publication off  # выключатель публикации в БД
 Админка каталога (ADR 0007): `/admin` — тайтлы (поиск, «Добавить тайтл»), карточка тайтла — правка, публикация, эпизоды, удаление; `/admin/audit` — журнал действий (время UTC). Новый тайтл и эпизод создаются черновиком и на сайте не видны до «Опубликовать». **Снятие с публикации и удаление** спрашивают текущий код из приложения-аутентификатора (каждый код — один раз; 5 неверных — выход). Журнал из приложения изменить нельзя; посмотреть из консоли: `set -a && . ./.env && set +a && docker compose exec -T db psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT at, actor, action, object_type, object_id FROM admin_audit_log ORDER BY id DESC LIMIT 20'`.
 
 Постеры, жанры, студии, связи, «Подборка» (ADR 0008): постер загружается на карточке тайтла (JPEG/PNG/WebP до 5 МБ; сохраняется перекодированный WebP до 600×900 в `/opt/anime_go/media/uploads/posters/<случайный ключ>.webp`; старые `.jpg` переводит `bin/admin posters-webp` — его вызывает `install.sh` при деплое, вручную: `set -a; . ./.env.migrate; set +a; APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters bin/admin posters-webp && chown -R goanime:goanime media/uploads/posters`, каталог создаёт `install.sh`, запись — только `goanime`). Каталог входит в `scripts/backup.sh` (`backups/goanime-<UTC>.posters.tar.gz` + `.sha256`); восстановление: `tar -xzf <архив> -C /opt/anime_go/media/uploads/posters && chown -R goanime:goanime /opt/anime_go/media/uploads/posters`. Справочники — `/admin/genres`, `/admin/studios`.
+
+Резервная копия: `systemctl list-timers goanime-backup.timer`, `journalctl -u goanime-backup`.
 
 Обслуживание: `goanime-maintenance.timer` раз в сутки в 04:30 по Якутску (19:30 UTC) запускает `/usr/local/lib/goanime/maintenance.sh` → `bin/admin cleanup`, `audit-purge` и `posters-gc` (файлы постеров без ссылки старше 24 ч; команды, которых нет в откаченном `bin/admin`, пропускаются; журнал старше 365 дней; срок — `systemctl edit goanime-maintenance` → `[Service]` `Environment=AUDIT_RETENTION_DAYS=730`, допустимо 30–36500). Проверка: `systemctl list-timers goanime-maintenance.timer`, `journalctl -u goanime-maintenance`. Вручную: `set -a; . ./.env.migrate; set +a; bin/admin audit-purge`. Каждое действие `bin/admin` (кроме `list`) записывается в журнал с автором `cli:<пользователь>`.
 

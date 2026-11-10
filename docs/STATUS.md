@@ -58,7 +58,8 @@
 - O2: ошибки отправки писем без адресов (`mail.SendError`), журнал служб заменяет email на `[email]`.
 - O3: `bin/admin publication on|off|status` — выключатель в БД, триггер запрещает публикацию и ручным SQL, журнал переключений и смены статуса вне приложения; остаточный риск — отключение триггера владельцем схемы.
 - O4: правила алертов ставит `install.sh` (если есть Prometheus, после `promtool`), `promtool test rules` в CI; метрика свежести бэкапа (`APP_BACKUP_STATUS_FILE`) и алерты.
-- Не сделано: Prometheus/Alertmanager на сервере, канал оповещений, таймер бэкапа, `log_statement = 'ddl'`.
+- Сделано дополнительно 2026-11-10: таймер `goanime-backup.timer` и `log_statement=ddl` в docker-compose (остаточный риск триггера публикации).
+- Не сделано: Prometheus/Alertmanager на сервере, канал оповещений, выгрузка копий во внешнее хранилище.
 ## L3, O1 — обязательный passkey и Moderator (2026-11-09, ADR 0027, миграция 00023)
 - Флаг `APP_ADMIN_PASSKEY_REQUIRED` (по умолчанию выключен): учётка с ключом — вход только ключом; без ключа — резервный TOTP, сессия до `APP_ADMIN_FALLBACK_TTL` (1 ч), `auth_method=totp_fallback`, журнал `auth.mfa_fallback`.
 - Первый ключ — `bin/admin passkey-enroll <имя>` (код 15 мин, одноразовый, хеш, журнал) → `/admin/enroll`; утеря ключей — `bin/admin passkey-reset <имя>`; последний ключ в интерфейсе не удаляется.
