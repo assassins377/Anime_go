@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"goanime/internal/flags"
 )
 
 // Сверка маршрутов Echo с реестром docs/route-matrix.md (срез 4).
@@ -46,9 +48,13 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	if len(staging) == 0 {
 		t.Fatal("нет строк staging (/login, /logout, /admin)")
 	}
-	// С APP_ADMIN: зарегистрированы ровно staging-маршруты сверх «есть».
+	// С APP_ADMIN и флагами из config/flags.yaml (как на сервере): зарегистрированы ровно staging-маршруты сверх «есть».
+	fl, err := flags.Load("../../config/flags.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	withAdmin := map[string]bool{}
-	for _, r := range New(Deps{Admin: &fakeAdmin{sessions: map[string]bool{}}, AdminMedia: newFakeAdminMedia(), AdminRights: &fakeAdminRights{}, Viewers: newFakeViewers(), AdminViewers: newFakeViewers(), AdminFeedback: newFakeFeedback(), Passkeys: &fakePasskeys{}, Enroll: &fakeEnroll{}, AdminStaff: &fakeStaff{}}).Router().Routes() {
+	for _, r := range New(Deps{Flags: fl, Admin: &fakeAdmin{sessions: map[string]bool{}}, AdminMedia: newFakeAdminMedia(), AdminRights: &fakeAdminRights{}, Viewers: newFakeViewers(), AdminViewers: newFakeViewers(), AdminFeedback: newFakeFeedback(), Passkeys: &fakePasskeys{}, Enroll: &fakeEnroll{}, AdminStaff: &fakeStaff{}, Ratings: &fakeRatings{}}).Router().Routes() {
 		withAdmin[r.Method+" "+r.Path] = true
 	}
 	for key := range staging {

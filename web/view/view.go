@@ -33,10 +33,20 @@ type Card struct {
 	// Status — код release_status (класс status--<код>), StatusLabel — по-русски («Вышел»); пусто — не показывать.
 	Status      string
 	StatusLabel string
+	// ID — id тайтла (для пакетной подстановки оценок); Score/Votes — «★ 4.3 (128)», только при флаге
+	// ratings и достаточном числе оценок (ADR 0031); пусто — строки оценки нет.
+	ID    int64
+	Score string
+	Votes int
 }
 
 // URL — ссылка на страницу тайтла.
 func (c Card) URL() string { return "/anime/" + c.Slug }
+
+// ScoreLabel — доступное имя оценки на карточке: «Оценка 4.3 из 5, 128 оценок».
+func (c Card) ScoreLabel() string {
+	return RatingSummary{Votes: c.Votes, Score: c.Score}.Label()
+}
 
 // EpisodeItem — строка «Последние серии».
 type EpisodeItem struct {
@@ -90,6 +100,8 @@ type Home struct {
 	Continue []ContinueItem
 	// CSRF — токен формы «Убрать»; пусто у гостя (формы нет).
 	CSRF string
+	// TopRated — «Топ по оценкам» (флаг ratings, ADR 0031); пусто — блока нет.
+	TopRated []Card
 }
 
 // Page — общие данные layout.
@@ -343,6 +355,7 @@ type EpisodeRef struct {
 
 // AnimePage — страница тайтла.
 type AnimePage struct {
+	ID    int64
 	Slug  string
 	Title string
 	// AltTitles — «Другие названия» (оригинальное, английское …), в порядке ввода.
@@ -359,6 +372,8 @@ type AnimePage struct {
 	Status      string
 	StatusLabel string
 	Related     []Card
+	// Rating — блок «Оценка» (флаг ratings, ADR 0031); On=false — блока нет.
+	Rating RatingBlock
 }
 
 // EpisodePage — страница эпизода (только метаданные, видео в L1 нет).

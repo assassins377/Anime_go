@@ -573,6 +573,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 	}
 	registerProgress(e, vf, d, mw, csrfTok)
+	registerRatings(e, vf, d, mw)
 	e.POST("/account/watch-prefs", withSession(func(c *echo.Context, _ viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()

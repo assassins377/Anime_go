@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/rating"
 	"goanime/web/view"
 )
 
@@ -60,16 +61,26 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 	if err != nil {
 		return p, notFound(err)
 	}
-	p = view.AnimePage{Slug: a.Slug, Title: a.Title, AltTitles: view.SplitAltTitles(a.AltTitles), Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
+	p = view.AnimePage{ID: a.ID, Slug: a.Slug, Title: a.Title, AltTitles: view.SplitAltTitles(a.AltTitles), Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
 		Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)}
 	rs, err := s.Q.ListRelatedAnime(ctx, a.ID)
 	if err != nil {
 		return p, fmt.Errorf("related: %w", err)
 	}
 	for _, r := range rs {
-		p.Related = append(p.Related, view.Card{Slug: r.Slug, Title: r.Title, KindLabel: view.KindLabel(string(r.Kind)), Year: int(r.Year),
+		p.Related = append(p.Related, view.Card{ID: r.ID, Slug: r.Slug, Title: r.Title, KindLabel: view.KindLabel(string(r.Kind)), Year: int(r.Year),
 			AgeRating: r.AgeRating, Status: string(r.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(r.ReleaseStatus)), CoverURL: view.Cover(r.ID, r.Slug),
 			Badge: view.RelationLabel(string(r.Relation))})
+	}
+	if s.Ratings {
+		m, err := rating.Summaries(ctx, s.Q, []int64{a.ID})
+		if err != nil {
+			return p, err
+		}
+		p.Rating = view.RatingBlock{On: true, Summary: m[a.ID].View()}
+		if err := rating.Fill(ctx, s.Q, p.Related); err != nil {
+			return p, err
+		}
 	}
 	gs, err := s.Q.ListGenresForAnime(ctx, a.ID)
 	if err != nil {

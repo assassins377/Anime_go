@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"goanime/internal/db"
+	"goanime/internal/rating"
 	"goanime/web/view"
 )
 
@@ -16,8 +17,11 @@ const (
 	newInCatalog   = 14
 )
 
-// Service загружает главную.
-type Service struct{ Q *db.Queries }
+// Service загружает главную. Ratings — флаг ratings (ADR 0031): «Топ по оценкам» и средняя на карточках.
+type Service struct {
+	Q       *db.Queries
+	Ratings bool
+}
 
 // Load возвращает DTO главной. Видны только опубликованные записи (фильтр в SQL).
 func (s Service) Load(ctx context.Context) (view.Home, error) {
@@ -52,6 +56,21 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 	for _, a := range ns {
 		h.NewInCatalog = append(h.NewInCatalog, card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus)))
 	}
+	if s.Ratings {
+		top, err := s.Q.ListTopRatedAnime(ctx, db.ListTopRatedAnimeParams{MinVotes: rating.MinTop, Lim: rating.TopLimit})
+		if err != nil {
+			return h, fmt.Errorf("top rated: %w", err)
+		}
+		for _, a := range top {
+			c := card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus))
+			sum := rating.Summary{Votes: int(a.Votes), Avg: a.AvgScore}
+			c.Score, c.Votes = sum.Score(), sum.Votes
+			h.TopRated = append(h.TopRated, c)
+		}
+		if err := rating.Fill(ctx, s.Q, h.Featured, h.NewInCatalog); err != nil {
+			return h, err
+		}
+	}
 	gs, err := s.Q.ListGenresWithCounts(ctx)
 	if err != nil {
 		return h, fmt.Errorf("genres: %w", err)
@@ -78,6 +97,6 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 }
 
 func card(id int64, slug, title, kind string, year int16, age, release string) view.Card {
-	return view.Card{Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age,
+	return view.Card{ID: id, Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age,
 		Status: release, StatusLabel: view.ReleaseLabel(release), CoverURL: view.Cover(id, slug)}
 }

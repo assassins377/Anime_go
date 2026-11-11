@@ -28,6 +28,10 @@ templ Anime(p view.Page, a view.AnimePage) {
 					}
 					<dt>Возраст</dt>
 					<dd><span class="age-inline" data-age={ a.AgeRating }>{ a.AgeRating }</span></dd>
+					if a.Rating.On {
+						<dt>Оценка</dt>
+						<dd><a href="#rating" class="rating-fact"><span class="rating-star" aria-hidden="true">★</span> { a.Rating.Summary.Text() }</a></dd>
+					}
 					if len(a.Studios) > 0 {
 						<dt>Студия</dt>
 						<dd>
@@ -52,6 +56,9 @@ templ Anime(p view.Page, a view.AnimePage) {
 					<p class="synopsis">{ a.Synopsis }</p>
 				} else {
 					<p class="empty">Описание пока не добавлено.</p>
+				}
+				if a.Rating.On {
+					@ratingBlock(a.Rating)
 				}
 				<h2 id="episodes">Эпизоды</h2>
 				if len(a.Episodes) == 0 {
@@ -150,6 +157,61 @@ templ player(pl view.Player) {
 	if pl.GeoCredit {
 		<p class="player-note meta"><a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a></p>
 	}
+}
+
+// ratingBlock — «Оценка» на странице тайтла (флаг ratings, ADR 0031). Без JavaScript: каждая
+// кнопка шкалы — отправка обычной формы; «Снять оценку» — та же форма со score=0.
+templ ratingBlock(r view.RatingBlock) {
+	<section class="rating" id="rating" aria-labelledby="rating-h">
+		<h2 id="rating-h">Оценка</h2>
+		<p class="rating-line">
+			<span class="rating-star" aria-hidden="true">★</span>
+			<strong>{ r.Summary.Text() }</strong>
+			if r.Summary.Score != "" {
+				<span class="count">из { strconv.Itoa(view.RatingMax) } · { view.VotesText(r.Summary.Votes) }</span>
+			}
+		</p>
+		switch r.State {
+			case view.RatingCan:
+				<form method="post" action={ templ.SafeURL(r.Action) } class="rating-form">
+					<input type="hidden" name="_csrf" value={ r.CSRF }/>
+					<fieldset>
+						<legend>Ваша оценка</legend>
+						<div class="rating-scale">
+							for _, o := range r.Options() {
+								<button type="submit" name="score" value={ strconv.Itoa(o.Value) } class={ "rating-btn", templ.KV("on", o.On) } aria-label={ o.OptionLabel() } aria-pressed={ strconv.FormatBool(o.Mine) }>
+									<span class="rating-btn-star" aria-hidden="true">★</span>
+									<span class="rating-btn-n">{ strconv.Itoa(o.Value) }</span>
+								</button>
+							}
+						</div>
+					</fieldset>
+					if r.Mine > 0 {
+						<p class="rating-mine">Ваша оценка: <strong>{ strconv.Itoa(r.Mine) }</strong> из { strconv.Itoa(view.RatingMax) }.</p>
+						<button type="submit" name="score" value="0" class="rating-remove">Снять оценку</button>
+					}
+				</form>
+				<p class="meta">Оценку можно изменить или снять в любой момент.</p>
+			case view.RatingUnavailable:
+				<p class="meta">Оценить тайтл можно, когда он доступен для просмотра.</p>
+				if r.Mine > 0 && r.CSRF != "" {
+					<form method="post" action={ templ.SafeURL(r.Action) } class="rating-form">
+						<input type="hidden" name="_csrf" value={ r.CSRF }/>
+						<p class="rating-mine">Ваша оценка: <strong>{ strconv.Itoa(r.Mine) }</strong> из { strconv.Itoa(view.RatingMax) }.</p>
+						<button type="submit" name="score" value="0" class="rating-remove">Снять оценку</button>
+					</form>
+				}
+			case view.RatingUnconfirmed:
+				<p class="meta">Подтвердите адрес почты, чтобы ставить оценки.</p>
+			default:
+				<p class="meta">
+					Гость оценку не сохраняет.
+					if r.Login != "" {
+						<a href={ templ.SafeURL(r.Login) }>Войдите</a>, чтобы поставить, изменить или снять оценку.
+					}
+				</p>
+		}
+	</section>
 }
 
 // episodeGrid — плитки номеров серий (название и дата — в подсказке и для экранного диктора).

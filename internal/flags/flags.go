@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -15,6 +16,18 @@ type Flag struct {
 	Level   string `yaml:"level"`
 	Default bool   `yaml:"default"`
 	Element string `yaml:"element"`
+	// Exception — письменное исключение по docs/spec/rules.md (путь к ADR: риск, компенсирующие меры,
+	// ответственный, срок, план устранения), разрешающее включить флаг уровня выше current_level.
+	// ExceptionUntil — последний день действия (YYYY-MM-DD). Без исключения такой флаг обязан быть выключен.
+	Exception      string `yaml:"exception"`
+	ExceptionUntil string `yaml:"exception_until"`
+}
+
+// AboveLevel — уровень флага выше текущего.
+func (f File) AboveLevel(name string) bool {
+	cur, _ := LevelNum(f.CurrentLevel)
+	lvl, _ := LevelNum(f.Flags[name].Level)
+	return lvl > cur
 }
 
 // File — содержимое config/flags.yaml.
@@ -41,6 +54,18 @@ func Load(path string) (File, error) {
 	for name, fl := range f.Flags {
 		if _, err := LevelNum(fl.Level); err != nil {
 			return f, fmt.Errorf("флаг %s: %w", name, err)
+		}
+		if (fl.Exception == "") != (fl.ExceptionUntil == "") {
+			return f, fmt.Errorf("флаг %s: exception и exception_until задаются вместе", name)
+		}
+		if fl.ExceptionUntil != "" {
+			if _, err := time.Parse(time.DateOnly, fl.ExceptionUntil); err != nil {
+				return f, fmt.Errorf("флаг %s: exception_until: %w", name, err)
+			}
+		}
+		// Правило уровней (docs/spec/rules.md): включённый флаг выше current_level — только с письменным исключением.
+		if fl.Default && f.AboveLevel(name) && fl.Exception == "" {
+			return f, fmt.Errorf("флаг %s уровня %s включён при текущем %s без письменного исключения", name, fl.Level, f.CurrentLevel)
 		}
 	}
 	return f, nil

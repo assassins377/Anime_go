@@ -118,6 +118,10 @@ type Deps struct {
 	AdminFeedback AdminFeedback
 	// Metrics — счётчики HTTP (ADR 0024); nil — не собираются. Отдаются отдельным loopback-listener, не здесь.
 	Metrics *metrics.Registry
+	// Ratings — оценки зрителя (ADR 0031, флаг ratings); nil — берётся из Viewers, если он умеет.
+	// RatingLimiter — лимит записи оценок на зрителя (nil — встроенный: 1 в 3 с, запас 10).
+	Ratings       ViewerRatings
+	RatingLimiter *ratelimit.Limiter
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -159,6 +163,11 @@ func New(d Deps) *echo.Echo {
 	if d.Watch == nil {
 		if w, ok := d.Viewers.(WatchHistory); ok {
 			d.Watch = w
+		}
+	}
+	if d.Ratings == nil {
+		if r, ok := d.Viewers.(ViewerRatings); ok {
+			d.Ratings = r
 		}
 	}
 	vf := ViewFlags(d.Flags)
@@ -322,7 +331,7 @@ func New(d Deps) *echo.Echo {
 		q.Year = y
 		return "Аниме " + c.Param("year") + " года", nil
 	}))
-	e.GET("/anime/:slug", withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
+	animePage := withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
 		if !catalog.ValidAnimeSlug(slug) {
 			return notFound
@@ -331,8 +340,22 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return pageErr(err)
 		}
+		if vf.Ratings && a.Rating.On {
+			ratingFor(c, d, &a)
+		} else {
+			a.Rating = view.RatingBlock{} // флаг выключен — блока нет, даже если загрузчик его заполнил
+		}
 		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
-	}))
+	})
+	// Токен формы оценки — только вошедшему (как на главной): гостевой ответ без Set-Cookie (ADR 0031).
+	if ratingsOn(vf, d) {
+		e.GET("/anime/:slug", animePage, viewerCSRF(d.SecureCookies, func(c *echo.Context) bool {
+			_, ok := viewerSession(c, d)
+			return !ok
+		}))
+	} else {
+		e.GET("/anime/:slug", animePage)
+	}
 	e.GET("/anime/:slug/episodes/:n", withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
 		n, ok := catalog.ParseIntStrict(c.Param("n"), 1, 10000)

@@ -335,6 +335,14 @@ type AnimeGenre struct {
 	GenreID int64
 }
 
+type AnimeRating struct {
+	UserID    int64
+	AnimeID   int64
+	Score     int16
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type AnimeRelation struct {
 	AnimeID   int64
 	RelatedID int64

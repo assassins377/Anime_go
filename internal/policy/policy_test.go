@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"goanime/internal/catalog"
 	"goanime/internal/flags"
@@ -42,12 +43,16 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur, _ := flags.LevelNum(f.CurrentLevel)
 	for name, fl := range f.Flags {
-		lvl, _ := flags.LevelNum(fl.Level)
-		if lvl > cur && fl.Default {
-			t.Errorf("флаг %s уровня %s включён при текущем %s", name, fl.Level, f.CurrentLevel)
+		if !fl.Default || !f.AboveLevel(name) {
+			continue
 		}
+		// Исключение по docs/spec/rules.md: письменное, со всеми обязательными частями и не просроченное.
+		if fl.Exception == "" {
+			t.Errorf("флаг %s уровня %s включён при текущем %s", name, fl.Level, f.CurrentLevel)
+			continue
+		}
+		checkException(t, name, fl)
 	}
 	md, err := os.ReadFile(root + "docs/spec/matrix-1.3.md")
 	if err != nil {
@@ -82,7 +87,11 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 			t.Fatalf("фикстура не отрисована: нет %q (проверка флагов была бы пустой)", s)
 		}
 	}
-	for _, s := range []string{"Топ по оценкам", "Статьи", "★", "Войти", "Обратная связь", "/articles", "/login", "/top"} {
+	hidden := []string{"Статьи", "Войти", "Обратная связь", "/articles", "/login", "/top"}
+	if !f.Enabled("ratings") {
+		hidden = append(hidden, "Топ по оценкам", "★")
+	}
+	for _, s := range hidden {
 		if strings.Contains(body, s) {
 			t.Errorf("на главной виден элемент старшего уровня: %q", s)
 		}
@@ -116,5 +125,35 @@ func TestPaginationUpperLimit(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", p, rec.Code)
 		}
+	}
+}
+
+// checkException — исключение из правила уровней (docs/spec/rules.md, раздел 1): файл в репозитории,
+// в нём риск, компенсирующие меры, ответственный, срок действия и план устранения; срок не истёк
+// и совпадает с exception_until в config/flags.yaml.
+func checkException(t *testing.T, name string, fl flags.Flag) {
+	t.Helper()
+	if !strings.HasPrefix(fl.Exception, "docs/adr/") || strings.Contains(fl.Exception, "..") {
+		t.Errorf("флаг %s: исключение должно быть ADR в docs/adr/: %q", name, fl.Exception)
+		return
+	}
+	b, err := os.ReadFile(root + fl.Exception)
+	if err != nil {
+		t.Errorf("флаг %s: файл исключения: %v", name, err)
+		return
+	}
+	doc := string(b)
+	for _, part := range []string{"**Риск.**", "**Компенсирующие меры.**", "**Ответственный.**", "**Срок действия.**", "**План устранения.**", "`" + name + "`", fl.ExceptionUntil} {
+		if !strings.Contains(doc, part) {
+			t.Errorf("флаг %s: в %s нет %q", name, fl.Exception, part)
+		}
+	}
+	until, err := time.Parse(time.DateOnly, fl.ExceptionUntil)
+	if err != nil {
+		t.Errorf("флаг %s: exception_until: %v", name, err)
+		return
+	}
+	if time.Now().After(until.Add(24 * time.Hour)) {
+		t.Errorf("флаг %s: срок исключения истёк %s — продлите письменно или выключите флаг", name, fl.ExceptionUntil)
 	}
 }

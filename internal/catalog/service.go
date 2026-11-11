@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/rating"
 	"goanime/web/view"
 )
 
@@ -16,6 +17,8 @@ type Service struct {
 	Q *db.Queries
 	// Facets — общий кэш фильтров (nil — без кэша).
 	Facets *FacetCache
+	// Ratings — флаг ratings (ADR 0031): средняя на карточках и странице тайтла.
+	Ratings bool
 }
 
 func (s Service) loadFacets(ctx context.Context) (Facets, error) {
@@ -62,10 +65,15 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 		return l, fmt.Errorf("list catalog: %w", err)
 	}
 	for _, a := range rows {
-		l.Cards = append(l.Cards, view.Card{Slug: a.Slug, Title: a.Title, KindLabel: view.KindLabel(string(a.Kind)),
+		l.Cards = append(l.Cards, view.Card{ID: a.ID, Slug: a.Slug, Title: a.Title, KindLabel: view.KindLabel(string(a.Kind)),
 			Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)})
 	}
 	l.Total = int(total)
+	if s.Ratings {
+		if err := rating.Fill(ctx, s.Q, l.Cards); err != nil {
+			return l, err
+		}
+	}
 	fc, err := s.Facets.Get(ctx, s.loadFacets)
 	if err != nil {
 		return l, err

@@ -19,6 +19,8 @@
   /* Статусы выхода: контраст на белом фоне ≥ 4.5:1 (WCAG AA). */
   --status-completed:#1b7a3a;--status-ongoing:#1557b0;--status-announced:#8a5a00;
   --status-paused:#5c5c5c;--status-cancelled:#b71c1c;
+  /* Звезда оценки (макет .gold); декоративная — рядом всегда число (ADR 0031). */
+  --color-star:#d89b08;--color-star-bg:#fff6dc;
   color-scheme:light;
 }
 @media (max-width:720px){:root{--gutter:var(--gutter-mobile)}}
