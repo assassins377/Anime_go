@@ -96,9 +96,11 @@ func run() error {
 			view.SetUploadedPosters(keys)
 			slog.Info("загруженные постеры", "count", len(keys))
 		}
-		deps.Home = home.Service{Q: q}
-		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}}
-		deps.Pages = catalog.Service{Q: q}
+		// Оценки (ADR 0031): средняя и «Топ по оценкам» только при флаге ratings (L4, по умолчанию выключен).
+		ratings := fl.Enabled("ratings")
+		deps.Home = home.Service{Q: q, Ratings: ratings}
+		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}, Ratings: ratings}
+		deps.Pages = catalog.Service{Q: q, Ratings: ratings}
 		// Обратная связь (ADR 0019): маршруты только при флаге feedback; писем не отправляет.
 		deps.Feedback = feedback.Service{DB: pool}
 		if cfg.Admin {

@@ -64,6 +64,12 @@ templ Home(p view.Page, h view.Home) {
 						@cards(h.Featured)
 					</section>
 				}
+				if len(h.TopRated) > 0 {
+					<section class="block" aria-labelledby="top-h">
+						@blockHead("top-h", "Топ по оценкам", view.TopRatedSub(), false)
+						@cards(h.TopRated)
+					</section>
+				}
 				<section class="block" aria-labelledby="new-h">
 					@blockHead("new-h", "Новые в каталоге", "Недавно добавленные тайтлы.", true)
 					if len(h.NewInCatalog) == 0 {
@@ -127,6 +133,9 @@ templ cards(cs []view.Card) {
 							· <span class={ view.StatusClass(c.Status) }>{ c.StatusLabel }</span>
 						}
 					</small>
+					if c.Score != "" {
+						<small class="card-score"><span aria-hidden="true"><span class="rating-star">★</span> { c.Score } ({ strconv.Itoa(c.Votes) })</span><span class="sr">{ c.ScoreLabel() }</span></small>
+					}
 				</a>
 			</li>
 		}

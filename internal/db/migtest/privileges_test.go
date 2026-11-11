@@ -68,6 +68,8 @@ var expectedAppPrivs = map[string]string{
 	// Выключатель публикации в БД (00024, ADR 0028): меняет только владелец схемы (bin/admin publication).
 	"table:kill_switches":                       "SELECT",
 	"sequence:admin_passkey_enrollments_id_seq": "",
+	// Оценки тайтлов (00027, ADR 0031): своя строка — INSERT/DELETE; UPDATE только (score, updated_at).
+	"table:anime_ratings": "SELECT,INSERT,DELETE",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {

@@ -1,0 +1,25 @@
+/* Оценки тайтлов (флаг ratings, ADR 0031). Телефон — основной случай: цели нажатия не меньше 44px,
+   шкала 1–10 — две строки по 5 на узком экране, одна строка от 600px. Без JavaScript. */
+.rating-star{color:var(--color-star)}
+.rating-fact{color:inherit;text-decoration:none}
+.rating-fact:hover{text-decoration:underline}
+.rating{margin-top:var(--space-6)}
+.rating-line{margin:0 0 var(--space-3);font-size:var(--fs-base)}
+.rating-line strong{font-size:var(--fs-lg)}
+.rating-line .count{color:var(--color-muted)}
+.rating-form fieldset{margin:0;padding:0;border:0;min-width:0}
+.rating-form legend{padding:0;margin-bottom:var(--space-2);font-weight:600}
+.rating-scale{display:grid;grid-template-columns:repeat(5,minmax(44px,1fr));gap:var(--space-2);max-width:20rem}
+@media (min-width:600px){.rating-scale{grid-template-columns:repeat(10,48px);max-width:none}}
+.rating-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;min-width:44px;min-height:48px;padding:var(--space-1);border:1px solid var(--color-line);border-radius:var(--radius-md);background:var(--color-bg);color:var(--color-text);font:inherit;cursor:pointer;line-height:1}
+.rating-btn-star{font-size:1.1rem;color:var(--color-muted)}
+.rating-btn-n{font-size:var(--fs-sm);font-weight:600}
+.rating-btn.on{background:var(--color-star-bg);border-color:var(--color-star)}
+.rating-btn.on .rating-btn-star{color:var(--color-star)}
+.rating-btn[aria-pressed="true"]{border-width:2px}
+.rating-btn:hover{background:var(--color-chip)}
+.rating-btn:focus-visible,.rating-remove:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.rating-mine{margin:var(--space-3) 0 var(--space-2)}
+.rating-remove{display:inline-flex;align-items:center;min-height:44px;padding:var(--space-2) var(--space-4);border:1px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-bg);color:var(--color-text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.rating-remove:hover{background:var(--color-chip)}
+.card-score{display:block;color:var(--color-muted)}
