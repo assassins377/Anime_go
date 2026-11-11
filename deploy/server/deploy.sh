@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Сборка локально и выкладка на тестовый сервер. Использование: deploy/server/deploy.sh [ssh-хост] (по умолчанию iron-179)
 # Первичная настройка сервера (swap, ufw, docker, caddy, .env) — см. docs/runbooks/deploy-test-server.md.
-# SMOKE_SKIP_TITLE=1 — не проверять /anime/frieren (чистый сервер без каталога).
+# SMOKE_SLUG=slug SMOKE_Q=строка — что проверять на сервере (каталог без frieren). SMOKE_SKIP_TITLE=1 — не проверять /anime/frieren (чистый сервер без каталога).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 HOST=${1:-iron-179}
@@ -33,7 +33,9 @@ PUBLIC_URL=${PUBLIC_URL:-}
 # Установка и полный откат комплекта — deploy/server/install.sh на сервере.
 # NO_ROLLBACK=1 — не откатывать автоматически при провале проверки.
 # shellcheck disable=SC2029 # NO_ROLLBACK и PUBLIC_URL намеренно раскрываются локально
-ssh "$HOST" "NO_ROLLBACK=${NO_ROLLBACK:-0} PUBLIC_URL=$PUBLIC_URL SMOKE_SKIP_TITLE=${SMOKE_SKIP_TITLE:-0}" 'bash -s' <<'REMOTE'
+# SMOKE_SLUG/SMOKE_Q — тайтл и поисковая строка для smoke на сервере (по умолчанию frieren / «вож»).
+# printf %q — значения попадают в удалённую команду как один аргумент.
+ssh "$HOST" "NO_ROLLBACK=${NO_ROLLBACK:-0} PUBLIC_URL=$PUBLIC_URL SMOKE_SKIP_TITLE=${SMOKE_SKIP_TITLE:-0} SMOKE_SLUG=$(printf %q "${SMOKE_SLUG:-frieren}") SMOKE_Q=$(printf %q "${SMOKE_Q:-%D0%B2%D0%BE%D0%B6}")" 'bash -s' <<'REMOTE'
 set -euo pipefail
 R=$(mktemp -d /tmp/goanime-release.XXXXXX)
 trap 'rm -rf "$R" /tmp/goanime-release.tgz' EXIT
