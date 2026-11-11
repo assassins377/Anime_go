@@ -33,7 +33,7 @@ type Card struct {
 	// Status — код release_status (класс status--<код>), StatusLabel — по-русски («Вышел»); пусто — не показывать.
 	Status      string
 	StatusLabel string
-	// ID — id тайтла (для пакетной подстановки оценок); Score/Votes — «★ 8.6 (128)», только при флаге
+	// ID — id тайтла (для пакетной подстановки оценок); Score/Votes — «★ 4.3 (128)», только при флаге
 	// ratings и достаточном числе оценок (ADR 0031); пусто — строки оценки нет.
 	ID    int64
 	Score string
@@ -43,7 +43,7 @@ type Card struct {
 // URL — ссылка на страницу тайтла.
 func (c Card) URL() string { return "/anime/" + c.Slug }
 
-// ScoreLabel — доступное имя оценки на карточке: «Оценка 8.6 из 10, 128 оценок».
+// ScoreLabel — доступное имя оценки на карточке: «Оценка 4.3 из 5, 128 оценок».
 func (c Card) ScoreLabel() string {
 	return RatingSummary{Votes: c.Votes, Score: c.Score}.Label()
 }

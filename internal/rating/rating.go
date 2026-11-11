@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// Min, Max — шкала оценки (матрица 1.3: «9.1, 8.8»; макет preview/title.html — кнопки 1–10).
+	// Min, Max — шкала оценки: 1–5 звёзд (решение владельца 2026-11-11, матрица 1.3: «4.3, 3.8»).
 	Min = 1
 	Max = view.RatingMax
 	// MinShown — с какого числа оценок показывать среднюю. При одной-двух оценках средняя
@@ -33,7 +33,7 @@ type Summary struct {
 // Shown — средняя показывается (оценок не меньше MinShown).
 func (s Summary) Shown() bool { return s.Votes >= MinShown }
 
-// Score — средняя с одной цифрой после точки («8.6»), как в макете; "" — не показывать.
+// Score — средняя с одной цифрой после точки («4.3»); "" — не показывать.
 func (s Summary) Score() string {
 	if !s.Shown() {
 		return ""
@@ -62,7 +62,7 @@ func Summaries(ctx context.Context, q *db.Queries, ids []int64) (map[int64]Summa
 	return out, nil
 }
 
-// Fill подставляет «★ 8.6 (128)» в карточки с ID (только при достаточном числе оценок).
+// Fill подставляет «★ 4.3 (128)» в карточки с ID (только при достаточном числе оценок).
 // Карточки из нескольких списков проходят одним запросом.
 func Fill(ctx context.Context, q *db.Queries, lists ...[]view.Card) error {
 	var ids []int64

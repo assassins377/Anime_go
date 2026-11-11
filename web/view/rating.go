@@ -10,7 +10,7 @@ import (
 // RatingMax — верх шкалы (rating.Max; CHECK в миграции 00027). RatingMinTop — минимум оценок
 // для «Топ по оценкам» (rating.MinTop; подпись блока на главной).
 const (
-	RatingMax    = 10
+	RatingMax    = 5
 	RatingMinTop = 10
 )
 
@@ -37,7 +37,7 @@ func VotesText(n int) string {
 	return strconv.Itoa(n) + " " + w
 }
 
-// Text — строка сводки: «8.6», «Оценок пока мало», «Нет оценок».
+// Text — строка сводки: «4.3», «Оценок пока мало», «Нет оценок».
 func (r RatingSummary) Text() string {
 	switch {
 	case r.Score != "":
@@ -49,7 +49,7 @@ func (r RatingSummary) Text() string {
 	}
 }
 
-// Label — доступное имя: «Оценка 8.6 из 10, 128 оценок».
+// Label — доступное имя: «Оценка 4.3 из 5, 128 оценок».
 func (r RatingSummary) Label() string {
 	if r.Score == "" {
 		return r.Text()
@@ -72,7 +72,7 @@ type RatingBlock struct {
 	On      bool
 	Summary RatingSummary
 	State   RatingState
-	Mine    int    // своя оценка 1–10; 0 — не ставил
+	Mine    int    // своя оценка 1–5; 0 — не ставил
 	CSRF    string // токен формы (только RatingCan)
 	Action  string // POST /account/ratings/<slug>
 	Login   string // ссылка на вход с возвратом (гость; пусто — аккаунтов нет)
@@ -94,7 +94,7 @@ func (b RatingBlock) Options() []RatingOption {
 	return out
 }
 
-// OptionLabel — доступное имя кнопки: «Поставить 7 из 10».
+// OptionLabel — доступное имя кнопки: «Поставить 4 из 5».
 func (o RatingOption) OptionLabel() string {
 	return fmt.Sprintf("Поставить %d из %d", o.Value, RatingMax)
 }

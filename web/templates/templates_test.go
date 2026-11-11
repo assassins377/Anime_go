@@ -199,16 +199,16 @@ func TestRatingBlockStates(t *testing.T) {
 	if s := render(view.RatingBlock{}); strings.Contains(s, `id="rating"`) || strings.Contains(s, "★") || strings.Contains(s, "Оценка") {
 		t.Fatal("блок без флага")
 	}
-	sum := view.RatingSummary{Votes: 128, Score: "8.6"}
-	can := render(view.RatingBlock{On: true, Summary: sum, State: view.RatingCan, Mine: 7, CSRF: "tok<", Action: "/account/ratings/lantern"})
-	for _, w := range []string{`id="rating"`, `<dt>Оценка</dt>`, `href="#rating"`, "<strong>8.6</strong>", "из 10 · 128 оценок", `action="/account/ratings/lantern"`,
-		`name="_csrf" value="tok&lt;"`, "<legend>Ваша оценка</legend>", `aria-label="Поставить 1 из 10"`, `name="score" value="10"`,
-		`aria-pressed="true"`, "Ваша оценка: <strong>7</strong> из 10.", `name="score" value="0"`, "Снять оценку"} {
+	sum := view.RatingSummary{Votes: 128, Score: "4.3"}
+	can := render(view.RatingBlock{On: true, Summary: sum, State: view.RatingCan, Mine: 4, CSRF: "tok<", Action: "/account/ratings/lantern"})
+	for _, w := range []string{`id="rating"`, `<dt>Оценка</dt>`, `href="#rating"`, "<strong>4.3</strong>", "из 5 · 128 оценок", `action="/account/ratings/lantern"`,
+		`name="_csrf" value="tok&lt;"`, "<legend>Ваша оценка</legend>", `aria-label="Поставить 1 из 5"`, `name="score" value="5"`,
+		`aria-pressed="true"`, "Ваша оценка: <strong>4</strong> из 5.", `name="score" value="0"`, "Снять оценку"} {
 		if !strings.Contains(can, w) {
 			t.Errorf("форма: нет %q", w)
 		}
 	}
-	if strings.Count(can, `aria-pressed="true"`) != 1 || strings.Count(can, `class="rating-btn on"`) != 7 || strings.Contains(can, "style=") {
+	if strings.Count(can, `aria-pressed="true"`) != 1 || strings.Count(can, `class="rating-btn on"`) != 4 || strings.Contains(can, "style=") {
 		t.Error("отметка своей оценки или inline-стиль")
 	}
 	if !strings.Contains(render(view.RatingBlock{On: true, State: view.RatingCan, CSRF: "t", Action: "/x"}), "Нет оценок") {
@@ -224,8 +224,8 @@ func TestRatingBlockStates(t *testing.T) {
 	if s := render(view.RatingBlock{On: true, State: view.RatingUnconfirmed, CSRF: "t"}); !strings.Contains(s, "Подтвердите адрес почты") || strings.Contains(s, "rating-form") {
 		t.Error("неподтверждённый")
 	}
-	un := render(view.RatingBlock{On: true, State: view.RatingUnavailable, Mine: 4, CSRF: "t", Action: "/account/ratings/lantern"})
-	if !strings.Contains(un, "когда он доступен для просмотра") || strings.Contains(un, `name="score" value="4"`) || !strings.Contains(un, `name="score" value="0"`) {
+	un := render(view.RatingBlock{On: true, State: view.RatingUnavailable, Mine: 2, CSRF: "t", Action: "/account/ratings/lantern"})
+	if !strings.Contains(un, "когда он доступен для просмотра") || strings.Contains(un, `name="score" value="2"`) || !strings.Contains(un, `name="score" value="0"`) {
 		t.Errorf("недоступен:\n%s", un)
 	}
 }
@@ -234,13 +234,13 @@ func TestCardScoreAndTopRated(t *testing.T) {
 	var b bytes.Buffer
 	c := view.Card{ID: 1, Slug: "lantern", Title: "Фонарь", KindLabel: "OVA", Year: 2021, AgeRating: "18+", CoverURL: view.CoverURL(1)}
 	scored := c
-	scored.Score, scored.Votes = "9.1", 210
+	scored.Score, scored.Votes = "4.6", 210
 	h := view.Home{NewInCatalog: []view.Card{c}, TopRated: []view.Card{scored}}
 	if err := Home(view.Page{Title: "Главная"}, h).Render(context.Background(), &b); err != nil {
 		t.Fatal(err)
 	}
 	s := b.String()
-	for _, w := range []string{`id="top-h"`, "Топ по оценкам", "минимум 10 оценок", `class="card-score"`, "9.1 (210)", `<span class="sr">Оценка 9.1 из 10, 210 оценок</span>`} {
+	for _, w := range []string{`id="top-h"`, "Топ по оценкам", "минимум 10 оценок", `class="card-score"`, "4.6 (210)", `<span class="sr">Оценка 4.6 из 5, 210 оценок</span>`} {
 		if !strings.Contains(s, w) {
 			t.Errorf("нет %q", w)
 		}
@@ -248,11 +248,19 @@ func TestCardScoreAndTopRated(t *testing.T) {
 	if strings.Count(s, `class="card-score"`) != 1 {
 		t.Error("оценка на карточке без оценки")
 	}
+	// «Топ по оценкам» занимает место «Новых в каталоге» (ADR 0031).
+	if strings.Contains(s, "Новые в каталоге") || strings.Contains(s, `id="new-h"`) {
+		t.Error("при непустом топе остались «Новые в каталоге»")
+	}
 	var empty bytes.Buffer
 	if err := Home(view.Page{Title: "Главная"}, view.Home{NewInCatalog: []view.Card{c}}).Render(context.Background(), &empty); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(empty.String(), "Топ по оценкам") || strings.Contains(empty.String(), "★") {
 		t.Error("топ или звезда без оценок")
+	}
+	// Пустой топ (нет тайтлов от 10 оценок) — главная не пустеет: снова «Новые в каталоге».
+	if !strings.Contains(empty.String(), "Новые в каталоге") || !strings.Contains(empty.String(), `href="/anime/lantern"`) {
+		t.Error("пустой топ: нет «Новых в каталоге»")
 	}
 }

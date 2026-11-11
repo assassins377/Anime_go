@@ -18,7 +18,7 @@ func TestRatingSummaryText(t *testing.T) {
 	}{
 		{RatingSummary{}, "Нет оценок", "Нет оценок"},
 		{RatingSummary{Votes: 2}, "Оценок пока мало", "Оценок пока мало"},
-		{RatingSummary{Votes: 128, Score: "8.6"}, "8.6", "Оценка 8.6 из 10, 128 оценок"},
+		{RatingSummary{Votes: 128, Score: "4.3"}, "4.3", "Оценка 4.3 из 5, 128 оценок"},
 	}
 	for _, c := range cases {
 		if c.r.Text() != c.text || c.r.Label() != c.label {
@@ -42,7 +42,7 @@ func TestRatingOptions(t *testing.T) {
 			t.Fatalf("без своей оценки: %+v", x)
 		}
 	}
-	if o[6].OptionLabel() != "Поставить 7 из 10" {
-		t.Fatal(o[6].OptionLabel())
+	if o[3].OptionLabel() != "Поставить 4 из 5" {
+		t.Fatal(o[3].OptionLabel())
 	}
 }

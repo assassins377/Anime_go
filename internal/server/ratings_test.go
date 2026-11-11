@@ -21,7 +21,7 @@ func (p ratedPages) Anime(ctx context.Context, slug string) (view.AnimePage, err
 	a, err := p.fakePages.Anime(ctx, slug)
 	if err == nil {
 		a.ID = 1
-		a.Rating = view.RatingBlock{On: true, Summary: view.RatingSummary{Votes: 128, Score: "8.6"}}
+		a.Rating = view.RatingBlock{On: true, Summary: view.RatingSummary{Votes: 128, Score: "4.3"}}
 	}
 	return a, err
 }
@@ -74,7 +74,7 @@ func (f *fakeRatings) AnimeRating(_ context.Context, tok string, _ int64, _ stri
 	return f.scores[u]["lantern"], !f.blocked["lantern"], nil
 }
 
-var ratingsOnFlags = flags.File{CurrentLevel: "L4", Flags: map[string]flags.Flag{"ratings": {Level: "L4", Default: true}}}
+var ratingsOnFlags = flags.File{CurrentLevel: "L3", Flags: map[string]flags.Flag{"ratings": {Level: "L3", Default: true}}}
 
 func ratingsClient(t *testing.T, on bool, lim *ratelimit.Limiter) (*adminClient, *fakeViewers, *fakeRatings) {
 	t.Helper()
@@ -100,7 +100,7 @@ func TestRatingsFlagOffNoRoutes(t *testing.T) {
 	c.viewerLogin("a@example.com", "correct horse battery", "")
 	tok := csrfFrom(t, c.get("/account").Body.String())
 	for _, p := range []string{"/account/ratings/lantern", "/account/ratings/no-such"} {
-		if r := c.post(p, url.Values{"_csrf": {tok}, "score": {"7"}}, nil); r.Code != http.StatusNotFound {
+		if r := c.post(p, url.Values{"_csrf": {tok}, "score": {"4"}}, nil); r.Code != http.StatusNotFound {
 			t.Errorf("флаг выключен: POST %s → %d", p, r.Code)
 		}
 	}
@@ -112,7 +112,7 @@ func TestRatingsFlagOffNoRoutes(t *testing.T) {
 			delete(c.cookies, viewerCookieSecure)
 		}
 		b := c.get("/anime/lantern").Body.String()
-		for _, s := range []string{`id="rating"`, "★", "Оценка", "/account/ratings/", "8.6"} {
+		for _, s := range []string{`id="rating"`, "★", "Оценка", "/account/ratings/", "4.3"} {
 			if strings.Contains(b, s) {
 				t.Errorf("флаг выключен (вошёл=%v): на странице %q", br, s)
 			}
@@ -128,7 +128,7 @@ func TestRatingsHTTP(t *testing.T) {
 	// Гость: средняя, ссылка на вход с возвратом, формы и Set-Cookie нет.
 	g := c.get("/anime/lantern")
 	gb := g.Body.String()
-	for _, w := range []string{`id="rating"`, "<strong>8.6</strong>", "из 10 · 128 оценок", `href="#rating"`, "Гость оценку не сохраняет",
+	for _, w := range []string{`id="rating"`, "<strong>4.3</strong>", "из 5 · 128 оценок", `href="#rating"`, "Гость оценку не сохраняет",
 		`href="/account/login?next=%2Fanime%2Flantern"`} {
 		if !strings.Contains(gb, w) {
 			t.Errorf("гость: нет %q", w)
@@ -140,36 +140,36 @@ func TestRatingsHTTP(t *testing.T) {
 	if g.Header().Get("Cache-Control") == "private, no-store" {
 		t.Fatal("гостевая страница помечена как личная")
 	}
-	if r := c.post("/account/ratings/lantern", url.Values{"score": {"7"}}, nil); r.Code != http.StatusForbidden {
+	if r := c.post("/account/ratings/lantern", url.Values{"score": {"4"}}, nil); r.Code != http.StatusForbidden {
 		t.Fatalf("гость без CSRF: %d", r.Code)
 	}
 
-	// Зритель A: форма из 10 кнопок, личная страница.
+	// Зритель A: форма из 5 кнопок-звёзд, личная страница.
 	c.viewerLogin("a@example.com", "correct horse battery", "")
 	r := c.get("/anime/lantern")
 	b := r.Body.String()
 	if r.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(r.Header().Get("Vary"), "Cookie") {
 		t.Fatalf("кэш зрителя: %q %q", r.Header().Get("Cache-Control"), r.Header().Get("Vary"))
 	}
-	if strings.Count(b, `name="score" value="`) != 10 || !strings.Contains(b, `aria-label="Поставить 10 из 10"`) || strings.Contains(b, "Снять оценку") {
+	if strings.Count(b, `name="score" value="`) != 5 || !strings.Contains(b, `aria-label="Поставить 5 из 5"`) || strings.Contains(b, "Снять оценку") {
 		t.Fatalf("форма оценки:\n%s", b)
 	}
 	tok := csrfFrom(t, b)
-	if r := c.post("/account/ratings/lantern", url.Values{"score": {"7"}}, nil); r.Code != http.StatusForbidden {
+	if r := c.post("/account/ratings/lantern", url.Values{"score": {"4"}}, nil); r.Code != http.StatusForbidden {
 		t.Fatalf("без CSRF: %d", r.Code)
 	}
-	if r := c.post("/account/ratings/lantern", url.Values{"_csrf": {tok}, "score": {"7"}, "user_id": {"2"}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/anime/lantern#rating" {
+	if r := c.post("/account/ratings/lantern", url.Values{"_csrf": {tok}, "score": {"4"}, "user_id": {"2"}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/anime/lantern#rating" {
 		t.Fatalf("оценка: %d %s", r.Code, r.Header().Get("Location"))
 	}
-	if fr.scores[fv.ids["a@example.com"]]["lantern"] != 7 || fr.scores[fv.ids["b@example.com"]]["lantern"] != 0 {
+	if fr.scores[fv.ids["a@example.com"]]["lantern"] != 4 || fr.scores[fv.ids["b@example.com"]]["lantern"] != 0 {
 		t.Fatalf("оценка записана не туда: %v", fr.scores)
 	}
 	b = c.get("/anime/lantern").Body.String()
-	if !strings.Contains(b, "Ваша оценка: <strong>7</strong>") || !strings.Contains(b, `aria-pressed="true"`) || strings.Count(b, `class="rating-btn on"`) != 7 || !strings.Contains(b, "Снять оценку") {
+	if !strings.Contains(b, "Ваша оценка: <strong>4</strong>") || !strings.Contains(b, `aria-pressed="true"`) || strings.Count(b, `class="rating-btn on"`) != 4 || !strings.Contains(b, "Снять оценку") {
 		t.Fatalf("после оценки:\n%s", b)
 	}
 	// Неверные значения — 400; неверный или недоступный тайтл — 404.
-	for _, v := range []string{"11", "-1", "07", "x", "", "1e1"} {
+	for _, v := range []string{"6", "10", "11", "-1", "04", "x", "", "1e1"} {
 		if r := c.post("/account/ratings/lantern", url.Values{"_csrf": {tok}, "score": {v}}, nil); r.Code != http.StatusBadRequest {
 			t.Errorf("score=%q: %d", v, r.Code)
 		}
@@ -208,19 +208,19 @@ func TestRatingsHTTP(t *testing.T) {
 	delete(fv.unconf, "a@example.com")
 
 	// IDOR: B снимает «оценку» с формой user_id=A — меняется только своё.
-	if r := c.post("/account/ratings/lantern", url.Values{"_csrf": {tok}, "score": {"9"}}, nil); r.Code != http.StatusSeeOther {
+	if r := c.post("/account/ratings/lantern", url.Values{"_csrf": {tok}, "score": {"3"}}, nil); r.Code != http.StatusSeeOther {
 		t.Fatal(r.Code)
 	}
 	tb := fv.loginOther("b@example.com")
 	ca := c.cookies[viewerCookieSecure]
 	c.cookies[viewerCookieSecure] = &http.Cookie{Name: viewerCookieSecure, Value: tb}
-	if b := c.get("/anime/lantern").Body.String(); strings.Contains(b, "Ваша оценка: <strong>9</strong>") {
+	if b := c.get("/anime/lantern").Body.String(); strings.Contains(b, "Ваша оценка: <strong>3</strong>") {
 		t.Fatal("B видит оценку A")
 	}
 	if r := c.post("/account/ratings/lantern", url.Values{"_csrf": {tok}, "score": {"0"}, "user_id": {"1"}}, nil); r.Code != http.StatusSeeOther {
 		t.Fatal(r.Code)
 	}
-	if fr.scores[fv.ids["a@example.com"]]["lantern"] != 9 {
+	if fr.scores[fv.ids["a@example.com"]]["lantern"] != 3 {
 		t.Fatal("B снял оценку A")
 	}
 	c.cookies[viewerCookieSecure] = ca

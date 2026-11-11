@@ -21,7 +21,7 @@ var (
 	ErrUnconfirmed = errors.New("viewer: адрес не подтверждён")
 )
 
-// RateAnime ставит или меняет свою оценку тайтла (score 1–10); score 0 — «Снять оценку».
+// RateAnime ставит или меняет свою оценку тайтла (score 1–5); score 0 — «Снять оценку».
 // ErrNotFound — тайтл не опубликован или его сейчас нельзя смотреть из страны зрителя
 // (country — код локальной GeoIP-базы или "", ADR 0022). Снять свою оценку можно всегда.
 func (s Service) RateAnime(ctx context.Context, tok, slug string, score int, country string) error {

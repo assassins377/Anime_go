@@ -1,5 +1,6 @@
 # Feature flags по матрице 1.3 (docs/spec/matrix-1.3.md).
-# Правило: флаг уровня выше current_level обязан быть false (проверяет internal/policy).
+# Правило: флаг уровня выше current_level обязан быть false (проверяют internal/flags и internal/policy),
+# кроме флага с письменным исключением (exception — ADR, exception_until — последний день).
 # Выключенный флаг = нет ссылок, маршрутов, записей sitemap и текстов-обещаний.
 current_level: L1
 flags:
@@ -28,9 +29,12 @@ flags:
     default: false
     element: "Автоматический «В тренде» и бейджи; до L4 — ручная «Подборка»"
   ratings:
-    level: L4
-    default: false
-    element: "Оценки ★ на карточках и блок «Топ по оценкам»"
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0032.
+    default: true
+    element: "Оценки ★ 1–5 на карточках и странице тайтла, блок «Топ по оценкам» вместо «Новые в каталоге»"
+    exception: docs/adr/0032-ratings-flag-exception.md
+    exception_until: "2027-02-11"
   open_registration:
     level: L3
     default: false

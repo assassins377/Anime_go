@@ -58,7 +58,7 @@ func TestRatingsRealStack(t *testing.T) {
 	vs := viewer.Service{DB: app, Mail: mailer, BaseURL: "http://example.com", SyncMail: true}
 	q := db.New(app)
 	authSvc := auth.Service{Q: q, Box: box}
-	on := flags.File{CurrentLevel: "L4", Flags: map[string]flags.Flag{"ratings": {Level: "L4", Default: true}}}
+	on := flags.File{CurrentLevel: "L3", Flags: map[string]flags.Flag{"ratings": {Level: "L3", Default: true}}}
 	mk := func(f flags.File, ratings bool) http.Handler {
 		return server.New(server.Deps{DB: app, Flags: f, Home: home.Service{Q: q, Ratings: ratings},
 			Catalog: catalog.Service{Q: q, Ratings: ratings}, Pages: catalog.Service{Q: q, Ratings: ratings},
@@ -149,7 +149,7 @@ func TestRatingsRealStack(t *testing.T) {
 
 	// 2. Зритель: форма, страница не кэшируется общими кэшами; без CSRF — 403.
 	ar := a.do(http.MethodGet, page, nil)
-	if body := ar.Body.String(); !strings.Contains(body, `name="score" value="10"`) || !strings.Contains(body, `action="`+action+`"`) {
+	if body := ar.Body.String(); !strings.Contains(body, `name="score" value="5"`) || !strings.Contains(body, `action="`+action+`"`) {
 		t.Fatalf("нет формы оценки:\n%s", body)
 	}
 	if ar.Header().Get("Cache-Control") != "private, no-store" {
@@ -160,17 +160,17 @@ func TestRatingsRealStack(t *testing.T) {
 	}
 
 	// 3. Оценка A с чужим user_id в форме: пишется только A.
-	if r := rate(a, action, "8", url.Values{"user_id": {fmt.Sprint(ids["rb@example.com"])}, "anime_id": {fmt.Sprint(draftID)}}); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != page+"#rating" {
+	if r := rate(a, action, "4", url.Values{"user_id": {fmt.Sprint(ids["rb@example.com"])}, "anime_id": {fmt.Sprint(draftID)}}); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != page+"#rating" {
 		t.Fatalf("оценка A: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
-	if score("ra@example.com") != 8 || score("rb@example.com") != 0 {
+	if score("ra@example.com") != 4 || score("rb@example.com") != 0 {
 		t.Fatalf("оценка A записана не туда: A=%d B=%d", score("ra@example.com"), score("rb@example.com"))
 	}
-	if body := a.do(http.MethodGet, page, nil).Body.String(); !strings.Contains(body, "Ваша оценка: <strong>8</strong>") || !strings.Contains(body, "Оценок пока мало") || !strings.Contains(body, "Снять оценку") {
+	if body := a.do(http.MethodGet, page, nil).Body.String(); !strings.Contains(body, "Ваша оценка: <strong>4</strong>") || !strings.Contains(body, "Оценок пока мало") || !strings.Contains(body, "Снять оценку") {
 		t.Fatalf("A после оценки:\n%s", body)
 	}
 	// Вне шкалы и не число — 400; неверный slug, черновик и несуществующий тайтл — 404.
-	for _, v := range []string{"11", "-1", "07", "abc", "", "1.5"} {
+	for _, v := range []string{"6", "10", "11", "-1", "04", "abc", "", "1.5"} {
 		if r := rate(a, action, v, nil); r.StatusCode != http.StatusBadRequest {
 			t.Errorf("score=%q: %d", v, r.StatusCode)
 		}
@@ -180,27 +180,27 @@ func TestRatingsRealStack(t *testing.T) {
 			t.Errorf("%s: %d", p, r.StatusCode)
 		}
 	}
-	if score("ra@example.com") != 8 {
+	if score("ra@example.com") != 4 {
 		t.Fatal("ошибочные запросы изменили оценку")
 	}
 
-	// 4. Порог показа: при трёх оценках — средняя и число; на карточке каталога — «★ 7.0 (3)».
-	rate(b, action, "6", nil)
-	rate(c, action, "7", nil)
-	if body := guest.do(http.MethodGet, page, nil).Body.String(); !strings.Contains(body, "<strong>7.0</strong>") || !strings.Contains(body, "3 оценки") {
+	// 4. Порог показа: при трёх оценках — средняя и число; на карточке каталога — «★ 3.0 (3)».
+	rate(b, action, "2", nil)
+	rate(c, action, "3", nil)
+	if body := guest.do(http.MethodGet, page, nil).Body.String(); !strings.Contains(body, "<strong>3.0</strong>") || !strings.Contains(body, "3 оценки") {
 		t.Fatalf("средняя после трёх оценок:\n%s", body)
 	}
-	if body := guest.do(http.MethodGet, "/search?"+url.Values{"q": {title}}.Encode(), nil).Body.String(); !strings.Contains(body, "7.0 (3)") || !strings.Contains(body, "Оценка 7.0 из 10, 3 оценки") {
+	if body := guest.do(http.MethodGet, "/search?"+url.Values{"q": {title}}.Encode(), nil).Body.String(); !strings.Contains(body, "3.0 (3)") || !strings.Contains(body, "Оценка 3.0 из 5, 3 оценки") {
 		t.Fatalf("нет оценки на карточке каталога")
 	}
 	// Изменение: та же строка, новая средняя.
-	rate(a, action, "9", nil)
+	rate(a, action, "5", nil)
 	var rows int
 	_ = owner.QueryRow(ctx, `SELECT count(*) FROM anime_ratings WHERE user_id = $1`, ids["ra@example.com"]).Scan(&rows)
-	if rows != 1 || score("ra@example.com") != 9 {
+	if rows != 1 || score("ra@example.com") != 5 {
 		t.Fatalf("изменение оценки: строк=%d оценка=%d", rows, score("ra@example.com"))
 	}
-	if body := guest.do(http.MethodGet, page, nil).Body.String(); !strings.Contains(body, "<strong>7.3</strong>") {
+	if body := guest.do(http.MethodGet, page, nil).Body.String(); !strings.Contains(body, "<strong>3.3</strong>") {
 		t.Fatal("средняя не пересчиталась после изменения")
 	}
 
@@ -210,10 +210,10 @@ func TestRatingsRealStack(t *testing.T) {
 			t.Fatalf("снять B: %d", r.StatusCode)
 		}
 	}
-	if score("rb@example.com") != 0 || score("ra@example.com") != 9 || score("rc@example.com") != 7 {
+	if score("rb@example.com") != 0 || score("ra@example.com") != 5 || score("rc@example.com") != 3 {
 		t.Fatal("снятие B задело чужие оценки")
 	}
-	rate(b, action, "6", nil)
+	rate(b, action, "2", nil)
 
 	// 6. Неподтверждённый адрес: форма не показывается, запись — 403.
 	if _, err := owner.Exec(ctx, `UPDATE viewer_users SET email_confirmed_at = NULL WHERE id = $1`, ids["rb@example.com"]); err != nil {
@@ -225,7 +225,7 @@ func TestRatingsRealStack(t *testing.T) {
 	if r := b.do(http.MethodPost, action, url.Values{"_csrf": {b.csrf("/account")}, "score": {"1"}}); r.Code != http.StatusForbidden {
 		t.Fatalf("неподтверждённый: %d", r.Code)
 	}
-	if score("rb@example.com") != 6 {
+	if score("rb@example.com") != 2 {
 		t.Fatal("неподтверждённый изменил оценку")
 	}
 	if _, err := owner.Exec(ctx, `UPDATE viewer_users SET email_confirmed_at = now() WHERE id = $1`, ids["rb@example.com"]); err != nil {
@@ -243,10 +243,10 @@ func TestRatingsRealStack(t *testing.T) {
 	if body := c.do(http.MethodGet, page, nil).Body.String(); !strings.Contains(body, "когда он доступен для просмотра") || strings.Contains(body, `name="score" value="1"`) || !strings.Contains(body, "Снять оценку") {
 		t.Fatalf("вне территории:\n%s", body)
 	}
-	if n, err := q.UpsertAnimeRating(ctx, db.UpsertAnimeRatingParams{UserID: ids["rc@example.com"], Score: 3, Slug: slug, Country: "JP"}); err != nil || n != 1 {
+	if n, err := q.UpsertAnimeRating(ctx, db.UpsertAnimeRatingParams{UserID: ids["rc@example.com"], Score: 1, Slug: slug, Country: "JP"}); err != nil || n != 1 {
 		t.Fatalf("JP: %d %v", n, err)
 	}
-	if score("rc@example.com") != 3 {
+	if score("rc@example.com") != 1 {
 		t.Fatal("оценка из JP не записалась")
 	}
 	if _, err := owner.Exec(ctx, `UPDATE content_rights SET territories = 'WW' WHERE anime_id = $1`, aid); err != nil {
@@ -286,7 +286,7 @@ func TestRatingsRealStack(t *testing.T) {
 	if _, err := app.Exec(ctx, `UPDATE anime_ratings SET anime_id = $1`, draftID); err == nil {
 		t.Fatal("приложение переписало anime_id")
 	}
-	if _, err := app.Exec(ctx, `UPDATE anime_ratings SET score = 11 WHERE user_id = $1`, ids["ra@example.com"]); err == nil {
+	if _, err := app.Exec(ctx, `UPDATE anime_ratings SET score = 6 WHERE user_id = $1`, ids["ra@example.com"]); err == nil {
 		t.Fatal("оценка вне шкалы принята")
 	}
 	if _, err := app.Exec(ctx, `TRUNCATE anime_ratings`); err == nil {
@@ -306,19 +306,22 @@ func TestRatingsRealStack(t *testing.T) {
 				ON CONFLICT (email) DO UPDATE SET disabled = false RETURNING id`, fmt.Sprintf("top%d@example.com", i), hash).Scan(&id); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := owner.Exec(ctx, `INSERT INTO anime_ratings (user_id, anime_id, score) VALUES ($1, $2, 10)`, id, aid); err != nil {
+			if _, err := owner.Exec(ctx, `INSERT INTO anime_ratings (user_id, anime_id, score) VALUES ($1, $2, 5)`, id, aid); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	setVotes(rating.MinTop - 4) // + 3 своих = MinTop - 1
-	if body := guest.do(http.MethodGet, "/", nil).Body.String(); strings.Contains(body, "Топ по оценкам") {
-		t.Fatal("топ при числе оценок меньше порога")
+	if body := guest.do(http.MethodGet, "/", nil).Body.String(); strings.Contains(body, "Топ по оценкам") || !strings.Contains(body, "Новые в каталоге") {
+		t.Fatal("топ при числе оценок меньше порога или нет «Новых в каталоге»")
 	}
 	setVotes(rating.MinTop - 3)
 	home := guest.do(http.MethodGet, "/", nil).Body.String()
 	if !strings.Contains(home, "Топ по оценкам") || !strings.Contains(home, `href="`+page+`"`) || !strings.Contains(home, fmt.Sprintf("(%d)", rating.MinTop)) {
 		t.Fatalf("нет топа при %d оценках", rating.MinTop)
+	}
+	if strings.Contains(home, "Новые в каталоге") {
+		t.Fatal("«Топ по оценкам» не заменил «Новые в каталоге»")
 	}
 	if _, err := owner.Exec(ctx, `UPDATE viewer_users SET disabled = true WHERE email = 'top0@example.com'`); err != nil {
 		t.Fatal(err)

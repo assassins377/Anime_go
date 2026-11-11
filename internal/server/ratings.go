@@ -27,7 +27,7 @@ type ViewerRatings interface {
 	AnimeRating(ctx context.Context, tok string, animeID int64, country string) (mine int, allowed bool, err error)
 }
 
-// RatingsPrefix — POST /account/ratings/<slug>: поставить, изменить (score=1…10) или снять (score=0) оценку.
+// RatingsPrefix — POST /account/ratings/<slug>: поставить, изменить (score=1…5) или снять (score=0) оценку.
 // Под /account, потому что там живёт CSRF-cookie форм зрителя (Path=/account).
 const RatingsPrefix = "/account/ratings/"
 

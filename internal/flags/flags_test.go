@@ -1,0 +1,58 @@
+package flags
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func load(t *testing.T, yaml string) (File, error) {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "flags.yaml")
+	if err := os.WriteFile(p, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return Load(p)
+}
+
+// Флаг выше current_level включается только с письменным исключением (docs/spec/rules.md).
+func TestLoadLevelException(t *testing.T) {
+	cases := []struct {
+		name, yaml, err string
+	}{
+		{"выше уровня без исключения", "current_level: L1\nflags:\n  x:\n    level: L3\n    default: true\n", "без письменного исключения"},
+		{"исключение без срока", "current_level: L1\nflags:\n  x:\n    level: L3\n    default: true\n    exception: docs/adr/x.md\n", "вместе"},
+		{"неверная дата", "current_level: L1\nflags:\n  x:\n    level: L3\n    default: true\n    exception: docs/adr/x.md\n    exception_until: 11.02.2027\n", "exception_until"},
+		{"с исключением", "current_level: L1\nflags:\n  x:\n    level: L3\n    default: true\n    exception: docs/adr/x.md\n    exception_until: \"2027-02-11\"\n", ""},
+		{"выше уровня, выключен", "current_level: L1\nflags:\n  x:\n    level: L4\n    default: false\n", ""},
+		{"на уровне", "current_level: L3\nflags:\n  x:\n    level: L3\n    default: true\n", ""},
+	}
+	for _, c := range cases {
+		f, err := load(t, c.yaml)
+		switch {
+		case c.err == "" && err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)):
+			t.Errorf("%s: ошибка %v, ждали %q", c.name, err, c.err)
+		case c.err == "" && !f.Enabled("x") && strings.Contains(c.yaml, "default: true"):
+			t.Errorf("%s: флаг не включён", c.name)
+		}
+	}
+}
+
+func TestProjectFlagsLoad(t *testing.T) {
+	f, err := Load("../../config/flags.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Решение владельца 2026-11-11: включён только ratings (по исключению); остальные флаги выше уровня — выключены.
+	for name, fl := range f.Flags {
+		if fl.Default && f.AboveLevel(name) && name != "ratings" {
+			t.Errorf("флаг %s включён выше текущего уровня", name)
+		}
+	}
+	if !f.Enabled("ratings") {
+		t.Error("ratings выключен")
+	}
+}
