@@ -46,13 +46,17 @@ func TestProjectFlagsLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Решение владельца 2026-11-11: включён только ratings (по исключению); остальные флаги выше уровня — выключены.
+	// Решение владельца: выше уровня включены ratings (ADR 0032), auth_ui и feedback (ADR 0033); остальные — выключены.
+	wantOn := map[string]bool{"ratings": true, "auth_ui": true, "feedback": true}
 	for name, fl := range f.Flags {
-		if fl.Default && f.AboveLevel(name) && name != "ratings" {
-			t.Errorf("флаг %s включён выше текущего уровня", name)
+		if fl.Default != wantOn[name] {
+			t.Errorf("флаг %s: default=%v, ждали %v", name, fl.Default, wantOn[name])
+		}
+		if fl.Default && f.AboveLevel(name) && fl.Exception == "" {
+			t.Errorf("флаг %s включён выше текущего уровня без исключения", name)
 		}
 	}
-	if !f.Enabled("ratings") {
-		t.Error("ratings выключен")
+	if f.Enabled("open_registration") || f.Enabled("site_notice") {
+		t.Error("open_registration и site_notice должны быть выключены")
 	}
 }

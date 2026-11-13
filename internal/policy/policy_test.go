@@ -87,7 +87,16 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 			t.Fatalf("фикстура не отрисована: нет %q (проверка флагов была бы пустой)", s)
 		}
 	}
-	hidden := []string{"Статьи", "Войти", "Обратная связь", "/articles", "/login", "/top"}
+	hidden := []string{"Статьи", "/articles", "/top"}
+	if !f.Enabled("auth_ui") {
+		hidden = append(hidden, "Войти", "/login")
+	} else {
+		// Кнопка ведёт на /account/login; ссылки на админский /login быть не должно.
+		hidden = append(hidden, `href="/login"`)
+	}
+	if !f.Enabled("feedback") {
+		hidden = append(hidden, "Обратная связь")
+	}
 	if !f.Enabled("ratings") {
 		hidden = append(hidden, "Топ по оценкам", "★")
 	}
@@ -95,6 +104,12 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 		if strings.Contains(body, s) {
 			t.Errorf("на главной виден элемент старшего уровня: %q", s)
 		}
+	}
+	if f.Enabled("auth_ui") && !strings.Contains(body, `href="/account/login"`) {
+		t.Error("при включённом auth_ui на главной нет кнопки «Войти»")
+	}
+	if f.Enabled("feedback") && !strings.Contains(body, `href="/feedback"`) {
+		t.Error("при включённом feedback на главной нет ссылки «Обратная связь»")
 	}
 }
 

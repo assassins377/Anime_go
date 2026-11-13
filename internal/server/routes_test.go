@@ -53,8 +53,24 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Публичные зависимости включённых флагов (форма /feedback — только при флаге и заданном Feedback).
+	public := Deps{Flags: fl}
+	if fl.Enabled("feedback") {
+		public.Feedback = newFakeFeedback()
+	}
+	adminDeps := public
+	adminDeps.Admin = &fakeAdmin{sessions: map[string]bool{}}
+	adminDeps.AdminMedia = newFakeAdminMedia()
+	adminDeps.AdminRights = &fakeAdminRights{}
+	adminDeps.Viewers = newFakeViewers()
+	adminDeps.AdminViewers = newFakeViewers()
+	adminDeps.AdminFeedback = newFakeFeedback()
+	adminDeps.Passkeys = &fakePasskeys{}
+	adminDeps.Enroll = &fakeEnroll{}
+	adminDeps.AdminStaff = &fakeStaff{}
+	adminDeps.Ratings = &fakeRatings{}
 	withAdmin := map[string]bool{}
-	for _, r := range New(Deps{Flags: fl, Admin: &fakeAdmin{sessions: map[string]bool{}}, AdminMedia: newFakeAdminMedia(), AdminRights: &fakeAdminRights{}, Viewers: newFakeViewers(), AdminViewers: newFakeViewers(), AdminFeedback: newFakeFeedback(), Passkeys: &fakePasskeys{}, Enroll: &fakeEnroll{}, AdminStaff: &fakeStaff{}, Ratings: &fakeRatings{}}).Router().Routes() {
+	for _, r := range New(adminDeps).Router().Routes() {
 		withAdmin[r.Method+" "+r.Path] = true
 	}
 	for key := range staging {
@@ -68,7 +84,7 @@ func TestRoutesMatchMatrix(t *testing.T) {
 		}
 	}
 	got := map[string]bool{}
-	for _, r := range New(Deps{}).Router().Routes() {
+	for _, r := range New(public).Router().Routes() {
 		key := r.Method + " " + r.Path
 		got[key] = true
 		if staging[key] {

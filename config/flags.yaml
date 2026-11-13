@@ -10,12 +10,18 @@ flags:
     element: "Баннер объявления под шапкой (только общее статическое объявление)"
   auth_ui:
     level: L2
-    default: false
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0033.
+    default: true
     element: "Кнопка «Войти» (в alpha вход по прямой ссылке)"
+    exception: docs/adr/0033-auth-ui-feedback-flag-exception.md
+    exception_until: "2027-02-11"
   feedback:
     level: L3
-    default: false
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0033.
+    default: true
     element: "Подвал: «Обратная связь»"
+    exception: docs/adr/0033-auth-ui-feedback-flag-exception.md
+    exception_until: "2027-02-11"
   i18n_en:
     level: L4
     default: false

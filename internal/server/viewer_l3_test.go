@@ -272,6 +272,40 @@ func TestViewerHeaderAuthUI(t *testing.T) {
 	}
 }
 
+// TestProjectFlagsLoginInviteOnly — включённые auth_ui и feedback из config/flags.yaml не открывают регистрацию
+// и не добавляют ссылку «Создать аккаунт» (open_registration выключен, поведение фикса №21 сохраняется).
+func TestProjectFlagsLoginInviteOnly(t *testing.T) {
+	fl, err := flags.Load("../../config/flags.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fl.Enabled("auth_ui") || !fl.Enabled("feedback") || fl.Enabled("open_registration") {
+		t.Fatal("ожидались auth_ui и feedback включёнными, open_registration выключенным")
+	}
+	c, _ := viewerClient(t, func(d *Deps) {
+		d.Flags = fl
+		d.Feedback = newFakeFeedback()
+	})
+	home := c.get("/").Body.String()
+	if !strings.Contains(home, `href="/account/login"`) || !strings.Contains(home, "Войти") {
+		t.Fatal("на главной нет кнопки «Войти»")
+	}
+	if !strings.Contains(home, `href="/feedback"`) || !strings.Contains(home, "Обратная связь") {
+		t.Fatal("на главной нет ссылки «Обратная связь»")
+	}
+	if strings.Contains(home, `href="/account/register"`) {
+		t.Fatal("на главной ссылка на регистрацию")
+	}
+	login := c.get("/account/login").Body.String()
+	if strings.Contains(login, `href="/account/register"`) || !strings.Contains(login, "только по приглашению") {
+		t.Fatal("на входе есть открытая регистрация или нет текста про приглашение")
+	}
+	r := c.get("/account/register")
+	if r.Code != http.StatusNotFound || !strings.Contains(r.Body.String(), "недействительна") {
+		t.Fatalf("регистрация без приглашения: %d", r.Code)
+	}
+}
+
 // L3, этап 3 (ADR 0018): открытая регистрация за флагом, подтверждение email, HLS только подтверждённым.
 
 func TestViewerOpenRegistrationFlag(t *testing.T) {
