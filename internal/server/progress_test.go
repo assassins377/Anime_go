@@ -3,11 +3,14 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"goanime/internal/flags"
 	"goanime/internal/viewer"
 )
 
@@ -43,6 +46,13 @@ func (f *fakeViewers) SaveProgress(_ context.Context, tok string, ep int64, pos,
 		f.progress[u] = map[int64][2]int{}
 	}
 	f.progress[u][ep] = [2]int{pos, dur}
+	if f.updated == nil {
+		f.updated = map[int64]map[int64]time.Time{}
+	}
+	if f.updated[u] == nil {
+		f.updated[u] = map[int64]time.Time{}
+	}
+	f.updated[u][ep] = time.Now()
 	if f.hidden != nil {
 		delete(f.hidden[u], ep)
 	}
@@ -126,6 +136,51 @@ func (f *fakeViewers) ContinueWatching(_ context.Context, tok, _ string) ([]view
 	return out, nil
 }
 
+func (f *fakeViewers) TitleContinue(_ context.Context, tok, slug, _ string) (viewer.TitleContinue, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.uid(tok)
+	if !ok {
+		return viewer.TitleContinue{}, viewer.ErrNoSession
+	}
+	if slug != "lantern" {
+		return viewer.TitleContinue{}, nil
+	}
+	var rows []viewer.EpisodeProgress
+	for _, n := range []int64{1, 2} {
+		p, has := f.progress[u][n]
+		row := viewer.EpisodeProgress{EpisodeID: n, Number: int(n), Has: has}
+		if has {
+			row.Position, row.Duration = p[0], p[1]
+			if f.updated != nil {
+				row.Updated = f.updated[u][n]
+			}
+		}
+		rows = append(rows, row)
+	}
+	return viewer.PickTitleContinue(rows), nil
+}
+
+func (f *fakeViewers) ClearHistoryForAnime(_ context.Context, tok, slug string) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.uid(tok)
+	if !ok {
+		return 0, viewer.ErrNoSession
+	}
+	if slug != "lantern" || f.progress[u] == nil {
+		return 0, nil
+	}
+	var n int64
+	for _, ep := range []int64{1, 2} {
+		if _, ok := f.progress[u][ep]; ok {
+			delete(f.progress[u], ep)
+			n++
+		}
+	}
+	return n, nil
+}
+
 var progressHdr = map[string]string{"Origin": "http://example.com", "Sec-Fetch-Site": "same-origin", progressHeader: "1"}
 
 func TestWatchProgressSaveGuards(t *testing.T) {
@@ -136,8 +191,14 @@ func TestWatchProgressSaveGuards(t *testing.T) {
 		t.Fatalf("гость: %d", r.Code)
 	}
 	c.viewerLogin("a@example.com", "correct horse battery", "")
+	// Без заголовка и без form Content-Type — по-прежнему 403 (не sendBeacon).
+	plain := httptest.NewRequest(http.MethodPost, "/account/progress/1", strings.NewReader("pos=120&dur=1440"))
+	plain.Header.Set("Content-Type", "text/plain")
+	plain.Header.Set("Origin", "http://example.com")
+	if r := c.do(plain); r.Code != http.StatusForbidden {
+		t.Errorf("без заголовка и не form: %d", r.Code)
+	}
 	for name, h := range map[string]map[string]string{
-		"без заголовка":  {"Origin": "http://example.com"},
 		"без Origin":     {progressHeader: "1"},
 		"чужой Origin":   {"Origin": "https://evil.example", progressHeader: "1"},
 		"cross-site":     {"Origin": "http://example.com", "Sec-Fetch-Site": "cross-site", progressHeader: "1"},
@@ -177,6 +238,14 @@ func TestWatchProgressSaveGuards(t *testing.T) {
 	}
 	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{120, 1440} {
 		t.Fatalf("%v", fv.progress)
+	}
+	// sendBeacon: тот же Origin и form-urlencoded, без X-HP-Progress.
+	beacon := map[string]string{"Origin": "http://example.com", "Sec-Fetch-Site": "same-origin"}
+	if r := c.post("/account/progress/1", url.Values{"pos": {"200"}, "dur": {"1440"}}, beacon); r.Code != http.StatusNoContent {
+		t.Fatalf("sendBeacon: %d", r.Code)
+	}
+	if fv.progress[fv.ids["a@example.com"]][1] != [2]int{200, 1440} {
+		t.Fatalf("после sendBeacon: %v", fv.progress)
 	}
 }
 
@@ -409,5 +478,163 @@ func TestContinueWatchingHomeCacheAndIsolation(t *testing.T) {
 	}
 	if r := c.post("/account/continue/1", url.Values{}, nil); r.Code != http.StatusForbidden {
 		t.Fatalf("гость убрать без CSRF: %d", r.Code)
+	}
+}
+
+func watchProgressFlags() flags.File {
+	return flags.File{Flags: map[string]flags.Flag{"watch_progress": {Level: "L3", Default: true}}}
+}
+
+func TestTitleContinueButtonAndClear(t *testing.T) {
+	c, fv := viewerClient(t, func(d *Deps) { d.Flags = watchProgressFlags() })
+	fv.add("a@example.com", "correct horse battery")
+	fv.add("b@example.com", "correct horse battery")
+
+	// Гость — кнопки нет, CSRF cookie не ставим.
+	guest := c.get("/anime/lantern")
+	gb := guest.Body.String()
+	if guest.Code != 200 || strings.Contains(gb, "title-continue") || strings.Contains(gb, "Удалить прогресс") {
+		t.Fatalf("гость:\n%s", gb)
+	}
+	for _, ck := range guest.Result().Cookies() {
+		if ck.Name == viewerCSRFCookie {
+			t.Fatal("гость получил CSRF cookie страницы тайтла")
+		}
+	}
+
+	c.viewerLogin("a@example.com", "correct horse battery", "")
+	if strings.Contains(c.get("/anime/lantern").Body.String(), "title-continue") {
+		t.Fatal("кнопка без прогресса")
+	}
+
+	uid := fv.ids["a@example.com"]
+	fv.mu.Lock()
+	fv.progress = map[int64]map[int64][2]int{uid: {1: {120, 1000}}}
+	fv.updated = map[int64]map[int64]time.Time{uid: {1: time.Unix(1000, 0)}}
+	fv.mu.Unlock()
+	r := c.get("/anime/lantern")
+	b := r.Body.String()
+	if r.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("кэш: %q", r.Header().Get("Cache-Control"))
+	}
+	if !strings.Contains(b, `class="title-continue"`) || !strings.Contains(b, `href="/anime/lantern/episodes/1"`) || !strings.Contains(b, "Продолжить: серия 1") {
+		t.Fatalf("середина:\n%s", b)
+	}
+	if !strings.Contains(b, `action="/account/history/title/lantern/clear"`) || !strings.Contains(b, "Удалить прогресс") {
+		t.Fatalf("нет очистки:\n%s", b)
+	}
+
+	// ≥90% — следующая серия.
+	fv.mu.Lock()
+	fv.progress[uid][1] = [2]int{900, 1000}
+	fv.mu.Unlock()
+	b = c.get("/anime/lantern").Body.String()
+	if !strings.Contains(b, `href="/anime/lantern/episodes/2"`) || !strings.Contains(b, "Продолжить: серия 2") {
+		t.Fatalf("следующая:\n%s", b)
+	}
+
+	// Последняя досмотрена — кнопки нет, очистка есть.
+	fv.mu.Lock()
+	fv.progress[uid] = map[int64][2]int{2: {950, 1000}}
+	fv.updated[uid] = map[int64]time.Time{2: time.Unix(2000, 0)}
+	fv.mu.Unlock()
+	b = c.get("/anime/lantern").Body.String()
+	if strings.Contains(b, "title-continue") || !strings.Contains(b, "Удалить прогресс") {
+		t.Fatalf("последняя досмотрена:\n%s", b)
+	}
+
+	// Очистка без CSRF — 403; с CSRF — редирект на тайтл, прогресс A пуст, B не тронут.
+	fv.mu.Lock()
+	fv.progress[uid][1] = [2]int{120, 1000}
+	bUID := fv.ids["b@example.com"]
+	if fv.progress[bUID] == nil {
+		fv.progress[bUID] = map[int64][2]int{}
+	}
+	fv.progress[bUID][1] = [2]int{40, 1000}
+	fv.mu.Unlock()
+	if r := c.post("/account/history/title/lantern/clear", url.Values{"from": {"title"}}, nil); r.Code != http.StatusForbidden {
+		t.Fatalf("без CSRF: %d", r.Code)
+	}
+	csrf := csrfFrom(t, c.get("/anime/lantern").Body.String())
+	if r := c.post("/account/history/title/lantern/clear", url.Values{"_csrf": {csrf}, "from": {"title"}}, nil); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/anime/lantern?ok=progress_cleared" {
+		t.Fatalf("очистка тайтла: %d %s", r.Code, r.Header().Get("Location"))
+	}
+	b = c.get("/anime/lantern?ok=progress_cleared").Body.String()
+	if !strings.Contains(b, "Прогресс этого тайтла удалён.") || strings.Contains(b, "title-continue") {
+		t.Fatalf("после очистки:\n%s", b)
+	}
+	fv.mu.Lock()
+	defer fv.mu.Unlock()
+	if len(fv.progress[uid]) != 0 {
+		t.Fatalf("прогресс A не удалён: %v", fv.progress[uid])
+	}
+	if fv.progress[bUID][1] != [2]int{40, 1000} {
+		t.Fatalf("задет прогресс B: %v", fv.progress[bUID])
+	}
+}
+
+func TestTitleContinueFlagOffStaffUnconfirmed(t *testing.T) {
+	// Флаг выключен — кнопки нет даже с прогрессом; сохранение из плеера работает.
+	c, fv := viewerClient(t, nil)
+	fv.add("a@example.com", "correct horse battery")
+	c.viewerLogin("a@example.com", "correct horse battery", "")
+	uid := fv.ids["a@example.com"]
+	fv.mu.Lock()
+	fv.progress = map[int64]map[int64][2]int{uid: {1: {120, 1000}}}
+	fv.mu.Unlock()
+	if b := c.get("/anime/lantern").Body.String(); strings.Contains(b, "title-continue") || strings.Contains(b, "Удалить прогресс") {
+		t.Fatalf("флаг выключен:\n%s", b)
+	}
+	if r := c.post("/account/history/title/lantern/clear", url.Values{}, nil); r.Code != http.StatusNotFound {
+		t.Fatalf("маршрут при выключенном флаге: %d", r.Code)
+	}
+
+	c2, fv2 := viewerClient(t, func(d *Deps) { d.Flags = watchProgressFlags() })
+	fv2.add("a@example.com", "correct horse battery")
+	c2.viewerLogin("a@example.com", "correct horse battery", "")
+	uid = fv2.ids["a@example.com"]
+	fv2.mu.Lock()
+	fv2.progress = map[int64]map[int64][2]int{uid: {1: {120, 1000}}}
+	fv2.mu.Unlock()
+
+	// Неподтверждённый — нет кнопки и data-save.
+	fv2.unconf["a@example.com"] = true
+	body := c2.get("/anime/lantern").Body.String()
+	ep := c2.get("/anime/lantern/episodes/1").Body.String()
+	if strings.Contains(body, "title-continue") || strings.Contains(ep, `data-save="/account/progress/1"`) {
+		t.Fatal("неподтверждённый увидел продолжение")
+	}
+	delete(fv2.unconf, "a@example.com")
+
+	// Персонал с MFA — нет кнопки, data-save и записи прогресса.
+	login(t, c2)
+	body = c2.get("/anime/lantern").Body.String()
+	ep = c2.get("/anime/lantern/episodes/1").Body.String()
+	if strings.Contains(body, "title-continue") || strings.Contains(ep, `data-save=`) {
+		t.Fatal("персонал увидел продолжение")
+	}
+	fv2.mu.Lock()
+	delete(fv2.progress, uid)
+	fv2.mu.Unlock()
+	if r := c2.post("/account/progress/1", url.Values{"pos": {"120"}, "dur": {"1000"}}, progressHdr); r.Code != http.StatusNoContent {
+		t.Fatalf("POST персонала: %d", r.Code)
+	}
+	fv2.mu.Lock()
+	defer fv2.mu.Unlock()
+	if len(fv2.progress[uid]) != 0 {
+		t.Fatalf("персонал записал прогресс: %v", fv2.progress[uid])
+	}
+}
+
+func TestPlayerJSSendsBeaconAndKeepalive(t *testing.T) {
+	js, err := os.ReadFile("../../web/static/player.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(js)
+	for _, w := range []string{"sendBeacon", "keepalive", "X-HP-Progress", "15000"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("player.js: нет %q", w)
+		}
 	}
 }

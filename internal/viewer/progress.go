@@ -170,6 +170,112 @@ func (s Service) SetWatchPrefs(ctx context.Context, tok string, remember, show b
 	return nil
 }
 
+// EpisodeProgress — играемая серия тайтла и, если есть, сохранённый прогресс зрителя.
+type EpisodeProgress struct {
+	EpisodeID int64
+	Number    int
+	Position  int
+	Duration  int
+	Updated   time.Time
+	Has       bool
+}
+
+// TitleContinue — цель кнопки «Продолжить» на странице тайтла (ADR 0044).
+type TitleContinue struct {
+	EpisodeID int64
+	Number    int
+	Position  int
+	Duration  int
+	Show      bool // показать кнопку
+	Found     bool // у зрителя есть прогресс по этому тайтлу (можно очистить)
+}
+
+// Finished — серия считается досмотренной, если позиция не меньше 90% длительности.
+func Finished(pos, dur int) bool {
+	return dur > 0 && pos*10 >= dur*9
+}
+
+// PickTitleContinue выбирает серию для кнопки «Продолжить»: последний обновлённый
+// прогресс среди играемых серий; если он досмотрен (≥90%) — следующая по номеру,
+// если она есть, иначе кнопку скрываем.
+func PickTitleContinue(rows []EpisodeProgress) TitleContinue {
+	var latest *EpisodeProgress
+	for i := range rows {
+		if !rows[i].Has {
+			continue
+		}
+		cur := &rows[i]
+		if latest == nil || cur.Updated.After(latest.Updated) || (cur.Updated.Equal(latest.Updated) && cur.EpisodeID > latest.EpisodeID) {
+			latest = cur
+		}
+	}
+	if latest == nil {
+		return TitleContinue{}
+	}
+	out := TitleContinue{Found: true}
+	if !Finished(latest.Position, latest.Duration) {
+		out.Show = true
+		out.EpisodeID = latest.EpisodeID
+		out.Number = latest.Number
+		out.Position = ResumeAt(latest.Position, latest.Duration)
+		out.Duration = latest.Duration
+		return out
+	}
+	var next *EpisodeProgress
+	for i := range rows {
+		if rows[i].Number > latest.Number && (next == nil || rows[i].Number < next.Number) {
+			next = &rows[i]
+		}
+	}
+	if next == nil {
+		return out
+	}
+	out.Show = true
+	out.EpisodeID = next.EpisodeID
+	out.Number = next.Number
+	if next.Has {
+		out.Position = ResumeAt(next.Position, next.Duration)
+		out.Duration = next.Duration
+	}
+	return out
+}
+
+// TitleContinue — серия, на которую ведёт «Продолжить» на странице тайтла.
+func (s Service) TitleContinue(ctx context.Context, tok, slug, country string) (TitleContinue, error) {
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return TitleContinue{}, err
+	}
+	rows, err := db.New(s.DB).ListPlayableAnimeProgress(ctx, db.ListPlayableAnimeProgressParams{UserID: se.UserID, Slug: slug, Country: geoip.Code(country)})
+	if err != nil {
+		return TitleContinue{}, err
+	}
+	out := make([]EpisodeProgress, 0, len(rows))
+	for _, r := range rows {
+		ep := EpisodeProgress{EpisodeID: r.EpisodeID, Number: int(r.EpisodeNumber), Has: r.UpdatedAt.Valid}
+		if r.PositionSec.Valid {
+			ep.Position = int(r.PositionSec.Int32)
+		}
+		if r.DurationSec.Valid {
+			ep.Duration = int(r.DurationSec.Int32)
+		}
+		if r.UpdatedAt.Valid {
+			ep.Updated = r.UpdatedAt.Time
+		}
+		out = append(out, ep)
+	}
+	return PickTitleContinue(out), nil
+}
+
+// ClearHistoryForAnime — удалить свой прогресс всех серий одного тайтла (по slug).
+func (s Service) ClearHistoryForAnime(ctx context.Context, tok, slug string) (int64, error) {
+	se, err := s.Session(ctx, tok)
+	if err != nil {
+		return 0, err
+	}
+	return db.New(s.DB).ClearWatchHistoryForAnime(ctx, db.ClearWatchHistoryForAnimeParams{UserID: se.UserID, Slug: slug})
+}
+
 // ResumeAt — с какой секунды продолжить: только если просмотрено хотя бы 10 с и до конца
 // осталось больше 30 с (досмотренная серия начинается сначала).
 func ResumeAt(pos, dur int) int {

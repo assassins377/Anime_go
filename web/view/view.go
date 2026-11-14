@@ -25,6 +25,7 @@ type Flags struct {
 	EpisodeComments  bool // L4: комментарии к сериям (ADR 0036)
 	Moderation       bool // L4: жалобы, санкции, апелляции (ADR 0036)
 	TrendingAuto     bool // L4: автоматический «В тренде» (ADR 0040)
+	WatchProgress    bool // L3: кнопка «Продолжить» на странице тайтла (ADR 0044)
 }
 
 // Card — карточка тайтла.
@@ -349,6 +350,15 @@ type EpisodeRef struct {
 	URL    string
 }
 
+// TitleProgress — кнопка «Продолжить» и очистка прогресса на странице тайтла (ADR 0044).
+type TitleProgress struct {
+	URL    string // пусто — кнопки нет
+	Number int
+	CSRF   string
+	Clear  bool
+	Notice string
+}
+
 // AnimePage — страница тайтла.
 type AnimePage struct {
 	ID    int64
@@ -370,6 +380,8 @@ type AnimePage struct {
 	Related     []Card
 	// Rating — блок «Оценка» (флаг ratings, ADR 0031); On=false — блока нет.
 	Rating RatingBlock
+	// Progress — «Продолжить» и очистка прогресса (флаг watch_progress, ADR 0044).
+	Progress TitleProgress
 }
 
 // EpisodePage — страница эпизода (только метаданные, видео в L1 нет).

@@ -107,7 +107,15 @@ a{color:inherit}
 .episode-page{display:grid;grid-template-columns:160px 1fr;gap:var(--space-6);align-items:start}
 .episode-cover img{display:block;width:100%;height:auto;aspect-ratio:var(--cover-ratio);border-radius:var(--radius-md);object-fit:cover;background:var(--color-chip)}
 .episode-body{min-width:0}.episode-body h1{margin-top:0}.episode-title{font-size:var(--fs-lg);margin:0 0 var(--space-2)}
-@media (max-width:720px){.title-page{grid-template-columns:1fr}.title-cover{max-width:240px}.episode-page{grid-template-columns:96px 1fr;gap:var(--space-4)}.episode-body h1{font-size:var(--fs-lg)}}
+/* «Продолжить» на странице тайтла (ADR 0044): крупная кнопка, на узком экране на всю ширину. */
+.title-progress{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;margin:0 0 var(--space-6)}
+.title-continue{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:var(--space-2) var(--space-4);border-radius:var(--radius-pill);background:var(--color-primary);color:#fff;text-decoration:none;font-weight:600;box-sizing:border-box}
+.title-continue:hover{opacity:.92}.title-continue:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.title-clear-form,.history-clear-title{margin:0}
+.title-clear-progress{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:var(--space-2) var(--space-4);border:1px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-chip);color:var(--color-text);font:inherit;cursor:pointer;box-sizing:border-box}
+.title-clear-progress:hover{background:var(--color-chip-hover)}.title-clear-progress:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.history-clear-title button{min-height:44px;margin-top:var(--space-2)}
+@media (max-width:720px){.title-page{grid-template-columns:1fr}.title-cover{max-width:240px}.episode-page{grid-template-columns:96px 1fr;gap:var(--space-4)}.episode-body h1{font-size:var(--fs-lg)}.title-progress{flex-direction:column;align-items:stretch}.title-continue,.title-clear-progress{width:100%}}
 
 /* Телефон: вертикальные карточки 2:3 по две в ряд (макет), «Последние серии» — горизонтальная лента. */
 @media (max-width:480px){

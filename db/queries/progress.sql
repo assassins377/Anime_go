@@ -70,3 +70,32 @@ WHERE p.user_id = sqlc.arg(user_id)
                AND sqlc.arg(country)::text = ANY (string_to_array(r.territories, ',')))))
 ORDER BY p.updated_at DESC, p.episode_id DESC
 LIMIT sqlc.arg(lim);
+
+-- Играемые серии тайтла и прогресс зрителя — кнопка «Продолжить» (ADR 0044).
+-- name: ListPlayableAnimeProgress :many
+SELECT e.id AS episode_id, e.number AS episode_number,
+       p.position_sec, p.duration_sec, p.updated_at
+FROM episodes e
+JOIN anime a ON a.id = e.anime_id
+JOIN media_sources s ON s.episode_id = e.id
+LEFT JOIN viewer_watch_progress p ON p.episode_id = e.id AND p.user_id = sqlc.arg(user_id)
+WHERE a.slug = sqlc.arg(slug)
+  AND e.status = 'published' AND a.status = 'published'
+  AND s.hls_key IS NOT NULL
+  AND EXISTS (
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ','))
+      AND (r.territories = 'WW'
+           OR (sqlc.arg(country)::text ~ '^[A-Z]{2}$' AND sqlc.arg(country)::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO')
+               AND sqlc.arg(country)::text = ANY (string_to_array(r.territories, ',')))))
+ORDER BY e.number, e.id;
+
+-- Удалить свой прогресс всех серий одного тайтла. Чужие строки не затрагиваются.
+-- name: ClearWatchHistoryForAnime :execrows
+DELETE FROM viewer_watch_progress p
+USING episodes e, anime a
+WHERE p.episode_id = e.id AND e.anime_id = a.id
+  AND p.user_id = sqlc.arg(user_id)
+  AND a.slug = sqlc.arg(slug);

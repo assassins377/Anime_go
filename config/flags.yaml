@@ -36,6 +36,13 @@ flags:
     element: "Английский контент (жанры, студии, серии, статьи, письма, сортировка «По названию»)"
     exception: docs/adr/0043-i18n-en-content-flag-exception.md
     exception_until: "2027-02-11"
+  watch_progress:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0045.
+    default: true
+    element: "Кнопка «Продолжить» на странице тайтла (прогресс подтверждённого зрителя)"
+    exception: docs/adr/0045-watch-progress-flag-exception.md
+    exception_until: "2027-02-11"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.
