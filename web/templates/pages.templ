@@ -120,6 +120,9 @@ templ player(pl view.Player) {
 					data-save={ pl.SaveURL }
 					data-resume={ strconv.Itoa(pl.Resume) }
 				}
+				if pl.ViewURL != "" {
+					data-view={ pl.ViewURL }
+				}
 				aria-label={ msg(ctx, "player.video") }
 			>
 				<video controls playsinline preload="metadata" width="1280" height="720"></video>

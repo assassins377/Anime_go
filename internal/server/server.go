@@ -37,7 +37,7 @@ type Pinger interface {
 
 // HomeLoader возвращает DTO главной.
 type HomeLoader interface {
-	Load(ctx context.Context) (view.Home, error)
+	Load(ctx context.Context, country string) (view.Home, error)
 }
 
 // CatalogLoader возвращает данные каталога/поиска по проверенному запросу.
@@ -131,6 +131,16 @@ type Deps struct {
 	// RatingLimiter — лимит записи оценок на зрителя (nil — встроенный: 1 в 3 с, запас 10).
 	Ratings       ViewerRatings
 	RatingLimiter *ratelimit.Limiter
+	// Views — запись уникального просмотра для «В тренде» (ADR 0040); nil — маршрут отвечает без записи.
+	// ViewKey — HMAC (32 байта); иначе события не пишутся. ViewLimiter — частота маяка на IP (nil — без лимита).
+	Views       ViewRecorder
+	ViewKey     []byte
+	ViewLimiter *ratelimit.Limiter
+}
+
+// ViewRecorder записывает не более одного зачёта на зрителя, тайтл и сутки UTC.
+type ViewRecorder interface {
+	Record(ctx context.Context, episodeID int64, country string, viewerHash []byte) (playable, recorded bool, err error)
 }
 
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
@@ -145,6 +155,7 @@ func ViewFlags(f flags.File) view.Flags {
 		OpenRegistration: f.Enabled("open_registration"),
 		EpisodeComments:  f.Enabled("episode_comments"),
 		Moderation:       f.Enabled("moderation"),
+		TrendingAuto:     f.Enabled("trending_auto"),
 	}
 }
 
@@ -229,7 +240,7 @@ func New(d Deps) *echo.Echo {
 		if d.Home != nil {
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
-			loaded, err := d.Home.Load(ctx)
+			loaded, err := d.Home.Load(ctx, viewerCountry(c.Request(), d))
 			if err != nil {
 				// БД недоступна или схема не применена: пустая главная (200), ошибка в лог; /readyz отдаёт 503.
 				slog.Error("home: load failed, rendering empty home", "err", err)
@@ -238,7 +249,7 @@ func New(d Deps) *echo.Echo {
 			}
 		}
 		personalized := fillContinue(c, d, &h)
-		setHomeCache(c, personalized)
+		setHomeCache(c, personalized, d.Flags.Enabled("trending_auto"))
 		if personalized {
 			h.CSRF = viewerCSRFToken(c)
 		}
@@ -405,6 +416,7 @@ func New(d Deps) *echo.Echo {
 	registerFeedback(e, vf, d)
 	registerArticles(e, vf, d)
 	registerEpisodeComments(e, vf, d)
+	registerViews(e, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)

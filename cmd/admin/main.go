@@ -16,6 +16,7 @@
 //	admin list            — список (имя, заблокирована, создана, активных сессий)
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
 //	admin audit-purge     — удаление записей журнала старше AUDIT_RETENTION_DAYS (по умолчанию 365, минимум 30)
+//	admin views-purge      — удаление сырых событий и агрегатов просмотров старше 30 дней (ADR 0040)
 //	admin invite <email>  — приглашение зрителя (ADR 0014): печатает одноразовую ссылку (APP_BASE_URL) для передачи
 //	                        адресату; прежние неиспользованные приглашения адреса отзываются. Письмо отправляет админка.
 //	admin publication on|off|status — выключатель публикации в БД (ADR 0028): сразу, для приложения и ручного SQL;
@@ -52,13 +53,14 @@ import (
 	"goanime/internal/db"
 	"goanime/internal/migrate"
 	"goanime/internal/poster"
+	"goanime/internal/trending"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -115,7 +117,7 @@ func run(args []string) error {
 		if name, ok = auth.NormalizeUsername(args[1]); !ok {
 			return errors.New("имя: 3–32 символа a-z 0-9 . _ -, начинается с буквы или цифры")
 		}
-	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge" && cmd != "posters-gc" && cmd != "posters-webp") {
+	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge" && cmd != "views-purge" && cmd != "posters-gc" && cmd != "posters-webp") {
 		return errors.New(usage)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -371,6 +373,26 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Printf("журнал: удалено записей старше %d дн.: %d\n", days, purged)
+		return nil
+	case "views-purge":
+		var events, daily int64
+		if _, err := tx("views.purge", func(qt *db.Queries) (int64, int64, map[string]any, error) {
+			var err error
+			if events, err = qt.DeleteOldViewEvents(ctx, trending.RetainDays); err != nil {
+				return 0, 0, nil, err
+			}
+			if daily, err = qt.DeleteOldViewDaily(ctx, trending.RetainDays); err != nil {
+				return 0, 0, nil, err
+			}
+			n := events + daily
+			if n == 0 {
+				n = 1 // факт проверки попадает в журнал даже при нуле удалений
+			}
+			return n, 0, map[string]any{"events": events, "daily": daily, "retention_days": trending.RetainDays}, nil
+		}); err != nil {
+			return err
+		}
+		fmt.Printf("просмотры: удалено событий старше %d дн.: %d, агрегатов: %d\n", trending.RetainDays, events, daily)
 		return nil
 	case "posters-webp":
 		// Перевод постеров, загруженных до перехода на WebP (ADR 0008): <ключ>.jpg → новый <ключ>.webp,

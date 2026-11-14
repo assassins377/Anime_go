@@ -21,7 +21,7 @@ import (
 // fixture — главная с карточками во всех блоках, чтобы проверка видела реальную разметку карточек.
 type fixture struct{}
 
-func (fixture) Load(context.Context) (view.Home, error) {
+func (fixture) Load(context.Context, string) (view.Home, error) {
 	c := view.Card{Slug: "orbit", Title: "Орбита", KindLabel: "ТВ-сериал", Year: 2025, AgeRating: "18+", CoverURL: view.CoverURL(1)}
 	f := c
 	f.Badge = "ТОП-1"

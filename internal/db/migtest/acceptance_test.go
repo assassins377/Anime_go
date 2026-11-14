@@ -50,15 +50,16 @@ var samples = map[string][]sample{
 		{"/anime/fullmetal-alchemist-brotherhood/episodes/1", 200, "published"}, {"/anime/draft-unreleased-one/episodes/1", 404, "draft"},
 		{"/anime/fullmetal-alchemist-brotherhood/episodes/9999", 404, "missing"}, {"/anime/fullmetal-alchemist-brotherhood/episodes/x", 404, "bad"},
 	},
-	"GET /help":        {{"/help", 200, "static"}},
-	"GET /privacy":     {{"/privacy", 200, "static"}},
-	"GET /terms":       {{"/terms", 200, "static"}},
-	"GET /robots.txt":  {{"/robots.txt", 200, "static"}},
-	"GET /sitemap.xml": {{"/sitemap.xml", 200, "static"}},
-	"GET /feedback":    {{"/feedback", 200, "static"}},
-	"POST /feedback":   {}, // CSRF, лимит и приём — internal/server/feedback_test.go
-	"GET /lang":        {{"/lang", http.StatusSeeOther, "static"}, {"/lang?lang=en&next=/catalog", http.StatusSeeOther, "static"}},
-	"POST /lang":       {}, // cookie и SafeNext — internal/server/i18n_test.go
+	"GET /help":             {{"/help", 200, "static"}},
+	"GET /privacy":          {{"/privacy", 200, "static"}},
+	"GET /terms":            {{"/terms", 200, "static"}},
+	"GET /robots.txt":       {{"/robots.txt", 200, "static"}},
+	"GET /sitemap.xml":      {{"/sitemap.xml", 200, "static"}},
+	"GET /feedback":         {{"/feedback", 200, "static"}},
+	"POST /feedback":        {}, // CSRF, лимит и приём — internal/server/feedback_test.go
+	"GET /lang":             {{"/lang", http.StatusSeeOther, "static"}, {"/lang?lang=en&next=/catalog", http.StatusSeeOther, "static"}},
+	"POST /lang":            {}, // cookie и SafeNext — internal/server/i18n_test.go
+	"POST /views/{episode}": {}, // маяк, Origin и права — internal/server/views_test.go, internal/db/migtest/views_test.go
 }
 
 const root = "../../../"

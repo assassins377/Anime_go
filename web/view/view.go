@@ -24,6 +24,7 @@ type Flags struct {
 	OpenRegistration bool // L3: форма регистрации без приглашения (ADR 0018)
 	EpisodeComments  bool // L4: комментарии к сериям (ADR 0036)
 	Moderation       bool // L4: жалобы, санкции, апелляции (ADR 0036)
+	TrendingAuto     bool // L4: автоматический «В тренде» (ADR 0040)
 }
 
 // Card — карточка тайтла.
@@ -34,7 +35,7 @@ type Card struct {
 	Year      int
 	AgeRating string
 	CoverURL  string
-	Badge     string // ручной бейдж подборки («ТОП-1») или вид связи («Сиквел»)
+	Badge     string // бейдж «ТОП-n» / «TOP-n» или вид связи («Сиквел»)
 	// Status — код release_status (класс status--<код>), StatusLabel — по-русски («Вышел»); пусто — не показывать.
 	Status      string
 	StatusLabel string
@@ -107,6 +108,10 @@ type Home struct {
 	CSRF string
 	// TopRated — «Топ по оценкам» (флаг ratings, ADR 0031); пусто — блока нет.
 	TopRated []Card
+	// FeaturedAuto — блок сформирован автоматически (заголовок «В тренде», ADR 0040).
+	// FeaturedFallback — мало просмотров: показаны новейшие доступные в стране, без бейджей.
+	FeaturedAuto     bool
+	FeaturedFallback bool
 }
 
 // Page — общие данные layout.
@@ -400,6 +405,8 @@ type Player struct {
 	// позицию (только зритель; ADR 0017).
 	Resume  int
 	SaveURL string
+	// ViewURL — маяк уникального просмотра (POST /views/{id}, только confirmed-зритель, флаг trending_auto).
+	ViewURL string
 	// GeoCredit — ссылка на DB-IP: страница использовала результат базы DB-IP Lite (CC BY 4.0; ADR 0022).
 	GeoCredit bool
 }

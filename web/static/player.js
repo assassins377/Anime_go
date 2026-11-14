@@ -92,6 +92,21 @@
     video.addEventListener('pause', function () { send(false); }); // в конце серии браузер тоже ставит паузу
     window.addEventListener('pagehide', function () { send(true); });
   }
+  // «В тренде» (ADR 0040): один маяк на событие playing, не при загрузке страницы.
+  var viewURL = box.getAttribute('data-view');
+  if (viewURL && viewURL.indexOf('/views/') !== 0) viewURL = null;
+  if (viewURL) {
+    var viewed = false;
+    video.addEventListener('playing', function once() {
+      video.removeEventListener('playing', once);
+      if (viewed) return;
+      viewed = true;
+      try {
+        fetch(viewURL, { method: 'POST', credentials: 'same-origin',
+          headers: { 'X-HP-View': '1' } }).catch(function () {});
+      } catch (e) { /* без учёта */ }
+    });
+  }
   if (window.Hls && window.Hls.isSupported()) {
     var Hls = window.Hls;
     var hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 30, subtitleDisplay: false });

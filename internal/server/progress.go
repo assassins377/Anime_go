@@ -233,12 +233,16 @@ func fillContinue(c *echo.Context, d Deps, h *view.Home) (personalized bool) {
 	return true
 }
 
-func setHomeCache(c *echo.Context, personalized bool) {
+func setHomeCache(c *echo.Context, personalized, trendingAuto bool) {
 	h := c.Response().Header()
 	h.Add("Vary", "Cookie")
-	if personalized {
+	switch {
+	case personalized:
 		h.Set("Cache-Control", "private, no-store")
-	} else {
+	case trendingAuto:
+		// Состав «В тренде» зависит от страны (GeoIP), а не от cookie — общий кэш отдать нельзя (ADR 0040).
+		h.Set("Cache-Control", "private, max-age=60")
+	default:
 		h.Set("Cache-Control", "public, max-age=60")
 	}
 }

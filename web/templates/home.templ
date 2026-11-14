@@ -60,7 +60,15 @@ templ Home(p view.Page, h view.Home) {
 				</section>
 				if len(h.Featured) > 0 {
 					<section class="block" aria-labelledby="featured-h">
-						@blockHead("featured-h", msg(ctx, "home.featured"), msg(ctx, "home.featured_sub"), true)
+						if h.FeaturedAuto {
+							if h.FeaturedFallback {
+								@blockHead("featured-h", msg(ctx, "home.trending"), msg(ctx, "home.trending_fallback_sub"), true)
+							} else {
+								@blockHead("featured-h", msg(ctx, "home.trending"), msg(ctx, "home.trending_sub"), true)
+							}
+						} else {
+							@blockHead("featured-h", msg(ctx, "home.featured"), msg(ctx, "home.featured_sub"), true)
+						}
 						@cards(h.Featured)
 					</section>
 				}

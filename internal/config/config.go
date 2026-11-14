@@ -67,6 +67,9 @@ type Config struct {
 	FallbackTTL     time.Duration
 	// TOTPKey — ключ AES-256 для секретов TOTP (APP_TOTP_KEY, base64 32 байта); обязателен при APP_ADMIN=true.
 	TOTPKey []byte
+	// ViewKey — HMAC для хеша зрителя в журнале просмотров (APP_VIEW_KEY, base64 32 байта, ADR 0040).
+	// Не обязателен: пусто или не задан — просмотры не записываются, блок «В тренде» идёт в запасной список.
+	ViewKey []byte
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
 	// RateMaxClients — предел числа отслеживаемых IP (память). RateRPS=0 — лимит выключен.
 	RateRPS        float64
@@ -245,6 +248,13 @@ func Load() (Config, error) {
 		c.TOTPKey = k
 	default:
 		return c, fmt.Errorf("config: APP_ADMIN %q: ожидается true или false", v)
+	}
+	if v := strings.TrimSpace(os.Getenv("APP_VIEW_KEY")); v != "" {
+		k, err := base64.StdEncoding.DecodeString(v)
+		if err != nil || len(k) != 32 {
+			return c, fmt.Errorf("config: APP_VIEW_KEY должен быть base64 от 32 случайных байт (openssl rand -base64 32)") // значение не печатаем
+		}
+		c.ViewKey = k
 	}
 	rp, origins := strings.TrimSpace(os.Getenv("APP_WEBAUTHN_RP_ID")), strings.TrimSpace(os.Getenv("APP_WEBAUTHN_ORIGINS"))
 	if rp != "" || origins != "" {

@@ -34,6 +34,7 @@ import (
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
+	"goanime/internal/trending"
 	"goanime/internal/viewer"
 	"goanime/web/view"
 )
@@ -101,7 +102,16 @@ func run() error {
 		}
 		// Оценки (ADR 0031): средняя и «Топ по оценкам» только при флаге ratings (L4, по умолчанию выключен).
 		ratings := fl.Enabled("ratings")
-		deps.Home = home.Service{Q: q, Ratings: ratings}
+		deps.Home = home.Service{Q: q, Ratings: ratings, Trending: fl.Enabled("trending_auto")}
+		if len(cfg.ViewKey) == 32 {
+			deps.ViewKey = cfg.ViewKey
+			deps.Views = trending.Service{Q: q}
+			n := cfg.RateMaxClients
+			if n <= 0 {
+				n = 1024
+			}
+			deps.ViewLimiter = ratelimit.New(1, 20, n, nil)
+		}
 		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}, Ratings: ratings}
 		deps.Pages = catalog.Service{Q: q, Ratings: ratings}
 		// Обратная связь (ADR 0019): маршруты только при флаге feedback; писем не отправляет.

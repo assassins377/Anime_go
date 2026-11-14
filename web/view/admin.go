@@ -110,16 +110,17 @@ type AdminAnimeForm struct {
 	EpTitle    string
 
 	// Этап 4 (ADR 0008).
-	PostersEnabled bool
-	PosterURL      string // "" — постера нет (на сайте заглушка)
-	PosterMax      string // «5 МБ»
-	Featured       string // позиция в «Подборке» ("" — нет)
-	Genres         []Check
-	Studios        []Check
-	Relations      []AdminRelation
-	RelKinds       []Option
-	LinkErrors     map[string]string
-	RelSlug        string
+	PostersEnabled  bool
+	PosterURL       string // "" — постера нет (на сайте заглушка)
+	PosterMax       string // «5 МБ»
+	Featured        string // позиция в «Подборке» ("" — нет); при флаге не используется
+	FeaturedRetired bool   // флаг trending_auto: форма скрыта, позиции сохранены
+	Genres          []Check
+	Studios         []Check
+	Relations       []AdminRelation
+	RelKinds        []Option
+	LinkErrors      map[string]string
+	RelSlug         string
 }
 
 // Check — флажок (жанр/студия тайтла).

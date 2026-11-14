@@ -89,6 +89,9 @@ var expectedAppPrivs = map[string]string{
 	"sequence:comment_reports_id_seq":  "",
 	"sequence:viewer_sanctions_id_seq": "",
 	"sequence:sanction_appeals_id_seq": "",
+	// Просмотры «В тренде» (00031, ADR 0040): сырые события только INSERT/SELECT/DELETE; агрегат + UPDATE (views).
+	"table:anime_view_events": "SELECT,INSERT,DELETE",
+	"table:anime_view_daily":  "SELECT,INSERT,DELETE", // + UPDATE (views)
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {
