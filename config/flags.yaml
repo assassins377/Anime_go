@@ -43,6 +43,13 @@ flags:
     element: "Кнопка «Продолжить» на странице тайтла (прогресс подтверждённого зрителя)"
     exception: docs/adr/0045-watch-progress-flag-exception.md
     exception_until: "2027-02-11"
+  catalog_filters:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0047.
+    default: true
+    element: "Расширенные фильтры каталога (несколько жанров, исключения, студии, диапазон лет)"
+    exception: docs/adr/0047-catalog-filters-flag-exception.md
+    exception_until: "2027-02-11"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

@@ -37,9 +37,17 @@ WHERE a.status = 'published'
   AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
   AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
   AND (sqlc.narg(release)::release_status IS NULL OR a.release_status = sqlc.narg(release)::release_status)
-  AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
+  AND (sqlc.narg(genre_slugs)::text[] IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
+        WHERE ag.anime_id = a.id AND g.slug = ANY (sqlc.narg(genre_slugs)::text[])))
+  AND (sqlc.narg(exclude_slugs)::text[] IS NULL OR NOT EXISTS (
+        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+        WHERE ag.anime_id = a.id AND g.slug = ANY (sqlc.narg(exclude_slugs)::text[])))
+  AND (sqlc.narg(studio_slugs)::text[] IS NULL OR EXISTS (
+        SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
+        WHERE ast.anime_id = a.id AND st.slug = ANY (sqlc.narg(studio_slugs)::text[])))
+  AND (sqlc.narg(year_from)::smallint IS NULL OR a.year >= sqlc.narg(year_from)::smallint)
+  AND (sqlc.narg(year_to)::smallint IS NULL OR a.year <= sqlc.narg(year_to)::smallint)
   -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
   AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text
@@ -70,9 +78,17 @@ WHERE a.status = 'published'
   AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
   AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
   AND (sqlc.narg(release)::release_status IS NULL OR a.release_status = sqlc.narg(release)::release_status)
-  AND (sqlc.narg(genre_slug)::text IS NULL OR EXISTS (
+  AND (sqlc.narg(genre_slugs)::text[] IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = sqlc.narg(genre_slug)::text))
+        WHERE ag.anime_id = a.id AND g.slug = ANY (sqlc.narg(genre_slugs)::text[])))
+  AND (sqlc.narg(exclude_slugs)::text[] IS NULL OR NOT EXISTS (
+        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+        WHERE ag.anime_id = a.id AND g.slug = ANY (sqlc.narg(exclude_slugs)::text[])))
+  AND (sqlc.narg(studio_slugs)::text[] IS NULL OR EXISTS (
+        SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
+        WHERE ast.anime_id = a.id AND st.slug = ANY (sqlc.narg(studio_slugs)::text[])))
+  AND (sqlc.narg(year_from)::smallint IS NULL OR a.year >= sqlc.narg(year_from)::smallint)
+  AND (sqlc.narg(year_to)::smallint IS NULL OR a.year <= sqlc.narg(year_to)::smallint)
   -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
   AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text
@@ -99,6 +115,14 @@ FROM anime
 WHERE status = 'published'
 GROUP BY year
 ORDER BY year DESC;
+
+-- name: ListStudiosWithCounts :many
+SELECT s.slug, s.name, s.name_en, count(a.id) AS anime_count
+FROM studios s
+LEFT JOIN anime_studios ast ON ast.studio_id = s.id
+LEFT JOIN anime a ON a.id = ast.anime_id AND a.status = 'published'
+GROUP BY s.id
+ORDER BY s.name;
 
 -- name: ListKindsWithCounts :many
 SELECT kind, count(*) AS anime_count

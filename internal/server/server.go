@@ -157,6 +157,7 @@ func ViewFlags(f flags.File) view.Flags {
 		Moderation:       f.Enabled("moderation"),
 		TrendingAuto:     f.Enabled("trending_auto"),
 		WatchProgress:    f.Enabled("watch_progress"),
+		CatalogFilters:   f.Enabled("catalog_filters"),
 	}
 }
 
@@ -279,6 +280,7 @@ func New(d Deps) *echo.Echo {
 				return echo.NewHTTPError(http.StatusBadRequest, "")
 			}
 			catalog.ApplySortFlag(&q, vf.Ratings)
+			catalog.ApplyFiltersFlag(&q, vf.CatalogFilters)
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
 			title := lt(c, "page.catalog")
@@ -346,6 +348,7 @@ func New(d Deps) *echo.Echo {
 			return "", pageErr(err)
 		}
 		q.Genre = slug
+		q.Genres = []string{slug}
 		return lt(c, "page.genre", name), nil
 	}))
 	e.GET("/years/:year", listing("/catalog", func(c *echo.Context, q *catalog.Query) (string, error) {
@@ -354,6 +357,7 @@ func New(d Deps) *echo.Echo {
 			return "", notFound
 		}
 		q.Year = y
+		q.YearFrom, q.YearTo = 0, 0
 		return lt(c, "page.year", c.Param("year")), nil
 	}))
 	animePage := withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {

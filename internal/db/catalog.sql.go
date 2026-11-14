@@ -18,29 +18,41 @@ WHERE a.status = 'published'
   AND ($1::anime_kind IS NULL OR a.kind = $1::anime_kind)
   AND ($2::smallint IS NULL OR a.year = $2::smallint)
   AND ($3::release_status IS NULL OR a.release_status = $3::release_status)
-  AND ($4::text IS NULL OR EXISTS (
+  AND ($4::text[] IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = $4::text))
+        WHERE ag.anime_id = a.id AND g.slug = ANY ($4::text[])))
+  AND ($5::text[] IS NULL OR NOT EXISTS (
+        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+        WHERE ag.anime_id = a.id AND g.slug = ANY ($5::text[])))
+  AND ($6::text[] IS NULL OR EXISTS (
+        SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
+        WHERE ast.anime_id = a.id AND st.slug = ANY ($6::text[])))
+  AND ($7::smallint IS NULL OR a.year >= $7::smallint)
+  AND ($8::smallint IS NULL OR a.year <= $8::smallint)
   -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
-  AND ($5::text IS NULL OR a.title ILIKE $5::text
-       OR a.title_en ILIKE $5::text
-       OR (E'\n' || a.alt_titles) ILIKE $6::text
+  AND ($9::text IS NULL OR a.title ILIKE $9::text
+       OR a.title_en ILIKE $9::text
+       OR (E'\n' || a.alt_titles) ILIKE $10::text
        OR EXISTS (
             SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-            WHERE ag.anime_id = a.id AND (g.name ILIKE $5::text OR g.name_en ILIKE $5::text))
+            WHERE ag.anime_id = a.id AND (g.name ILIKE $9::text OR g.name_en ILIKE $9::text))
        OR EXISTS (
             SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
-            WHERE ast.anime_id = a.id AND (st.name ILIKE $5::text OR st.name_en ILIKE $5::text)))
+            WHERE ast.anime_id = a.id AND (st.name ILIKE $9::text OR st.name_en ILIKE $9::text)))
 `
 
 type CountCatalogParams struct {
-	Kind      NullAnimeKind
-	Year      pgtype.Int2
-	Release   NullReleaseStatus
-	GenreSlug pgtype.Text
-	Q         pgtype.Text
-	QAlt      pgtype.Text
+	Kind         NullAnimeKind
+	Year         pgtype.Int2
+	Release      NullReleaseStatus
+	GenreSlugs   []string
+	ExcludeSlugs []string
+	StudioSlugs  []string
+	YearFrom     pgtype.Int2
+	YearTo       pgtype.Int2
+	Q            pgtype.Text
+	QAlt         pgtype.Text
 }
 
 func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int64, error) {
@@ -48,7 +60,11 @@ func (q *Queries) CountCatalog(ctx context.Context, arg CountCatalogParams) (int
 		arg.Kind,
 		arg.Year,
 		arg.Release,
-		arg.GenreSlug,
+		arg.GenreSlugs,
+		arg.ExcludeSlugs,
+		arg.StudioSlugs,
+		arg.YearFrom,
+		arg.YearTo,
 		arg.Q,
 		arg.QAlt,
 	)
@@ -256,45 +272,57 @@ WHERE a.status = 'published'
   AND ($2::anime_kind IS NULL OR a.kind = $2::anime_kind)
   AND ($3::smallint IS NULL OR a.year = $3::smallint)
   AND ($4::release_status IS NULL OR a.release_status = $4::release_status)
-  AND ($5::text IS NULL OR EXISTS (
+  AND ($5::text[] IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = $5::text))
+        WHERE ag.anime_id = a.id AND g.slug = ANY ($5::text[])))
+  AND ($6::text[] IS NULL OR NOT EXISTS (
+        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+        WHERE ag.anime_id = a.id AND g.slug = ANY ($6::text[])))
+  AND ($7::text[] IS NULL OR EXISTS (
+        SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
+        WHERE ast.anime_id = a.id AND st.slug = ANY ($7::text[])))
+  AND ($8::smallint IS NULL OR a.year >= $8::smallint)
+  AND ($9::smallint IS NULL OR a.year <= $9::smallint)
   -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
-  AND ($6::text IS NULL OR a.title ILIKE $6::text
-       OR a.title_en ILIKE $6::text
-       OR (E'\n' || a.alt_titles) ILIKE $7::text
+  AND ($10::text IS NULL OR a.title ILIKE $10::text
+       OR a.title_en ILIKE $10::text
+       OR (E'\n' || a.alt_titles) ILIKE $11::text
        OR EXISTS (
             SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-            WHERE ag.anime_id = a.id AND (g.name ILIKE $6::text OR g.name_en ILIKE $6::text))
+            WHERE ag.anime_id = a.id AND (g.name ILIKE $10::text OR g.name_en ILIKE $10::text))
        OR EXISTS (
             SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
-            WHERE ast.anime_id = a.id AND (st.name ILIKE $6::text OR st.name_en ILIKE $6::text)))
+            WHERE ast.anime_id = a.id AND (st.name ILIKE $10::text OR st.name_en ILIKE $10::text)))
 ORDER BY
   CASE WHEN $1::text = 'year'  THEN a.year  END DESC,
-  CASE WHEN $1::text = 'title' AND NOT $8::bool THEN a.title END ASC,
-  CASE WHEN $1::text = 'title' AND $8::bool THEN COALESCE(NULLIF(btrim(a.title_en), ''), a.title) END ASC,
+  CASE WHEN $1::text = 'title' AND NOT $12::bool THEN a.title END ASC,
+  CASE WHEN $1::text = 'title' AND $12::bool THEN COALESCE(NULLIF(btrim(a.title_en), ''), a.title) END ASC,
   CASE WHEN $1::text = 'rating' THEN
-    CASE WHEN COALESCE(rs.votes, 0) >= $9::int THEN 0 ELSE 1 END
+    CASE WHEN COALESCE(rs.votes, 0) >= $13::int THEN 0 ELSE 1 END
   END ASC,
-  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $9::int THEN rs.avg_score END DESC NULLS LAST,
-  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $9::int THEN rs.votes END DESC NULLS LAST,
+  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $13::int THEN rs.avg_score END DESC NULLS LAST,
+  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $13::int THEN rs.votes END DESC NULLS LAST,
   a.published_at DESC, a.id DESC
-LIMIT $11 OFFSET $10
+LIMIT $15 OFFSET $14
 `
 
 type ListCatalogParams struct {
-	Sort      string
-	Kind      NullAnimeKind
-	Year      pgtype.Int2
-	Release   NullReleaseStatus
-	GenreSlug pgtype.Text
-	Q         pgtype.Text
-	QAlt      pgtype.Text
-	SortEn    bool
-	MinShown  int32
-	Off       int32
-	Lim       int32
+	Sort         string
+	Kind         NullAnimeKind
+	Year         pgtype.Int2
+	Release      NullReleaseStatus
+	GenreSlugs   []string
+	ExcludeSlugs []string
+	StudioSlugs  []string
+	YearFrom     pgtype.Int2
+	YearTo       pgtype.Int2
+	Q            pgtype.Text
+	QAlt         pgtype.Text
+	SortEn       bool
+	MinShown     int32
+	Off          int32
+	Lim          int32
 }
 
 type ListCatalogRow struct {
@@ -319,7 +347,11 @@ func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]Lis
 		arg.Kind,
 		arg.Year,
 		arg.Release,
-		arg.GenreSlug,
+		arg.GenreSlugs,
+		arg.ExcludeSlugs,
+		arg.StudioSlugs,
+		arg.YearFrom,
+		arg.YearTo,
 		arg.Q,
 		arg.QAlt,
 		arg.SortEn,
@@ -726,6 +758,47 @@ func (q *Queries) ListStudiosForAnime(ctx context.Context, animeID int64) ([]Lis
 	for rows.Next() {
 		var i ListStudiosForAnimeRow
 		if err := rows.Scan(&i.Slug, &i.Name, &i.NameEn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudiosWithCounts = `-- name: ListStudiosWithCounts :many
+SELECT s.slug, s.name, s.name_en, count(a.id) AS anime_count
+FROM studios s
+LEFT JOIN anime_studios ast ON ast.studio_id = s.id
+LEFT JOIN anime a ON a.id = ast.anime_id AND a.status = 'published'
+GROUP BY s.id
+ORDER BY s.name
+`
+
+type ListStudiosWithCountsRow struct {
+	Slug       string
+	Name       string
+	NameEn     string
+	AnimeCount int64
+}
+
+func (q *Queries) ListStudiosWithCounts(ctx context.Context) ([]ListStudiosWithCountsRow, error) {
+	rows, err := q.db.Query(ctx, listStudiosWithCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudiosWithCountsRow{}
+	for rows.Next() {
+		var i ListStudiosWithCountsRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.Name,
+			&i.NameEn,
+			&i.AnimeCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

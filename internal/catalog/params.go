@@ -2,7 +2,7 @@
 package catalog
 
 // AllowedParams — allowlist query-параметров каталога и поиска (docs/route-matrix.md).
-var AllowedParams = []string{"q", "genre", "year", "kind", "status", "sort", "page"}
+var AllowedParams = []string{"q", "genre", "exclude", "studio", "year", "year_from", "year_to", "kind", "status", "sort", "page"}
 
 // SortRating — сортировка «По оценкам» (ADR 0031). В интерфейсе только при флаге ratings.
 const SortRating = "rating"
@@ -26,4 +26,6 @@ const (
 	MaxQueryLen = 100
 	MinYear     = 1950
 	MaxYear     = 2100
+	// MaxFilterValues — сколько значений можно передать в genre, exclude и studio (каждое).
+	MaxFilterValues = 10
 )

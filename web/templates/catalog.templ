@@ -17,23 +17,82 @@ templ Catalog(p view.Page, c view.CatalogPage) {
 						<legend><label for="f-q">{ msg(ctx, "catalog.q") }</label></legend>
 						<input id="f-q" name="q" type="search" maxlength="100" value={ c.Q } placeholder={ msg(ctx, "catalog.q") }/>
 					</fieldset>
-					<fieldset>
-						<legend>{ msg(ctx, "home.genres") }</legend>
-						<label><input type="radio" name="genre" value="" checked?={ !anySelected(c.GenreOptions) }/> { msg(ctx, "articles.all") }</label>
-						for _, o := range c.GenreOptions {
-							<label><input type="radio" name="genre" value={ o.Value } checked?={ o.Selected }/> { o.Label }</label>
+					if p.Flags.CatalogFilters {
+						<fieldset>
+							<legend>{ msg(ctx, "home.genres") }</legend>
+							<div class="filter-list">
+								for _, o := range c.GenreOptions {
+									<label><input type="checkbox" name="genre" value={ o.Value } checked?={ o.Selected }/> { o.Label }</label>
+								}
+							</div>
+						</fieldset>
+						<fieldset>
+							<legend>{ msg(ctx, "catalog.exclude") }</legend>
+							<div class="filter-list">
+								for _, o := range c.ExcludeOptions {
+									<label><input type="checkbox" name="exclude" value={ o.Value } checked?={ o.Selected }/> { o.Label }</label>
+								}
+							</div>
+						</fieldset>
+						<fieldset>
+							<legend>{ msg(ctx, "catalog.studios") }</legend>
+							<div class="filter-list">
+								for _, o := range c.StudioOptions {
+									<label><input type="checkbox" name="studio" value={ o.Value } checked?={ o.Selected }/> { o.Label }</label>
+								}
+							</div>
+						</fieldset>
+						if !anySelected(c.YearOptions) {
+							<fieldset>
+								<legend>{ msg(ctx, "home.years") }</legend>
+								<div class="filter-years">
+									<label for="f-year-from">{ msg(ctx, "catalog.year_from") }</label>
+									<select id="f-year-from" name="year_from">
+										<option value="">{ msg(ctx, "catalog.any") }</option>
+										for _, o := range c.YearFromOptions {
+											<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+										}
+									</select>
+									<label for="f-year-to">{ msg(ctx, "catalog.year_to") }</label>
+									<select id="f-year-to" name="year_to">
+										<option value="">{ msg(ctx, "catalog.any") }</option>
+										for _, o := range c.YearToOptions {
+											<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+										}
+									</select>
+								</div>
+							</fieldset>
+						} else {
+							<fieldset>
+								<legend>{ msg(ctx, "home.years") }</legend>
+								<label class="sr" for="f-year">{ msg(ctx, "catalog.year") }</label>
+								<select id="f-year" name="year">
+									<option value="">{ msg(ctx, "articles.all") }</option>
+									for _, o := range c.YearOptions {
+										<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+									}
+								</select>
+							</fieldset>
 						}
-					</fieldset>
-					<fieldset>
-						<legend>{ msg(ctx, "home.years") }</legend>
-						<label class="sr" for="f-year">{ msg(ctx, "catalog.year") }</label>
-						<select id="f-year" name="year">
-							<option value="">{ msg(ctx, "articles.all") }</option>
-							for _, o := range c.YearOptions {
-								<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+					} else {
+						<fieldset>
+							<legend>{ msg(ctx, "home.genres") }</legend>
+							<label><input type="radio" name="genre" value="" checked?={ !anySelected(c.GenreOptions) }/> { msg(ctx, "articles.all") }</label>
+							for _, o := range c.GenreOptions {
+								<label><input type="radio" name="genre" value={ o.Value } checked?={ o.Selected }/> { o.Label }</label>
 							}
-						</select>
-					</fieldset>
+						</fieldset>
+						<fieldset>
+							<legend>{ msg(ctx, "home.years") }</legend>
+							<label class="sr" for="f-year">{ msg(ctx, "catalog.year") }</label>
+							<select id="f-year" name="year">
+								<option value="">{ msg(ctx, "articles.all") }</option>
+								for _, o := range c.YearOptions {
+									<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+								}
+							</select>
+						</fieldset>
+					}
 					<fieldset>
 						<legend>{ msg(ctx, "catalog.kind") }</legend>
 						<label><input type="radio" name="kind" value="" checked?={ !anySelected(c.KindOptions) }/> { msg(ctx, "articles.all") }</label>

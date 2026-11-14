@@ -26,6 +26,7 @@ type Flags struct {
 	Moderation       bool // L4: жалобы, санкции, апелляции (ADR 0036)
 	TrendingAuto     bool // L4: автоматический «В тренде» (ADR 0040)
 	WatchProgress    bool // L3: кнопка «Продолжить» на странице тайтла (ADR 0044)
+	CatalogFilters   bool // L3: расширенные фильтры каталога (ADR 0046)
 }
 
 // Card — карточка тайтла.
@@ -307,10 +308,12 @@ type Option struct {
 
 // Listing — данные из БД для страницы каталога/поиска.
 type Listing struct {
-	Cards        []Card
-	Total        int
-	GenreOptions []Option
-	YearOptions  []Option
+	Cards          []Card
+	Total          int
+	GenreOptions   []Option
+	YearOptions    []Option
+	StudioOptions  []Option
+	ExcludeOptions []Option
 }
 
 // PageLink — ссылка пагинации.
@@ -323,17 +326,19 @@ type PageLink struct {
 // CatalogPage — всё для шаблона каталога/поиска.
 type CatalogPage struct {
 	Listing
-	Action        string // /catalog или /search
-	Heading       string
-	Lead          string // подпись под заголовком (только /search)
-	Q             string
-	Searched      bool // /search: был ли запрос
-	KindOptions   []Option
-	StatusOptions []Option
-	SortOptions   []Option
-	Pages         []PageLink
-	Page          int
-	TotalPages    int
+	Action          string // /catalog или /search
+	Heading         string
+	Lead            string // подпись под заголовком (только /search)
+	Q               string
+	Searched        bool // /search: был ли запрос
+	KindOptions     []Option
+	StatusOptions   []Option
+	SortOptions     []Option
+	YearFromOptions []Option
+	YearToOptions   []Option
+	Pages           []PageLink
+	Page            int
+	TotalPages      int
 }
 
 // Named — slug + имя (жанр, студия).

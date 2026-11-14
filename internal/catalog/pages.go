@@ -27,6 +27,9 @@ func ValidAnimeSlug(s string) bool { return len(s) <= 128 && animeSlugRe.MatchSt
 // ValidGenreSlug — формат slug жанра (до 64 символов).
 func ValidGenreSlug(s string) bool { return len(s) <= 64 && genreRe.MatchString(s) }
 
+// ValidStudioSlug — формат slug студии (до 64 символов, как у жанра).
+func ValidStudioSlug(s string) bool { return ValidGenreSlug(s) }
+
 // ParseIntStrict — только десятичные цифры (без знака, пробелов, ведущих нулей) в диапазоне [lo, hi].
 func ParseIntStrict(s string, lo, hi int) (int, bool) {
 	if s == "" || len(s) > 6 || (len(s) > 1 && s[0] == '0') {

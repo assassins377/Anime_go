@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"goanime/internal/catalog"
+	"goanime/internal/flags"
 	"goanime/web/view"
 )
 
@@ -23,8 +24,14 @@ func (f fakeCatalog) List(_ context.Context, q catalog.Query) (view.Listing, err
 		*f.got = q
 	}
 	cards := []view.Card{{Slug: "orbit", Title: "Орбита <b>", KindLabel: "OVA", Year: 2025, AgeRating: "18+", CoverURL: view.CoverURL(3)}}
-	return view.Listing{Cards: cards, Total: f.total, GenreOptions: []view.Option{{Value: "drama", Label: "Драма"}}}, f.err
+	return view.Listing{Cards: cards, Total: f.total,
+		GenreOptions:   []view.Option{{Value: "drama", Label: "Драма"}, {Value: "comedy", Label: "Комедия"}},
+		ExcludeOptions: []view.Option{{Value: "drama", Label: "Драма"}, {Value: "comedy", Label: "Комедия"}},
+		StudioOptions:  []view.Option{{Value: "madhouse", Label: "Madhouse"}},
+	}, f.err
 }
+
+var catalogFiltersOnFlags = flags.File{CurrentLevel: "L1", Flags: map[string]flags.Flag{"catalog_filters": {Level: "L3", Default: true}}}
 
 func req(t *testing.T, d Deps, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -54,7 +61,7 @@ func TestCatalogFiltersPassedAndPaged(t *testing.T) {
 }
 
 func TestCatalogBadParams400(t *testing.T) {
-	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=popular", "/catalog?kind=x", "/catalog?status=x", "/search?q=a&status=finished", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2"} {
+	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=popular", "/catalog?kind=x", "/catalog?status=x", "/search?q=a&status=finished", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2", "/catalog?genre=drama&exclude=drama", "/catalog?year=2020&year_from=2010", "/catalog?year_from=2020&year_to=2010", "/catalog?studio=Drama", "/catalog?year_from=1949"} {
 		if c := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodGet, p).Code; c != http.StatusBadRequest {
 			t.Errorf("%s: %d", p, c)
 		}
@@ -144,5 +151,51 @@ func TestSearchPageHeaderAndNav(t *testing.T) {
 	}
 	if strings.Contains(c, `class="catalog-lead"`) {
 		t.Error("подпись поиска протекла в каталог")
+	}
+}
+
+func TestCatalogAdvancedFiltersPassedAndPaged(t *testing.T) {
+	var got catalog.Query
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 100}, Flags: catalogFiltersOnFlags}, http.MethodGet,
+		"/catalog?genre=drama&genre=comedy&exclude=slice-of-life&studio=madhouse&year_from=2010&year_to=2022&kind=tv&status=completed&sort=year&page=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if len(got.Genres) != 2 || got.Genres[0] != "drama" || got.Genres[1] != "comedy" || got.Genre != "" ||
+		len(got.Exclude) != 1 || got.Exclude[0] != "slice-of-life" || len(got.Studios) != 1 || got.Studios[0] != "madhouse" ||
+		got.YearFrom != 2010 || got.YearTo != 2022 || got.Kind != "tv" || got.Status != "completed" || got.Sort != "year" || got.Page != 2 {
+		t.Fatalf("%+v", got)
+	}
+	b := rec.Body.String()
+	for _, w := range []string{"Исключить жанры", "Студии", "Год от", "Год до", `name="exclude"`, `name="studio"`, `name="year_from"`, `name="year_to"`,
+		`type="checkbox"`, "genre=drama", "genre=comedy", "exclude=slice-of-life", "studio=madhouse", "year_from=2010", "year_to=2022",
+		"status=completed", "page=3", `method="get"`, `for="filters-open"`, `id="filters-open"`} {
+		if !strings.Contains(b, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	if strings.Contains(b, `type="radio" name="genre"`) || strings.Contains(b, "rating") {
+		t.Error("при расширенных фильтрах не должно быть радио жанра и подстроки rating")
+	}
+}
+
+func TestCatalogAdvancedFiltersFlagOff(t *testing.T) {
+	var got catalog.Query
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 100}}, http.MethodGet,
+		"/catalog?genre=drama&genre=comedy&exclude=slice-of-life&studio=madhouse&year_from=2010&year_to=2022&kind=tv")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if got.Genre != "drama" || len(got.Genres) != 1 || got.Exclude != nil || got.Studios != nil || got.YearFrom != 0 || got.YearTo != 0 || got.Kind != "tv" {
+		t.Fatalf("флаг выкл: %+v", got)
+	}
+	b := rec.Body.String()
+	for _, w := range []string{"Исключить жанры", "Студии", "Год от", "Год до", "exclude=", "studio=", "year_from=", "year_to=", "genre=comedy", `type="checkbox" name="genre"`} {
+		if strings.Contains(b, w) {
+			t.Errorf("при выключенном флаге протекло %q", w)
+		}
+	}
+	if !strings.Contains(b, `type="radio" name="genre"`) || !strings.Contains(b, "genre=drama") || !strings.Contains(b, "kind=tv") {
+		t.Error("одиночные фильтры и радио должны остаться")
 	}
 }
