@@ -26,7 +26,7 @@ import (
 func (f *fakeAdminCatalog) Terms(_ context.Context, k manage.TermKind) ([]manage.Term, error) {
 	return f.terms[k], nil
 }
-func (f *fakeAdminCatalog) CreateTerm(_ context.Context, a manage.Actor, k manage.TermKind, slug, name string) (int64, error) {
+func (f *fakeAdminCatalog) CreateTerm(_ context.Context, a manage.Actor, k manage.TermKind, slug, name, nameEn string) (int64, error) {
 	if name == "" {
 		return 0, manage.Invalid{"name": "Название: от 1 до 64 символов."}
 	}
@@ -36,11 +36,11 @@ func (f *fakeAdminCatalog) CreateTerm(_ context.Context, a manage.Actor, k manag
 		}
 	}
 	f.n++
-	f.terms[k] = append(f.terms[k], manage.Term{ID: f.n, Slug: slug, Name: name})
+	f.terms[k] = append(f.terms[k], manage.Term{ID: f.n, Slug: slug, Name: name, NameEn: nameEn})
 	f.audit(a, string(k)+".create", f.n)
 	return f.n, nil
 }
-func (f *fakeAdminCatalog) RenameTerm(_ context.Context, a manage.Actor, k manage.TermKind, id int64, name string) error {
+func (f *fakeAdminCatalog) RenameTerm(_ context.Context, a manage.Actor, k manage.TermKind, id int64, name, nameEn string) error {
 	for i, t := range f.terms[k] {
 		if t.ID == id {
 			if name == "" {

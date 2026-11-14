@@ -103,7 +103,7 @@ func (s Service) List(ctx context.Context, f ListFilter) (view.ArticleList, erro
 	}
 	out := view.ArticleList{Total: int(n), Page: f.Page, Year: f.Year, AnimeSlug: slug}
 	for _, r := range rows {
-		it := view.ArticleItem{Slug: r.Slug, Title: r.Title, Lead: r.Lead, Date: FormatDate(r.PublishedAt.Time), DateISO: r.PublishedAt.Time.UTC().Format("2006-01-02")}
+		it := view.ArticleItem{Slug: r.Slug, Title: i18n.PickContent(ctx, r.Title, r.TitleEn), Lead: i18n.PickContent(ctx, r.Lead, r.LeadEn), Date: FormatDate(r.PublishedAt.Time), DateISO: r.PublishedAt.Time.UTC().Format("2006-01-02")}
 		if r.AnimeSlug.Valid && r.AnimeSlug.String != "" {
 			it.AnimeSlug, it.AnimeTitle = r.AnimeSlug.String, i18n.Pick(ctx, r.AnimeTitle.String, r.AnimeTitleEn.String)
 		}
@@ -122,7 +122,7 @@ func (s Service) List(ctx context.Context, f ListFilter) (view.ArticleList, erro
 		return out, err
 	}
 	for _, t := range titles {
-		out.TitleOptions = append(out.TitleOptions, view.Option{Value: t.Slug, Label: t.Title, Selected: t.Slug == slug})
+		out.TitleOptions = append(out.TitleOptions, view.Option{Value: t.Slug, Label: i18n.Pick(ctx, t.Title, t.TitleEn), Selected: t.Slug == slug})
 	}
 	if int(n) > f.Page*PageSize {
 		out.NextPage = f.Page + 1
@@ -143,7 +143,7 @@ func (s Service) Get(ctx context.Context, slug string, userID int64) (view.Artic
 		return view.ArticlePage{}, err
 	}
 	p := view.ArticlePage{
-		Slug: r.Slug, Title: r.Title, Lead: r.Lead, BodyHTML: RenderMarkdown(r.Body),
+		Slug: r.Slug, Title: i18n.PickContent(ctx, r.Title, r.TitleEn), Lead: i18n.PickContent(ctx, r.Lead, r.LeadEn), BodyHTML: RenderMarkdown(i18n.PickContent(ctx, r.Body, r.BodyEn)),
 		Date: FormatDate(r.PublishedAt.Time), DateISO: r.PublishedAt.Time.UTC().Format("2006-01-02"),
 	}
 	if r.UpdatedAt.Time.After(r.PublishedAt.Time.Add(time.Minute)) {
@@ -254,7 +254,7 @@ func (s Service) AddComment(ctx context.Context, slug string, userID int64, ip, 
 	if err := s.muted(ctx, userID); err != nil {
 		return 0, err
 	}
-	body, err := cleanComment(body)
+	body, err := cleanComment(ctx, body)
 	if err != nil {
 		return 0, err
 	}
@@ -290,7 +290,7 @@ func (s Service) EditComment(ctx context.Context, slug string, userID, commentID
 	if err := s.muted(ctx, userID); err != nil {
 		return err
 	}
-	body, err := cleanComment(body)
+	body, err := cleanComment(ctx, body)
 	if err != nil {
 		return err
 	}
@@ -407,25 +407,25 @@ func (s Service) Bookmarks(ctx context.Context, userID int64) ([]view.ArticleIte
 	}
 	var out []view.ArticleItem
 	for _, r := range rows {
-		out = append(out, view.ArticleItem{Slug: r.Slug, Title: r.Title, Lead: r.Lead, Date: FormatDate(r.PublishedAt.Time), DateISO: r.PublishedAt.Time.UTC().Format("2006-01-02")})
+		out = append(out, view.ArticleItem{Slug: r.Slug, Title: i18n.PickContent(ctx, r.Title, r.TitleEn), Lead: i18n.PickContent(ctx, r.Lead, r.LeadEn), Date: FormatDate(r.PublishedAt.Time), DateISO: r.PublishedAt.Time.UTC().Format("2006-01-02")})
 	}
 	return out, nil
 }
 
-func cleanComment(s string) (string, error) {
+func cleanComment(ctx context.Context, s string) (string, error) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.TrimSpace(s)
 	if strings.ContainsRune(s, 0) || !utf8.ValidString(s) {
-		return "", Invalid{"body": "Проверьте текст комментария."}
+		return "", Invalid{"body": i18n.T(ctx, "error.comment_article_body")}
 	}
 	for _, r := range s {
 		if r < 32 && r != '\n' && r != '\t' {
-			return "", Invalid{"body": "Проверьте текст комментария."}
+			return "", Invalid{"body": i18n.T(ctx, "error.comment_article_body")}
 		}
 	}
 	n := utf8.RuneCountInString(s)
 	if n < CommentMin || n > CommentMax {
-		return "", Invalid{"body": fmt.Sprintf("Текст: от %d до %d символов.", CommentMin, CommentMax)}
+		return "", Invalid{"body": i18n.T(ctx, "error.comment_body_len", CommentMin, CommentMax)}
 	}
 	return s, nil
 }

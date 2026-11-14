@@ -163,3 +163,16 @@ DELETE FROM viewer_password_resets WHERE expires_at < now() - interval '1 day';
 
 -- name: DeleteStaleViewerEmailConfirms :execrows
 DELETE FROM viewer_email_confirmations WHERE expires_at < now() - interval '1 day';
+
+-- Предпочитаемый язык писем (ADR 0042).
+-- name: GetViewerLocaleByID :one
+SELECT locale FROM viewer_users WHERE id = $1;
+
+-- name: GetViewerLocaleByEmail :one
+SELECT locale FROM viewer_users WHERE email = $1;
+
+-- name: SetViewerLocaleByID :execrows
+UPDATE viewer_users SET locale = sqlc.arg(locale) WHERE id = sqlc.arg(id) AND locale <> sqlc.arg(locale);
+
+-- name: SetViewerLocaleByEmail :execrows
+UPDATE viewer_users SET locale = sqlc.arg(locale) WHERE email = sqlc.arg(email) AND locale <> sqlc.arg(locale);

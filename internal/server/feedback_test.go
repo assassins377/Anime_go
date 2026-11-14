@@ -30,8 +30,8 @@ func newFakeFeedback() *fakeFeedback {
 	return &fakeFeedback{viewerOf: map[string]int64{}, limit: feedback.SubmitLimit, sent: map[string]int{}}
 }
 
-func (f *fakeFeedback) Submit(_ context.Context, in feedback.Input, viewerID int64, ip string) (string, error) {
-	v, err := in.Validate()
+func (f *fakeFeedback) Submit(ctx context.Context, in feedback.Input, viewerID int64, ip string) (string, error) {
+	v, err := in.Validate(ctx)
 	if err != nil {
 		return "", err
 	}

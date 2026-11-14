@@ -45,18 +45,18 @@ func TestAdminStage4AsAppRole(t *testing.T) {
 		return id
 	}
 	a, b := mk("show-a"), mk("show-b")
-	g, err := svc.CreateTerm(ctx, who, manage.Genre, "drama", "Драма")
+	g, err := svc.CreateTerm(ctx, who, manage.Genre, "drama", "Драма", "")
 	if err != nil {
 		t.Fatalf("жанр: %v", err)
 	}
-	if _, err := svc.CreateTerm(ctx, who, manage.Genre, "drama", "x"); !errors.Is(err, manage.ErrConflict) {
+	if _, err := svc.CreateTerm(ctx, who, manage.Genre, "drama", "x", ""); !errors.Is(err, manage.ErrConflict) {
 		t.Fatalf("дубль: %v", err)
 	}
-	st, err := svc.CreateTerm(ctx, who, manage.Studio, "mappa", "MAPPA")
+	st, err := svc.CreateTerm(ctx, who, manage.Studio, "mappa", "MAPPA", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RenameTerm(ctx, who, manage.Genre, g, "Драма 2"); err != nil {
+	if err := svc.RenameTerm(ctx, who, manage.Genre, g, "Драма 2", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.SetTerms(ctx, who, a, []int64{g, g}, []int64{st}); err != nil {

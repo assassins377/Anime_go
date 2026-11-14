@@ -1,6 +1,7 @@
 package comment
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -8,17 +9,17 @@ import (
 )
 
 func TestClean(t *testing.T) {
-	if _, err := Clean("ab"); err == nil {
+	if _, err := Clean(context.Background(), "ab"); err == nil {
 		t.Fatal("короткий текст принят")
 	}
-	if _, err := Clean(strings.Repeat("я", Max+1)); err == nil {
+	if _, err := Clean(context.Background(), strings.Repeat("я", Max+1)); err == nil {
 		t.Fatal("длинный текст принят")
 	}
-	s, err := Clean("  привет\r\nмир  ")
+	s, err := Clean(context.Background(), "  привет\r\nмир  ")
 	if err != nil || s != "привет\nмир" {
 		t.Fatalf("нормализация: %q %v", s, err)
 	}
-	if _, err := Clean("ok\x00x"); err == nil {
+	if _, err := Clean(context.Background(), "ok\x00x"); err == nil {
 		t.Fatal("нулевой байт принят")
 	}
 }
@@ -45,7 +46,7 @@ func TestAuthorNoEmail(t *testing.T) {
 }
 
 func TestXSSCleanKeepsText(t *testing.T) {
-	s, err := Clean(`<script>alert(1)</script>`)
+	s, err := Clean(context.Background(), `<script>alert(1)</script>`)
 	if err != nil {
 		t.Fatal(err)
 	}

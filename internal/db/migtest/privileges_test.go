@@ -22,11 +22,11 @@ var expectedAppPrivs = map[string]string{
 	"table:anime_genres":               "SELECT,INSERT,DELETE",
 	"table:anime_relations":            "SELECT,INSERT,DELETE",
 	"table:anime_studios":              "SELECT,INSERT,DELETE",
-	"table:episodes":                   "SELECT,INSERT,DELETE", // + UPDATE (number, title, status, published_at, updated_at)
+	"table:episodes":                   "SELECT,INSERT,DELETE", // + UPDATE (number, title, title_en — 00032, status, published_at, updated_at)
 	"table:admin_audit_log":            "SELECT,INSERT",        // только дополняется (00010): UPDATE/DELETE/TRUNCATE запрещены правами и триггером
 	"sequence:admin_audit_log_id_seq":  "",
-	"table:genres":                     "SELECT,INSERT,DELETE",
-	"table:studios":                    "SELECT,INSERT,DELETE",
+	"table:genres":                     "SELECT,INSERT,DELETE", // + UPDATE (name, name_en — 00032; slug неизменен)
+	"table:studios":                    "SELECT,INSERT,DELETE", // + UPDATE (name, name_en — 00032; slug неизменен)
 	"table:goose_db_version":           "",
 	"table:admin_users":                "SELECT",
 	"table:admin_sessions":             "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at) — по колонкам, см. TestAdminAuthAsAppRole
@@ -43,7 +43,7 @@ var expectedAppPrivs = map[string]string{
 	"sequence:media_sources_id_seq":    "",
 	"sequence:media_jobs_id_seq":       "",
 	// Аккаунты зрителей (00015, ADR 0014): UPDATE только по колонкам, DELETE — только CLI-уборка под мигратором.
-	"table:viewer_users":               "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017; email_confirmed_at — 00019; remember_progress, show_continue_watching — 00025)
+	"table:viewer_users":               "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017; email_confirmed_at — 00019; remember_progress, show_continue_watching — 00025; locale — 00032)
 	"table:viewer_sessions":            "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at)
 	"table:viewer_invites":             "SELECT,INSERT", // + UPDATE (used_at, revoked_at, user_id)
 	"table:viewer_password_resets":     "SELECT,INSERT", // + UPDATE (used_at)
@@ -72,7 +72,7 @@ var expectedAppPrivs = map[string]string{
 	"table:anime_ratings": "SELECT,INSERT,DELETE",
 	// Статьи (00028, ADR 0034): статьи без DELETE (архив); правки только INSERT; комментарии без DELETE (мягкое удаление колонками);
 	// лайки и закладки — своя строка INSERT/DELETE.
-	"table:articles":                    "SELECT,INSERT", // + UPDATE (slug, title, lead, body, anime_id, status, published_at, updated_at)
+	"table:articles":                    "SELECT,INSERT", // + UPDATE (slug, title, title_en, lead, lead_en, body, body_en, anime_id, status, published_at, updated_at — EN fields 00032)
 	"table:article_revisions":           "SELECT,INSERT",
 	"table:article_comments":            "SELECT,INSERT", // + UPDATE (body, hidden_*, deleted_at, reported_*, updated_at, edited_at)
 	"table:article_likes":               "SELECT,INSERT,DELETE",

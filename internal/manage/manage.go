@@ -101,7 +101,7 @@ func altTitles(raw, title string) (string, bool) {
 
 // EpisodeInput — поля формы эпизода.
 type EpisodeInput struct {
-	Number, Title string
+	Number, Title, TitleEn string
 }
 
 var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -186,7 +186,7 @@ func (in_ AnimeInput) validate(create bool) (db.AdminCreateAnimeParams, error) {
 	return p, nil
 }
 
-func (in_ EpisodeInput) validate() (int32, string, error) {
+func (in_ EpisodeInput) validate() (int32, string, string, error) {
 	bad := Invalid{}
 	n, err := strconv.Atoi(strings.TrimSpace(in_.Number))
 	if err != nil || n < 1 || n > 10000 {
@@ -196,10 +196,14 @@ func (in_ EpisodeInput) validate() (int32, string, error) {
 	if !ok || runes(t) > 256 {
 		bad["title"] = "Название: до 256 символов."
 	}
-	if len(bad) > 0 {
-		return 0, "", bad
+	te, ok := clean(in_.TitleEn, false)
+	if !ok || runes(te) > 256 {
+		bad["title_en"] = "Название (EN): до 256 символов."
 	}
-	return int32(n), t, nil
+	if len(bad) > 0 {
+		return 0, "", "", bad
+	}
+	return int32(n), t, te, nil
 }
 
 func mapErr(err error) error {
@@ -400,7 +404,7 @@ func (s Service) Episode(ctx context.Context, id int64) (db.AdminGetEpisodeRow, 
 
 // CreateEpisode добавляет черновик эпизода к существующему тайтлу.
 func (s Service) CreateEpisode(ctx context.Context, a Actor, animeID int64, in_ EpisodeInput) (int64, error) {
-	n, t, err := in_.validate()
+	n, t, te, err := in_.validate()
 	if err != nil {
 		return 0, err
 	}
@@ -409,7 +413,7 @@ func (s Service) CreateEpisode(ctx context.Context, a Actor, animeID int64, in_ 
 		if _, err := q.AdminGetAnime(ctx, animeID); err != nil {
 			return err
 		}
-		if id, err = q.AdminCreateEpisode(ctx, db.AdminCreateEpisodeParams{AnimeID: animeID, Number: n, Title: t}); err != nil {
+		if id, err = q.AdminCreateEpisode(ctx, db.AdminCreateEpisodeParams{AnimeID: animeID, Number: n, Title: t, TitleEn: te}); err != nil {
 			return err
 		}
 		return audit(ctx, q, a, "episode.create", "episode", id, map[string]any{"anime_id": animeID, "number": n})
@@ -419,7 +423,7 @@ func (s Service) CreateEpisode(ctx context.Context, a Actor, animeID int64, in_ 
 
 // UpdateEpisode меняет номер и название.
 func (s Service) UpdateEpisode(ctx context.Context, a Actor, id int64, in_ EpisodeInput) error {
-	n, t, err := in_.validate()
+	n, t, te, err := in_.validate()
 	if err != nil {
 		return err
 	}
@@ -428,13 +432,13 @@ func (s Service) UpdateEpisode(ctx context.Context, a Actor, id int64, in_ Episo
 		if err != nil {
 			return err
 		}
-		if old.Number == n && old.Title == t {
+		if old.Number == n && old.Title == t && old.TitleEn == te {
 			return nil
 		}
-		if _, err := q.AdminUpdateEpisode(ctx, db.AdminUpdateEpisodeParams{ID: id, Number: n, Title: t}); err != nil {
+		if _, err := q.AdminUpdateEpisode(ctx, db.AdminUpdateEpisodeParams{ID: id, Number: n, Title: t, TitleEn: te}); err != nil {
 			return err
 		}
-		return audit(ctx, q, a, "episode.update", "episode", id, map[string]any{"anime_id": old.AnimeID, "number_old": old.Number, "number": n, "title_changed": old.Title != t})
+		return audit(ctx, q, a, "episode.update", "episode", id, map[string]any{"anime_id": old.AnimeID, "number_old": old.Number, "number": n, "title_changed": old.Title != t, "title_en_changed": old.TitleEn != te})
 	})
 }
 

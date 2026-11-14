@@ -37,6 +37,7 @@ func isFK(err error) bool {
 type Term struct {
 	ID         int64
 	Slug, Name string
+	NameEn     string
 	Uses       int
 }
 
@@ -55,7 +56,7 @@ func (k TermKind) maxName() int {
 	return 128
 }
 
-func validTerm(k TermKind, slug, name string, create bool) (string, string, error) {
+func validTerm(k TermKind, slug, name, nameEn string, create bool) (string, string, string, error) {
 	bad := Invalid{}
 	slug = strings.ToLower(strings.TrimSpace(slug))
 	if create && (!slugRe.MatchString(slug) || len(slug) > 64) {
@@ -65,10 +66,14 @@ func validTerm(k TermKind, slug, name string, create bool) (string, string, erro
 	if !ok || runes(n) < 1 || runes(n) > k.maxName() {
 		bad["name"] = "Название: от 1 до " + strconv.Itoa(k.maxName()) + " символов."
 	}
-	if len(bad) > 0 {
-		return "", "", bad
+	ne, ok := clean(nameEn, false)
+	if !ok || runes(ne) > k.maxName() {
+		bad["name_en"] = "Название (EN): до " + strconv.Itoa(k.maxName()) + " символов."
 	}
-	return slug, n, nil
+	if len(bad) > 0 {
+		return "", "", "", bad
+	}
+	return slug, n, ne, nil
 }
 
 // Terms — все жанры или студии с числом тайтлов.
@@ -78,55 +83,55 @@ func (s Service) Terms(ctx context.Context, k TermKind) ([]Term, error) {
 	if k == Genre {
 		rows, err := q.AdminListGenres(ctx)
 		for _, r := range rows {
-			out = append(out, Term{r.ID, r.Slug, r.Name, int(r.Uses)})
+			out = append(out, Term{ID: r.ID, Slug: r.Slug, Name: r.Name, NameEn: r.NameEn, Uses: int(r.Uses)})
 		}
 		return out, err
 	}
 	rows, err := q.AdminListStudios(ctx)
 	for _, r := range rows {
-		out = append(out, Term{r.ID, r.Slug, r.Name, int(r.Uses)})
+		out = append(out, Term{ID: r.ID, Slug: r.Slug, Name: r.Name, NameEn: r.NameEn, Uses: int(r.Uses)})
 	}
 	return out, err
 }
 
 // CreateTerm добавляет жанр или студию.
-func (s Service) CreateTerm(ctx context.Context, a Actor, k TermKind, slug, name string) (int64, error) {
-	slug, name, err := validTerm(k, slug, name, true)
+func (s Service) CreateTerm(ctx context.Context, a Actor, k TermKind, slug, name, nameEn string) (int64, error) {
+	slug, name, nameEn, err := validTerm(k, slug, name, nameEn, true)
 	if err != nil {
 		return 0, err
 	}
 	var id int64
 	err = s.tx(ctx, func(q *db.Queries) error {
 		if k == Genre {
-			id, err = q.AdminCreateGenre(ctx, db.AdminCreateGenreParams{Slug: slug, Name: name})
+			id, err = q.AdminCreateGenre(ctx, db.AdminCreateGenreParams{Slug: slug, Name: name, NameEn: nameEn})
 		} else {
-			id, err = q.AdminCreateStudio(ctx, db.AdminCreateStudioParams{Slug: slug, Name: name})
+			id, err = q.AdminCreateStudio(ctx, db.AdminCreateStudioParams{Slug: slug, Name: name, NameEn: nameEn})
 		}
 		if err != nil {
 			return err
 		}
-		return audit(ctx, q, a, string(k)+".create", string(k), id, map[string]any{"slug": slug, "name": name})
+		return audit(ctx, q, a, string(k)+".create", string(k), id, map[string]any{"slug": slug, "name": name, "name_en": nameEn})
 	})
 	return id, err
 }
 
 // RenameTerm меняет название (слаг неизменен).
-func (s Service) RenameTerm(ctx context.Context, a Actor, k TermKind, id int64, name string) error {
-	_, name, err := validTerm(k, "", name, false)
+func (s Service) RenameTerm(ctx context.Context, a Actor, k TermKind, id int64, name, nameEn string) error {
+	_, name, nameEn, err := validTerm(k, "", name, nameEn, false)
 	if err != nil {
 		return err
 	}
 	return s.tx(ctx, func(q *db.Queries) error {
 		var slug string
 		if k == Genre {
-			slug, err = q.AdminRenameGenre(ctx, db.AdminRenameGenreParams{ID: id, Name: name})
+			slug, err = q.AdminRenameGenre(ctx, db.AdminRenameGenreParams{ID: id, Name: name, NameEn: nameEn})
 		} else {
-			slug, err = q.AdminRenameStudio(ctx, db.AdminRenameStudioParams{ID: id, Name: name})
+			slug, err = q.AdminRenameStudio(ctx, db.AdminRenameStudioParams{ID: id, Name: name, NameEn: nameEn})
 		}
 		if err != nil {
 			return err
 		}
-		return audit(ctx, q, a, string(k)+".update", string(k), id, map[string]any{"slug": slug, "name": name})
+		return audit(ctx, q, a, string(k)+".update", string(k), id, map[string]any{"slug": slug, "name": name, "name_en": nameEn})
 	})
 }
 

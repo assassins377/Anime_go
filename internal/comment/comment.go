@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/i18n"
 	"goanime/web/view"
 )
 
@@ -153,7 +154,7 @@ func (s Service) Add(ctx context.Context, slug string, number, userID int64, cou
 	if err := s.muted(ctx, userID); err != nil {
 		return 0, err
 	}
-	body, err := Clean(body)
+	body, err := Clean(ctx, body)
 	if err != nil {
 		return 0, err
 	}
@@ -189,7 +190,7 @@ func (s Service) Edit(ctx context.Context, slug string, number, userID, commentI
 	if err := s.muted(ctx, userID); err != nil {
 		return err
 	}
-	body, err := Clean(body)
+	body, err := Clean(ctx, body)
 	if err != nil {
 		return err
 	}
@@ -259,11 +260,11 @@ func (s Service) Report(ctx context.Context, slug string, number, userID, commen
 // FileReport — запись жалобы (серия или статья). Одна открытая жалоба на цель от одного зрителя.
 func FileReport(ctx context.Context, q *db.Queries, userID int64, kind string, targetID int64, reason, details string) error {
 	if !validReason(reason) {
-		return Invalid{"reason": "Выберите причину жалобы."}
+		return Invalid{"reason": i18n.T(ctx, "error.report_reason")}
 	}
 	details = strings.TrimSpace(details)
 	if utf8.RuneCountInString(details) > DetailsMax {
-		return Invalid{"details": fmt.Sprintf("Пояснение: не больше %d символов.", DetailsMax)}
+		return Invalid{"details": i18n.T(ctx, "error.report_details", DetailsMax)}
 	}
 	if err := throttleReport(ctx, q, userID); err != nil {
 		return err
@@ -295,20 +296,20 @@ func throttleReport(ctx context.Context, q *db.Queries, userID int64) error {
 }
 
 // Clean — нормализация и проверка длины текста комментария или апелляции.
-func Clean(s string) (string, error) {
+func Clean(ctx context.Context, s string) (string, error) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.TrimSpace(s)
 	if strings.ContainsRune(s, 0) || !utf8.ValidString(s) {
-		return "", Invalid{"body": "Проверьте текст."}
+		return "", Invalid{"body": i18n.T(ctx, "error.comment_body")}
 	}
 	for _, r := range s {
 		if r < 32 && r != '\n' && r != '\t' {
-			return "", Invalid{"body": "Проверьте текст."}
+			return "", Invalid{"body": i18n.T(ctx, "error.comment_body")}
 		}
 	}
 	n := utf8.RuneCountInString(s)
 	if n < Min || n > Max {
-		return "", Invalid{"body": fmt.Sprintf("Текст: от %d до %d символов.", Min, Max)}
+		return "", Invalid{"body": i18n.T(ctx, "error.comment_body_len", Min, Max)}
 	}
 	return s, nil
 }

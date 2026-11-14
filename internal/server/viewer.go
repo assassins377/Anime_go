@@ -212,7 +212,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		case errors.Is(err, viewer.ErrThrottled):
 			slog.Warn("viewer login throttled", "ip", ip(c))
 			throttled(c)
-			f.Error = loginThrottledMsg
+			f.Error = lt(c, "notice.too_many")
 			return showLogin(c, http.StatusTooManyRequests, f)
 		case errors.Is(err, viewer.ErrInvalid):
 			slog.Warn("viewer login failed", "ip", ip(c))

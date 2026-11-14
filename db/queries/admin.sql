@@ -40,19 +40,19 @@ WHERE id = sqlc.arg(id) AND status <> sqlc.arg(status);
 DELETE FROM anime WHERE id = $1 RETURNING slug, title, poster_key;
 
 -- name: AdminListEpisodes :many
-SELECT id, number, title, status, published_at, updated_at
+SELECT id, number, title, title_en, status, published_at, updated_at
 FROM episodes WHERE anime_id = $1 ORDER BY number;
 
 -- name: AdminGetEpisode :one
-SELECT e.id, e.anime_id, e.number, e.title, e.status, e.published_at, e.updated_at, a.title AS anime_title, a.slug AS anime_slug
+SELECT e.id, e.anime_id, e.number, e.title, e.title_en, e.status, e.published_at, e.updated_at, a.title AS anime_title, a.slug AS anime_slug
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE e.id = $1;
 
 -- name: AdminCreateEpisode :one
-INSERT INTO episodes (anime_id, number, title) VALUES ($1, $2, $3) RETURNING id;
+INSERT INTO episodes (anime_id, number, title, title_en) VALUES ($1, $2, $3, $4) RETURNING id;
 
 -- name: AdminUpdateEpisode :execrows
-UPDATE episodes SET number = $2, title = $3, updated_at = now() WHERE id = $1;
+UPDATE episodes SET number = $2, title = $3, title_en = $4, updated_at = now() WHERE id = $1;
 
 -- name: AdminSetEpisodeStatus :execrows
 UPDATE episodes SET status = sqlc.arg(status),
@@ -89,27 +89,27 @@ UPDATE anime SET poster_key = sqlc.narg(key), updated_at = now() WHERE id = sqlc
 SELECT slug, poster_key::text AS poster_key FROM anime WHERE poster_key IS NOT NULL;
 
 -- name: AdminListGenres :many
-SELECT g.id, g.slug, g.name, (SELECT count(*) FROM anime_genres x WHERE x.genre_id = g.id)::int AS uses
+SELECT g.id, g.slug, g.name, g.name_en, (SELECT count(*) FROM anime_genres x WHERE x.genre_id = g.id)::int AS uses
 FROM genres g ORDER BY g.name, g.id;
 
 -- name: AdminCreateGenre :one
-INSERT INTO genres (slug, name) VALUES ($1, $2) RETURNING id;
+INSERT INTO genres (slug, name, name_en) VALUES ($1, $2, $3) RETURNING id;
 
 -- name: AdminRenameGenre :one
-UPDATE genres SET name = $2 WHERE id = $1 RETURNING slug;
+UPDATE genres SET name = $2, name_en = $3 WHERE id = $1 RETURNING slug;
 
 -- name: AdminDeleteGenre :one
 DELETE FROM genres WHERE id = $1 RETURNING slug, name;
 
 -- name: AdminListStudios :many
-SELECT s.id, s.slug, s.name, (SELECT count(*) FROM anime_studios x WHERE x.studio_id = s.id)::int AS uses
+SELECT s.id, s.slug, s.name, s.name_en, (SELECT count(*) FROM anime_studios x WHERE x.studio_id = s.id)::int AS uses
 FROM studios s ORDER BY s.name, s.id;
 
 -- name: AdminCreateStudio :one
-INSERT INTO studios (slug, name) VALUES ($1, $2) RETURNING id;
+INSERT INTO studios (slug, name, name_en) VALUES ($1, $2, $3) RETURNING id;
 
 -- name: AdminRenameStudio :one
-UPDATE studios SET name = $2 WHERE id = $1 RETURNING slug;
+UPDATE studios SET name = $2, name_en = $3 WHERE id = $1 RETURNING slug;
 
 -- name: AdminDeleteStudio :one
 DELETE FROM studios WHERE id = $1 RETURNING slug, name;

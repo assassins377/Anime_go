@@ -382,6 +382,9 @@ type Article struct {
 	CreatedBy   pgtype.Int8
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+	TitleEn     string
+	LeadEn      string
+	BodyEn      string
 }
 
 type ArticleBookmark struct {
@@ -426,6 +429,9 @@ type ArticleRevision struct {
 	ActorID     pgtype.Int8
 	Actor       string
 	CreatedAt   pgtype.Timestamptz
+	TitleEn     string
+	LeadEn      string
+	BodyEn      string
 }
 
 type CommentReport struct {
@@ -470,6 +476,7 @@ type Episode struct {
 	PublishedAt pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+	TitleEn     string
 }
 
 type EpisodeComment struct {
@@ -505,6 +512,7 @@ type Genre struct {
 	Slug      string
 	Name      string
 	CreatedAt pgtype.Timestamptz
+	NameEn    string
 }
 
 type KillSwitch struct {
@@ -567,6 +575,7 @@ type Studio struct {
 	Slug      string
 	Name      string
 	CreatedAt pgtype.Timestamptz
+	NameEn    string
 }
 
 type ViewerEmailConfirmation struct {
@@ -633,6 +642,7 @@ type ViewerUser struct {
 	EmailConfirmedAt     pgtype.Timestamptz
 	RememberProgress     bool
 	ShowContinueWatching bool
+	Locale               string
 }
 
 type ViewerWatchProgress struct {

@@ -61,7 +61,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 	}
 	rows, err := s.Q.ListCatalog(ctx, db.ListCatalogParams{
 		Kind: f.Kind, Year: f.Year, Release: f.Release, GenreSlug: f.GenreSlug, Q: f.Q, QAlt: f.QAlt,
-		Sort: q.Sort, MinShown: int32(rating.MinShown), Lim: int32(q.Limit()), Off: int32(q.Offset()),
+		Sort: q.Sort, SortEn: i18n.SortTitleEN(ctx), MinShown: int32(rating.MinShown), Lim: int32(q.Limit()), Off: int32(q.Offset()),
 	})
 	if err != nil {
 		return l, fmt.Errorf("list catalog: %w", err)
@@ -82,7 +82,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 	}
 	gs, ys := fc.Genres, fc.Years
 	for _, g := range gs {
-		l.GenreOptions = append(l.GenreOptions, view.Option{Value: g.Slug, Label: g.Name, Selected: g.Slug == q.Genre})
+		l.GenreOptions = append(l.GenreOptions, view.Option{Value: g.Slug, Label: i18n.PickContent(ctx, g.Name, g.NameEn), Selected: g.Slug == q.Genre})
 	}
 	for _, y := range ys {
 		v := strconv.Itoa(int(y.Year))

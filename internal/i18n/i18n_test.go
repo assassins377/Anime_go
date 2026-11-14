@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -107,5 +108,71 @@ func TestSprintf(t *testing.T) {
 	ctx := With(context.Background(), EN, "/")
 	if got := T(ctx, "ep.n", 3); got != "Episode 3" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestPickContentAndSort(t *testing.T) {
+	en := With(context.Background(), EN, "/")
+	if PickContent(en, "Русский", "English") != "Русский" {
+		t.Fatal("без флага контента PickContent не должен брать EN")
+	}
+	on := WithContent(en, true)
+	if PickContent(on, "Русский", "English") != "English" {
+		t.Fatal("флаг+EN")
+	}
+	if PickContent(on, "Русский", "  ") != "Русский" {
+		t.Fatal("пустое EN — fallback")
+	}
+	if !SortTitleEN(on) || SortTitleEN(en) || SortTitleEN(WithContent(With(context.Background(), RU, "/"), true)) {
+		t.Fatal("SortTitleEN только при EN и флаге контента")
+	}
+	if Pick(en, "Русский", "English") != "English" {
+		t.Fatal("обычный Pick не зависит от флага контента")
+	}
+}
+
+func TestReadCookieAndExplicit(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	if _, ok := ReadCookie(r); ok {
+		t.Fatal("нет cookie")
+	}
+	r.AddCookie(&http.Cookie{Name: CookieName, Value: "en"})
+	if lang, ok := ReadCookie(r); !ok || lang != EN {
+		t.Fatal("en cookie")
+	}
+	r2 := httptest.NewRequest(http.MethodGet, "/", nil)
+	r2.AddCookie(&http.Cookie{Name: CookieName, Value: "fr"})
+	if _, ok := ReadCookie(r2); ok {
+		t.Fatal("невалидная cookie")
+	}
+	ctx := WithExplicit(With(context.Background(), EN, "/"), true)
+	if lang, ok := ExplicitFrom(ctx); !ok || lang != EN {
+		t.Fatal("ExplicitFrom")
+	}
+	if _, ok := ExplicitFrom(context.Background()); ok {
+		t.Fatal("без флага explicit")
+	}
+}
+
+func TestMailTemplatesRUAndEN(t *testing.T) {
+	ru := With(context.Background(), RU, "/")
+	en := With(context.Background(), EN, "/")
+	if !strings.Contains(T(ru, "mail.reset.subject"), "Сброс") {
+		t.Fatal("ru reset subject")
+	}
+	if !strings.Contains(T(en, "mail.reset.subject"), "Reset") {
+		t.Fatal("en reset subject")
+	}
+	for _, lang := range []context.Context{ru, en} {
+		_ = T(lang, "mail.reset.body", "https://example.test/account/reset?t=tok", "60")
+		_ = T(lang, "mail.confirm.body", "https://example.test/account/confirm?t=tok")
+		_ = T(lang, "mail.invite.body", "https://example.test/account/invite?t=tok", "2027-02-11 12:00")
+		_ = T(lang, "mail.regnotice.body")
+		_ = T(lang, "mail.confirm.subject")
+		_ = T(lang, "mail.invite.subject")
+		_ = T(lang, "mail.regnotice.subject")
+	}
+	if strings.Contains(T(en, "mail.confirm.body", "https://x"), "подтвердить") {
+		t.Fatal("en confirm body всё ещё на русском")
 	}
 }

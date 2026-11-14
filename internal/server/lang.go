@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -12,13 +13,20 @@ import (
 
 // langAware: язык из cookie (если флаг включён) в контекст запроса и Vary: Cookie
 // на ответах, где язык или возрастной барьер зависят от cookie.
-func langAware(enabled bool) echo.MiddlewareFunc {
+func langAware(enabled, content bool) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			r := c.Request()
 			lang := i18n.FromRequest(r, enabled)
 			path := i18n.SafeNext(r.URL.RequestURI())
-			c.SetRequest(r.WithContext(i18n.With(r.Context(), lang, path)))
+			ctx := i18n.With(r.Context(), lang, path)
+			ctx = i18n.WithContent(ctx, content)
+			if enabled {
+				if _, ok := i18n.ReadCookie(r); ok {
+					ctx = i18n.WithExplicit(ctx, true)
+				}
+			}
+			c.SetRequest(r.WithContext(ctx))
 			p := r.URL.Path
 			if !strings.HasPrefix(p, "/static/") && p != "/livez" && p != "/readyz" && p != "/robots.txt" && p != "/sitemap.xml" {
 				addVaryCookie(c)
@@ -38,7 +46,7 @@ func addVaryCookie(c *echo.Context) {
 	h.Add("Vary", "Cookie")
 }
 
-func registerLang(e *echo.Echo, vf view.Flags, secure bool) {
+func registerLang(e *echo.Echo, vf view.Flags, d Deps) {
 	h := func(c *echo.Context) error {
 		next := i18n.SafeNext(c.FormValue("next"))
 		if next == "/" {
@@ -51,7 +59,16 @@ func registerLang(e *echo.Echo, vf view.Flags, secure bool) {
 			lang = i18n.Parse(c.QueryParam("lang"))
 		}
 		if vf.I18nEN && (c.FormValue("lang") != "" || c.QueryParam("lang") != "") {
-			c.SetCookie(i18n.Cookie(lang, secure))
+			c.SetCookie(i18n.Cookie(lang, d.SecureCookies))
+			if setter, ok := d.Viewers.(interface {
+				SetLocale(ctx context.Context, userID int64, lang string) error
+			}); ok {
+				if s, ok := viewerSession(c, d); ok {
+					ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
+					_ = setter.SetLocale(ctx, s.UserID, string(lang))
+					cancel()
+				}
+			}
 		}
 		h := c.Response().Header()
 		h.Set("Cache-Control", "no-store")

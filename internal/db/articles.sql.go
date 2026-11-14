@@ -15,7 +15,7 @@ const adminCountArticles = `-- name: AdminCountArticles :one
 SELECT count(*)
 FROM articles a
 WHERE ($1::text = '' OR a.status = $1::text)
-  AND ($2::text = '' OR a.title ILIKE $2::text OR a.slug ILIKE $2::text)
+  AND ($2::text = '' OR a.title ILIKE $2::text OR a.title_en ILIKE $2::text OR a.slug ILIKE $2::text)
 `
 
 type AdminCountArticlesParams struct {
@@ -45,7 +45,7 @@ func (q *Queries) AdminDeleteComment(ctx context.Context, id int64) (int64, erro
 }
 
 const adminGetArticle = `-- name: AdminGetArticle :one
-SELECT a.id, a.slug, a.title, a.lead, a.body, a.anime_id, a.status, a.published_at,
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.body, a.body_en, a.anime_id, a.status, a.published_at,
        a.created_at, a.updated_at, a.created_by,
        an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
@@ -57,8 +57,11 @@ type AdminGetArticleRow struct {
 	ID           int64
 	Slug         string
 	Title        string
+	TitleEn      string
 	Lead         string
+	LeadEn       string
 	Body         string
+	BodyEn       string
 	AnimeID      pgtype.Int8
 	Status       string
 	PublishedAt  pgtype.Timestamptz
@@ -77,8 +80,11 @@ func (q *Queries) AdminGetArticle(ctx context.Context, id int64) (AdminGetArticl
 		&i.ID,
 		&i.Slug,
 		&i.Title,
+		&i.TitleEn,
 		&i.Lead,
+		&i.LeadEn,
 		&i.Body,
+		&i.BodyEn,
 		&i.AnimeID,
 		&i.Status,
 		&i.PublishedAt,
@@ -200,7 +206,7 @@ SELECT a.id, a.slug, a.title, a.status, a.published_at, a.updated_at,
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id
 WHERE ($1::text = '' OR a.status = $1::text)
-  AND ($2::text = '' OR a.title ILIKE $2::text OR a.slug ILIKE $2::text)
+  AND ($2::text = '' OR a.title ILIKE $2::text OR a.title_en ILIKE $2::text OR a.slug ILIKE $2::text)
 ORDER BY a.id DESC
 LIMIT $4 OFFSET $3
 `
@@ -422,7 +428,7 @@ func (q *Queries) GetArticleComment(ctx context.Context, id int64) (GetArticleCo
 }
 
 const getArticleRevision = `-- name: GetArticleRevision :one
-SELECT id, article_id, action, slug, title, lead, body, anime_id, status, published_at, actor, created_at
+SELECT id, article_id, action, slug, title, title_en, lead, lead_en, body, body_en, anime_id, status, published_at, actor, created_at
 FROM article_revisions
 WHERE id = $1 AND article_id = $2
 `
@@ -438,8 +444,11 @@ type GetArticleRevisionRow struct {
 	Action      string
 	Slug        string
 	Title       string
+	TitleEn     string
 	Lead        string
+	LeadEn      string
 	Body        string
+	BodyEn      string
 	AnimeID     pgtype.Int8
 	Status      string
 	PublishedAt pgtype.Timestamptz
@@ -456,8 +465,11 @@ func (q *Queries) GetArticleRevision(ctx context.Context, arg GetArticleRevision
 		&i.Action,
 		&i.Slug,
 		&i.Title,
+		&i.TitleEn,
 		&i.Lead,
+		&i.LeadEn,
 		&i.Body,
+		&i.BodyEn,
 		&i.AnimeID,
 		&i.Status,
 		&i.PublishedAt,
@@ -468,7 +480,7 @@ func (q *Queries) GetArticleRevision(ctx context.Context, arg GetArticleRevision
 }
 
 const getPublicArticle = `-- name: GetPublicArticle :one
-SELECT a.id, a.slug, a.title, a.lead, a.body, a.published_at, a.updated_at, a.anime_id,
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.body, a.body_en, a.published_at, a.updated_at, a.anime_id,
        an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en, an.kind AS anime_kind,
        an.year AS anime_year, an.age_rating AS anime_age, an.release_status AS anime_release
 FROM articles a
@@ -480,8 +492,11 @@ type GetPublicArticleRow struct {
 	ID           int64
 	Slug         string
 	Title        string
+	TitleEn      string
 	Lead         string
+	LeadEn       string
 	Body         string
+	BodyEn       string
 	PublishedAt  pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	AnimeID      pgtype.Int8
@@ -501,8 +516,11 @@ func (q *Queries) GetPublicArticle(ctx context.Context, slug string) (GetPublicA
 		&i.ID,
 		&i.Slug,
 		&i.Title,
+		&i.TitleEn,
 		&i.Lead,
+		&i.LeadEn,
 		&i.Body,
+		&i.BodyEn,
 		&i.PublishedAt,
 		&i.UpdatedAt,
 		&i.AnimeID,
@@ -518,16 +536,19 @@ func (q *Queries) GetPublicArticle(ctx context.Context, slug string) (GetPublicA
 }
 
 const insertArticle = `-- name: InsertArticle :one
-INSERT INTO articles (slug, title, lead, body, anime_id, status, published_at, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO articles (slug, title, title_en, lead, lead_en, body, body_en, anime_id, status, published_at, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING id
 `
 
 type InsertArticleParams struct {
 	Slug        string
 	Title       string
+	TitleEn     string
 	Lead        string
+	LeadEn      string
 	Body        string
+	BodyEn      string
 	AnimeID     pgtype.Int8
 	Status      string
 	PublishedAt pgtype.Timestamptz
@@ -538,8 +559,11 @@ func (q *Queries) InsertArticle(ctx context.Context, arg InsertArticleParams) (i
 	row := q.db.QueryRow(ctx, insertArticle,
 		arg.Slug,
 		arg.Title,
+		arg.TitleEn,
 		arg.Lead,
+		arg.LeadEn,
 		arg.Body,
+		arg.BodyEn,
 		arg.AnimeID,
 		arg.Status,
 		arg.PublishedAt,
@@ -611,8 +635,8 @@ func (q *Queries) InsertArticleLike(ctx context.Context, arg InsertArticleLikePa
 }
 
 const insertArticleRevision = `-- name: InsertArticleRevision :exec
-INSERT INTO article_revisions (article_id, action, slug, title, lead, body, anime_id, status, published_at, actor_id, actor)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO article_revisions (article_id, action, slug, title, title_en, lead, lead_en, body, body_en, anime_id, status, published_at, actor_id, actor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertArticleRevisionParams struct {
@@ -620,8 +644,11 @@ type InsertArticleRevisionParams struct {
 	Action      string
 	Slug        string
 	Title       string
+	TitleEn     string
 	Lead        string
+	LeadEn      string
 	Body        string
+	BodyEn      string
 	AnimeID     pgtype.Int8
 	Status      string
 	PublishedAt pgtype.Timestamptz
@@ -635,8 +662,11 @@ func (q *Queries) InsertArticleRevision(ctx context.Context, arg InsertArticleRe
 		arg.Action,
 		arg.Slug,
 		arg.Title,
+		arg.TitleEn,
 		arg.Lead,
+		arg.LeadEn,
 		arg.Body,
+		arg.BodyEn,
 		arg.AnimeID,
 		arg.Status,
 		arg.PublishedAt,
@@ -647,7 +677,7 @@ func (q *Queries) InsertArticleRevision(ctx context.Context, arg InsertArticleRe
 }
 
 const listArticleBookmarks = `-- name: ListArticleBookmarks :many
-SELECT a.id, a.slug, a.title, a.lead, a.published_at, b.created_at
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.published_at, b.created_at
 FROM article_bookmarks b
 JOIN articles a ON a.id = b.article_id
 WHERE b.user_id = $1
@@ -660,7 +690,9 @@ type ListArticleBookmarksRow struct {
 	ID          int64
 	Slug        string
 	Title       string
+	TitleEn     string
 	Lead        string
+	LeadEn      string
 	PublishedAt pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
 }
@@ -678,7 +710,9 @@ func (q *Queries) ListArticleBookmarks(ctx context.Context, userID int64) ([]Lis
 			&i.ID,
 			&i.Slug,
 			&i.Title,
+			&i.TitleEn,
 			&i.Lead,
+			&i.LeadEn,
 			&i.PublishedAt,
 			&i.CreatedAt,
 		); err != nil {
@@ -743,7 +777,7 @@ func (q *Queries) ListArticleRevisions(ctx context.Context, articleID int64) ([]
 }
 
 const listPublicArticleTitles = `-- name: ListPublicArticleTitles :many
-SELECT DISTINCT an.slug, an.title
+SELECT DISTINCT an.slug, an.title, an.title_en
 FROM articles a
 JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
 WHERE a.status = 'published' AND a.published_at <= now()
@@ -751,8 +785,9 @@ ORDER BY an.title
 `
 
 type ListPublicArticleTitlesRow struct {
-	Slug  string
-	Title string
+	Slug    string
+	Title   string
+	TitleEn string
 }
 
 func (q *Queries) ListPublicArticleTitles(ctx context.Context) ([]ListPublicArticleTitlesRow, error) {
@@ -764,7 +799,7 @@ func (q *Queries) ListPublicArticleTitles(ctx context.Context) ([]ListPublicArti
 	items := []ListPublicArticleTitlesRow{}
 	for rows.Next() {
 		var i ListPublicArticleTitlesRow
-		if err := rows.Scan(&i.Slug, &i.Title); err != nil {
+		if err := rows.Scan(&i.Slug, &i.Title, &i.TitleEn); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -804,7 +839,7 @@ func (q *Queries) ListPublicArticleYears(ctx context.Context) ([]int32, error) {
 
 const listPublicArticles = `-- name: ListPublicArticles :many
 
-SELECT a.id, a.slug, a.title, a.lead, a.published_at, a.anime_id,
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.published_at, a.anime_id,
        an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
@@ -826,7 +861,9 @@ type ListPublicArticlesRow struct {
 	ID           int64
 	Slug         string
 	Title        string
+	TitleEn      string
 	Lead         string
+	LeadEn       string
 	PublishedAt  pgtype.Timestamptz
 	AnimeID      pgtype.Int8
 	AnimeSlug    pgtype.Text
@@ -853,7 +890,9 @@ func (q *Queries) ListPublicArticles(ctx context.Context, arg ListPublicArticles
 			&i.ID,
 			&i.Slug,
 			&i.Title,
+			&i.TitleEn,
 			&i.Lead,
+			&i.LeadEn,
 			&i.PublishedAt,
 			&i.AnimeID,
 			&i.AnimeSlug,
@@ -990,8 +1029,8 @@ func (q *Queries) SoftDeleteOwnComment(ctx context.Context, arg SoftDeleteOwnCom
 
 const updateArticle = `-- name: UpdateArticle :execrows
 UPDATE articles
-SET slug = $2, title = $3, lead = $4, body = $5, anime_id = $6,
-    status = $7, published_at = $8, updated_at = now()
+SET slug = $2, title = $3, title_en = $4, lead = $5, lead_en = $6, body = $7, body_en = $8, anime_id = $9,
+    status = $10, published_at = $11, updated_at = now()
 WHERE id = $1
 `
 
@@ -999,8 +1038,11 @@ type UpdateArticleParams struct {
 	ID          int64
 	Slug        string
 	Title       string
+	TitleEn     string
 	Lead        string
+	LeadEn      string
 	Body        string
+	BodyEn      string
 	AnimeID     pgtype.Int8
 	Status      string
 	PublishedAt pgtype.Timestamptz
@@ -1011,8 +1053,11 @@ func (q *Queries) UpdateArticle(ctx context.Context, arg UpdateArticleParams) (i
 		arg.ID,
 		arg.Slug,
 		arg.Title,
+		arg.TitleEn,
 		arg.Lead,
+		arg.LeadEn,
 		arg.Body,
+		arg.BodyEn,
 		arg.AnimeID,
 		arg.Status,
 		arg.PublishedAt,

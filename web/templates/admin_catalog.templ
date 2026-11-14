@@ -326,6 +326,11 @@ templ AdminAnimeForm(p view.Page, f view.AdminAnimeForm) {
 							<input id="ep-title" name="title" type="text" maxlength="256" value={ f.EpTitle }/>
 							@fieldErr(f.EpErrors, "title")
 						</div>
+						<div>
+							<label for="ep-title-en">Название (EN)</label>
+							<input id="ep-title-en" name="title_en" type="text" maxlength="256" lang="en" value={ f.EpTitleEn }/>
+							@fieldErr(f.EpErrors, "title_en")
+						</div>
 					</div>
 					<button type="submit" class="btn">Добавить черновик эпизода</button>
 				</form>
@@ -367,6 +372,11 @@ templ AdminEpisodeForm(p view.Page, f view.AdminEpisodeForm) {
 					<label for="title">Название</label>
 					<input id="title" name="title" type="text" maxlength="256" value={ f.Title }/>
 					@fieldErr(f.Errors, "title")
+				</div>
+				<div>
+					<label for="title_en">Название (EN)</label>
+					<input id="title_en" name="title_en" type="text" maxlength="256" lang="en" value={ f.TitleEn }/>
+					@fieldErr(f.Errors, "title_en")
 				</div>
 			</div>
 			<button type="submit" class="btn">Сохранить</button>
@@ -552,11 +562,16 @@ templ AdminTerms(p view.Page, t view.AdminTerms) {
 							<input type="hidden" name="_csrf" value={ t.Bar.CSRF }/>
 							<label class="visually-hidden" for={ fmt.Sprintf("name-%d", it.ID) }>Название</label>
 							<input id={ fmt.Sprintf("name-%d", it.ID) } name="name" type="text" maxlength="128" required value={ it.Name }/>
+							<label class="visually-hidden" for={ fmt.Sprintf("name-en-%d", it.ID) }>Название (EN)</label>
+							<input id={ fmt.Sprintf("name-en-%d", it.ID) } name="name_en" type="text" maxlength="128" lang="en" value={ it.NameEn } placeholder="EN"/>
 							<button type="submit" class="btn btn-ghost">Переименовать</button>
 						</form>
 						<span class="meta"><code>{ it.Slug }</code> · тайтлов: { fmt.Sprint(it.Uses) }</span>
 						if errsIf(t, it.ID)["name"] != "" {
 							<span class="field-error">{ errsIf(t, it.ID)["name"] }</span>
+						}
+						if errsIf(t, it.ID)["name_en"] != "" {
+							<span class="field-error">{ errsIf(t, it.ID)["name_en"] }</span>
 						}
 						if it.Uses == 0 {
 							@reauthForm(fmt.Sprintf("%s/%d/delete", t.Base, it.ID), t.Bar.CSRF, "Удалить", true)
@@ -578,6 +593,11 @@ templ AdminTerms(p view.Page, t view.AdminTerms) {
 					<label for="name">Название</label>
 					<input id="name" name="name" type="text" maxlength="128" required value={ t.Name }/>
 					@fieldErr(errsIf(t, 0), "name")
+				</div>
+				<div>
+					<label for="name_en">Название (EN)</label>
+					<input id="name_en" name="name_en" type="text" maxlength="128" lang="en" value={ t.NameEn }/>
+					@fieldErr(errsIf(t, 0), "name_en")
 				</div>
 			</div>
 			<button type="submit" class="btn">Добавить</button>

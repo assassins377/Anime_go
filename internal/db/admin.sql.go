@@ -171,49 +171,57 @@ func (q *Queries) AdminCreateAnime(ctx context.Context, arg AdminCreateAnimePara
 }
 
 const adminCreateEpisode = `-- name: AdminCreateEpisode :one
-INSERT INTO episodes (anime_id, number, title) VALUES ($1, $2, $3) RETURNING id
+INSERT INTO episodes (anime_id, number, title, title_en) VALUES ($1, $2, $3, $4) RETURNING id
 `
 
 type AdminCreateEpisodeParams struct {
 	AnimeID int64
 	Number  int32
 	Title   string
+	TitleEn string
 }
 
 func (q *Queries) AdminCreateEpisode(ctx context.Context, arg AdminCreateEpisodeParams) (int64, error) {
-	row := q.db.QueryRow(ctx, adminCreateEpisode, arg.AnimeID, arg.Number, arg.Title)
+	row := q.db.QueryRow(ctx, adminCreateEpisode,
+		arg.AnimeID,
+		arg.Number,
+		arg.Title,
+		arg.TitleEn,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
 }
 
 const adminCreateGenre = `-- name: AdminCreateGenre :one
-INSERT INTO genres (slug, name) VALUES ($1, $2) RETURNING id
+INSERT INTO genres (slug, name, name_en) VALUES ($1, $2, $3) RETURNING id
 `
 
 type AdminCreateGenreParams struct {
-	Slug string
-	Name string
+	Slug   string
+	Name   string
+	NameEn string
 }
 
 func (q *Queries) AdminCreateGenre(ctx context.Context, arg AdminCreateGenreParams) (int64, error) {
-	row := q.db.QueryRow(ctx, adminCreateGenre, arg.Slug, arg.Name)
+	row := q.db.QueryRow(ctx, adminCreateGenre, arg.Slug, arg.Name, arg.NameEn)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
 }
 
 const adminCreateStudio = `-- name: AdminCreateStudio :one
-INSERT INTO studios (slug, name) VALUES ($1, $2) RETURNING id
+INSERT INTO studios (slug, name, name_en) VALUES ($1, $2, $3) RETURNING id
 `
 
 type AdminCreateStudioParams struct {
-	Slug string
-	Name string
+	Slug   string
+	Name   string
+	NameEn string
 }
 
 func (q *Queries) AdminCreateStudio(ctx context.Context, arg AdminCreateStudioParams) (int64, error) {
-	row := q.db.QueryRow(ctx, adminCreateStudio, arg.Slug, arg.Name)
+	row := q.db.QueryRow(ctx, adminCreateStudio, arg.Slug, arg.Name, arg.NameEn)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -380,7 +388,7 @@ func (q *Queries) AdminGetAnimeIDBySlug(ctx context.Context, slug string) (int64
 }
 
 const adminGetEpisode = `-- name: AdminGetEpisode :one
-SELECT e.id, e.anime_id, e.number, e.title, e.status, e.published_at, e.updated_at, a.title AS anime_title, a.slug AS anime_slug
+SELECT e.id, e.anime_id, e.number, e.title, e.title_en, e.status, e.published_at, e.updated_at, a.title AS anime_title, a.slug AS anime_slug
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE e.id = $1
 `
@@ -390,6 +398,7 @@ type AdminGetEpisodeRow struct {
 	AnimeID     int64
 	Number      int32
 	Title       string
+	TitleEn     string
 	Status      ContentStatus
 	PublishedAt pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
@@ -405,6 +414,7 @@ func (q *Queries) AdminGetEpisode(ctx context.Context, id int64) (AdminGetEpisod
 		&i.AnimeID,
 		&i.Number,
 		&i.Title,
+		&i.TitleEn,
 		&i.Status,
 		&i.PublishedAt,
 		&i.UpdatedAt,
@@ -474,7 +484,7 @@ func (q *Queries) AdminListAnime(ctx context.Context, arg AdminListAnimeParams) 
 }
 
 const adminListEpisodes = `-- name: AdminListEpisodes :many
-SELECT id, number, title, status, published_at, updated_at
+SELECT id, number, title, title_en, status, published_at, updated_at
 FROM episodes WHERE anime_id = $1 ORDER BY number
 `
 
@@ -482,6 +492,7 @@ type AdminListEpisodesRow struct {
 	ID          int64
 	Number      int32
 	Title       string
+	TitleEn     string
 	Status      ContentStatus
 	PublishedAt pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
@@ -500,6 +511,7 @@ func (q *Queries) AdminListEpisodes(ctx context.Context, animeID int64) ([]Admin
 			&i.ID,
 			&i.Number,
 			&i.Title,
+			&i.TitleEn,
 			&i.Status,
 			&i.PublishedAt,
 			&i.UpdatedAt,
@@ -515,15 +527,16 @@ func (q *Queries) AdminListEpisodes(ctx context.Context, animeID int64) ([]Admin
 }
 
 const adminListGenres = `-- name: AdminListGenres :many
-SELECT g.id, g.slug, g.name, (SELECT count(*) FROM anime_genres x WHERE x.genre_id = g.id)::int AS uses
+SELECT g.id, g.slug, g.name, g.name_en, (SELECT count(*) FROM anime_genres x WHERE x.genre_id = g.id)::int AS uses
 FROM genres g ORDER BY g.name, g.id
 `
 
 type AdminListGenresRow struct {
-	ID   int64
-	Slug string
-	Name string
-	Uses int32
+	ID     int64
+	Slug   string
+	Name   string
+	NameEn string
+	Uses   int32
 }
 
 func (q *Queries) AdminListGenres(ctx context.Context) ([]AdminListGenresRow, error) {
@@ -539,6 +552,7 @@ func (q *Queries) AdminListGenres(ctx context.Context) ([]AdminListGenresRow, er
 			&i.ID,
 			&i.Slug,
 			&i.Name,
+			&i.NameEn,
 			&i.Uses,
 		); err != nil {
 			return nil, err
@@ -592,15 +606,16 @@ func (q *Queries) AdminListRelations(ctx context.Context, animeID int64) ([]Admi
 }
 
 const adminListStudios = `-- name: AdminListStudios :many
-SELECT s.id, s.slug, s.name, (SELECT count(*) FROM anime_studios x WHERE x.studio_id = s.id)::int AS uses
+SELECT s.id, s.slug, s.name, s.name_en, (SELECT count(*) FROM anime_studios x WHERE x.studio_id = s.id)::int AS uses
 FROM studios s ORDER BY s.name, s.id
 `
 
 type AdminListStudiosRow struct {
-	ID   int64
-	Slug string
-	Name string
-	Uses int32
+	ID     int64
+	Slug   string
+	Name   string
+	NameEn string
+	Uses   int32
 }
 
 func (q *Queries) AdminListStudios(ctx context.Context) ([]AdminListStudiosRow, error) {
@@ -616,6 +631,7 @@ func (q *Queries) AdminListStudios(ctx context.Context) ([]AdminListStudiosRow, 
 			&i.ID,
 			&i.Slug,
 			&i.Name,
+			&i.NameEn,
 			&i.Uses,
 		); err != nil {
 			return nil, err
@@ -629,32 +645,34 @@ func (q *Queries) AdminListStudios(ctx context.Context) ([]AdminListStudiosRow, 
 }
 
 const adminRenameGenre = `-- name: AdminRenameGenre :one
-UPDATE genres SET name = $2 WHERE id = $1 RETURNING slug
+UPDATE genres SET name = $2, name_en = $3 WHERE id = $1 RETURNING slug
 `
 
 type AdminRenameGenreParams struct {
-	ID   int64
-	Name string
+	ID     int64
+	Name   string
+	NameEn string
 }
 
 func (q *Queries) AdminRenameGenre(ctx context.Context, arg AdminRenameGenreParams) (string, error) {
-	row := q.db.QueryRow(ctx, adminRenameGenre, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, adminRenameGenre, arg.ID, arg.Name, arg.NameEn)
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
 }
 
 const adminRenameStudio = `-- name: AdminRenameStudio :one
-UPDATE studios SET name = $2 WHERE id = $1 RETURNING slug
+UPDATE studios SET name = $2, name_en = $3 WHERE id = $1 RETURNING slug
 `
 
 type AdminRenameStudioParams struct {
-	ID   int64
-	Name string
+	ID     int64
+	Name   string
+	NameEn string
 }
 
 func (q *Queries) AdminRenameStudio(ctx context.Context, arg AdminRenameStudioParams) (string, error) {
-	row := q.db.QueryRow(ctx, adminRenameStudio, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, adminRenameStudio, arg.ID, arg.Name, arg.NameEn)
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
@@ -774,17 +792,23 @@ func (q *Queries) AdminUpdateAnime(ctx context.Context, arg AdminUpdateAnimePara
 }
 
 const adminUpdateEpisode = `-- name: AdminUpdateEpisode :execrows
-UPDATE episodes SET number = $2, title = $3, updated_at = now() WHERE id = $1
+UPDATE episodes SET number = $2, title = $3, title_en = $4, updated_at = now() WHERE id = $1
 `
 
 type AdminUpdateEpisodeParams struct {
-	ID     int64
-	Number int32
-	Title  string
+	ID      int64
+	Number  int32
+	Title   string
+	TitleEn string
 }
 
 func (q *Queries) AdminUpdateEpisode(ctx context.Context, arg AdminUpdateEpisodeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, adminUpdateEpisode, arg.ID, arg.Number, arg.Title)
+	result, err := q.db.Exec(ctx, adminUpdateEpisode,
+		arg.ID,
+		arg.Number,
+		arg.Title,
+		arg.TitleEn,
+	)
 	if err != nil {
 		return 0, err
 	}

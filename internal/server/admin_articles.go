@@ -85,8 +85,8 @@ func registerAdminArticles(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 
 	input := func(c *echo.Context) manage.ArticleInput {
 		return manage.ArticleInput{
-			Slug: c.FormValue("slug"), Title: c.FormValue("title"), Lead: c.FormValue("lead"),
-			Body: c.FormValue("body"), AnimeID: c.FormValue("anime_id"),
+			Slug: c.FormValue("slug"), Title: c.FormValue("title"), TitleEn: c.FormValue("title_en"), Lead: c.FormValue("lead"), LeadEn: c.FormValue("lead_en"),
+			Body: c.FormValue("body"), BodyEn: c.FormValue("body_en"), AnimeID: c.FormValue("anime_id"),
 		}
 	}
 
@@ -105,7 +105,7 @@ func registerAdminArticles(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 	formFrom := func(c *echo.Context, s auth.Session, r db.AdminGetArticleRow, errs map[string]string, in *manage.ArticleInput) view.AdminArticleForm {
 		f := view.AdminArticleForm{
 			Bar: bar(c, s, "articles"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
-			ID: r.ID, Slug: r.Slug, Title: r.Title, Lead: r.Lead, Body: r.Body, Status: r.Status,
+			ID: r.ID, Slug: r.Slug, Title: r.Title, TitleEn: r.TitleEn, Lead: r.Lead, LeadEn: r.LeadEn, Body: r.Body, BodyEn: r.BodyEn, Status: r.Status,
 			StatusLabel: articleStatusLabel(r.Status, r.PublishedAt.Time, r.PublishedAt.Valid),
 			Errors:      errs, PreviewHTML: article.RenderMarkdown(r.Body),
 		}
@@ -116,7 +116,7 @@ func registerAdminArticles(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 			f.PublishedAt = fmtTime(r.PublishedAt.Time)
 		}
 		if in != nil {
-			f.Slug, f.Title, f.Lead, f.Body = in.Slug, in.Title, in.Lead, in.Body
+			f.Slug, f.Title, f.TitleEn, f.Lead, f.LeadEn, f.Body, f.BodyEn = in.Slug, in.Title, in.TitleEn, in.Lead, in.LeadEn, in.Body, in.BodyEn
 			if id, err := strconv.ParseInt(in.AnimeID, 10, 64); err == nil {
 				f.AnimeID = id
 			}

@@ -262,7 +262,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 				t.Error = adminErrors[c.QueryParam("e")]
 			}
 			for _, x := range terms {
-				t.Items = append(t.Items, view.AdminTerm{ID: x.ID, Slug: x.Slug, Name: x.Name, Uses: x.Uses})
+				t.Items = append(t.Items, view.AdminTerm{ID: x.ID, Slug: x.Slug, Name: x.Name, NameEn: x.NameEn, Uses: x.Uses})
 			}
 			return render(c, code, templates.AdminTerms(page(tk.title), t))
 		}
@@ -270,16 +270,16 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 			return show(c, s, http.StatusOK, view.AdminTerms{})
 		}), k.mw...)
 		e.POST(tk.base, h(func(c *echo.Context, s auth.Session) error {
-			slug, name := c.FormValue("slug"), c.FormValue("name")
+			slug, name, nameEn := c.FormValue("slug"), c.FormValue("name"), c.FormValue("name_en")
 			ctx, cancel := k.timeout(c)
 			defer cancel()
-			_, err := mc.CreateTerm(ctx, k.actor(c, s), tk.kind, slug, name)
+			_, err := mc.CreateTerm(ctx, k.actor(c, s), tk.kind, slug, name, nameEn)
 			var bad manage.Invalid
 			switch {
 			case errors.As(err, &bad):
-				return show(c, s, http.StatusUnprocessableEntity, view.AdminTerms{Errors: bad, Slug: slug, Name: name})
+				return show(c, s, http.StatusUnprocessableEntity, view.AdminTerms{Errors: bad, Slug: slug, Name: name, NameEn: nameEn})
 			case errors.Is(err, manage.ErrConflict):
-				return show(c, s, http.StatusConflict, view.AdminTerms{Errors: map[string]string{"slug": "Такой слаг уже есть."}, Slug: slug, Name: name})
+				return show(c, s, http.StatusConflict, view.AdminTerms{Errors: map[string]string{"slug": "Такой слаг уже есть."}, Slug: slug, Name: name, NameEn: nameEn})
 			case err != nil:
 				return err
 			}
@@ -292,7 +292,7 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 			}
 			ctx, cancel := k.timeout(c)
 			defer cancel()
-			err = mc.RenameTerm(ctx, k.actor(c, s), tk.kind, tid, c.FormValue("name"))
+			err = mc.RenameTerm(ctx, k.actor(c, s), tk.kind, tid, c.FormValue("name"), c.FormValue("name_en"))
 			var bad manage.Invalid
 			if errors.As(err, &bad) {
 				return show(c, s, http.StatusUnprocessableEntity, view.AdminTerms{Errors: bad, EditID: tid})

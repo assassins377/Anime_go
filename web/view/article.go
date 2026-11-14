@@ -97,8 +97,11 @@ type AdminArticleForm struct {
 	ID           int64
 	Slug         string
 	Title        string
+	TitleEn      string
 	Lead         string
+	LeadEn       string
 	Body         string
+	BodyEn       string
 	AnimeID      int64
 	Status       string
 	StatusLabel  string
