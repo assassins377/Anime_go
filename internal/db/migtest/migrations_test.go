@@ -212,7 +212,7 @@ func TestCatalogServiceOnSeed(t *testing.T) {
 		t.Fatalf("total %d cards %d", all.Total, len(all.Cards))
 	}
 	for _, q := range []catalog.Query{
-		{Sort: "new", Page: 1}, {Sort: "title", Page: 1}, {Sort: "year", Page: 1},
+		{Sort: "new", Page: 1}, {Sort: "title", Page: 1}, {Sort: "year", Page: 1}, {Sort: "rating", Page: 1},
 		{Q: "Черновик", Sort: "new", Page: 1}, {Q: "draft", Sort: "new", Page: 1},
 	} {
 		l, err := svc.List(ctx, q)

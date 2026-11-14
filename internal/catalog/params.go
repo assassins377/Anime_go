@@ -4,8 +4,13 @@ package catalog
 // AllowedParams — allowlist query-параметров каталога и поиска (docs/route-matrix.md).
 var AllowedParams = []string{"q", "genre", "year", "kind", "status", "sort", "page"}
 
+// SortRating — сортировка «По оценкам» (ADR 0031). В интерфейсе только при флаге ratings.
+const SortRating = "rating"
+
 // SortValues — допустимые значения sort; первое — по умолчанию.
-var SortValues = []string{"new", "year", "title"}
+// rating принимается всегда (закладка не даёт 400), но при выключенном флаге
+// подменяется на значение по умолчанию (см. ApplySortFlag).
+var SortValues = []string{"new", "year", "title", SortRating}
 
 // StatusValues — допустимые значения status (enum release_status в БД).
 var StatusValues = []string{"announced", "ongoing", "completed", "paused", "cancelled"}

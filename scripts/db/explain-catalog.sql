@@ -26,3 +26,34 @@ EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT g.slug, count(a.id) FROM genres g
   LEFT JOIN anime_genres ag ON ag.genre_id = g.id LEFT JOIN anime a ON a.id = ag.anime_id AND a.status = 'published' GROUP BY g.slug;
 \echo '== поиск по «Другим названиям» (00012): frieren'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT count(*) FROM anime a WHERE :f AND (a.title ILIKE '%frieren%' OR (E'\n' || a.alt_titles) ILIKE '%frieren%');
+
+\echo '== sort=rating (порог показа средней, оценки отключённых не учитываются)'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT a.id
+FROM anime a
+LEFT JOIN LATERAL (
+  SELECT count(*)::int AS votes, avg(r.score)::float8 AS avg_score
+  FROM anime_ratings r
+  JOIN viewer_users v ON v.id = r.user_id AND NOT v.disabled
+  WHERE r.anime_id = a.id AND 'rating' = 'rating'
+) rs ON TRUE
+WHERE a.status = 'published'
+ORDER BY
+  CASE WHEN COALESCE(rs.votes, 0) >= 3 THEN 0 ELSE 1 END ASC,
+  CASE WHEN COALESCE(rs.votes, 0) >= 3 THEN rs.avg_score END DESC NULLS LAST,
+  CASE WHEN COALESCE(rs.votes, 0) >= 3 THEN rs.votes END DESC NULLS LAST,
+  a.published_at DESC, a.id DESC
+LIMIT 24;
+\echo '== sort=new: LATERAL-подзапрос оценок выключен (тот же ListCatalog, sort <> rating)'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT a.id
+FROM anime a
+LEFT JOIN LATERAL (
+  SELECT count(*)::int AS votes, avg(r.score)::float8 AS avg_score
+  FROM anime_ratings r
+  JOIN viewer_users v ON v.id = r.user_id AND NOT v.disabled
+  WHERE r.anime_id = a.id AND 'new' = 'rating'
+) rs ON TRUE
+WHERE a.status = 'published'
+ORDER BY a.published_at DESC, a.id DESC
+LIMIT 24;

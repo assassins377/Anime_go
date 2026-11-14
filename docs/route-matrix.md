@@ -209,9 +209,9 @@ HEAD обслуживается для всех GET-маршрутов тем ж
 | `year` | `/catalog`, `/search` | целое 1950…2100 | — |
 | `kind` | `/catalog`, `/search` | `tv`, `movie`, `ova`, `ona` | — |
 | `status` | `/catalog`, `/search` | статус выхода: `announced`, `ongoing`, `completed`, `paused`, `cancelled` | — |
-| `sort` | `/catalog`, `/search`, `/genres/{slug}`, `/years/{year}` | `new`, `year`, `title` | `new` |
+| `sort` | `/catalog`, `/search`, `/genres/{slug}`, `/years/{year}` | `new`, `year`, `title`, `rating` (см. ниже) | `new` |
 | `page` | все списки | целое 1…500 | `1` |
 
-Размер страницы фиксирован на сервере: 24, верхний лимит 48; параметра `per_page` нет. Сортировки по оценкам и популярности нет до L4 (`ratings`, `trending_auto`).
+Размер страницы фиксирован на сервере: 24, верхний лимит 48; параметра `per_page` нет. Сортировка `rating` («По оценкам») — при флаге `ratings` (ADR 0031): тайтлы от 3 оценок — по средней, затем по числу оценок, затем `published_at DESC, id DESC`; остальные после них в порядке «Новые». При выключенном флаге `sort=rating` принимается и подменяется на `new` (200, не 400). Сортировки по популярности нет до флага `trending_auto`.
 
 **Роли (ADR 0027, принят).** Две роли персонала: Admin и Moderator (`admin_users.role`). Право проверяется на сервере для каждого маршрута `/admin/*` с подтверждённым вторым фактором по таблице `internal/server/admin_roles.go` (метод + шаблон пути); маршрут без записи — только Admin (fail-closed), полноту таблицы проверяет `TestAdminRouteCapsComplete`. Модератору запрещены (403 + `WARN` в логе): учётки зрителей (`/admin/viewers*`), подтверждение прав (`/admin/rights/{id}/approve` и новая запись сразу `approved`), персонал (`/admin/staff`); выключатели (`APP_PLAYBACK`, `APP_PUBLICATION`, `MEDIA_PROCESSING`, `MEDIA_UPLOADS`) — только в окружении, маршрутов нет, право `kill_switch` зарезервировано. Отрицательные проверки — `TestModeratorRouteMatrix`, `TestModeratorRealStack`. При `APP_ADMIN_PASSKEY_REQUIRED=true` учётка с ключом входит только по ключу; без ключа — резервный TOTP с короткой сессией (`auth_method=totp_fallback`, `APP_ADMIN_FALLBACK_TTL`, по умолчанию 1 ч).

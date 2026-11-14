@@ -143,6 +143,28 @@ func (q Query) Values(page int) url.Values {
 	return v
 }
 
+// ApplySortFlag подменяет sort=rating на значение по умолчанию, если флаг ratings выключен.
+// Неизвестные значения sort по-прежнему отклоняет Parse (ErrBadParam → 400).
+func ApplySortFlag(q *Query, ratings bool) {
+	if q != nil && q.Sort == SortRating && !ratings {
+		q.Sort = SortValues[0]
+	}
+}
+
+// VisibleSorts — пункты сортировки в форме: «По оценкам» только при включённом флаге ratings.
+func VisibleSorts(ratings bool) []string {
+	if ratings {
+		return SortValues
+	}
+	out := make([]string, 0, len(SortValues)-1)
+	for _, s := range SortValues {
+		if s != SortRating {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // MinSubstringLen — с этой длины (в рунах) поиск ищет подстроку (GIN pg_trgm извлекает триграммы).
 // Более короткий запрос ищет только начало названия: шаблон '%ab%' не даёт триграмм и
 // заставил бы читать весь индекс, а 'ab%' даёт триграммы начала слова ("  a", " ab").

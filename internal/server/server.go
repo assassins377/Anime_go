@@ -258,6 +258,7 @@ func New(d Deps) *echo.Echo {
 			if err != nil {
 				return echo.NewHTTPError(http.StatusBadRequest, "")
 			}
+			catalog.ApplySortFlag(&q, vf.Ratings)
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
 			title := "Каталог"
@@ -277,7 +278,7 @@ func New(d Deps) *echo.Echo {
 					return err // → 500 без деталей
 				}
 			}
-			cp := catalog.BuildPage(act, q, l)
+			cp := catalog.BuildPage(act, q, l, vf.Ratings)
 			cp.Heading = title
 			section := "catalog"
 			if action == "/search" && fix == nil {

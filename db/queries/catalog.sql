@@ -20,9 +20,19 @@ ORDER BY featured_rank
 LIMIT $1;
 
 -- name: ListCatalog :many
--- Сортировка только из allowlist: new | year | title (параметр, а не подстановка в SQL).
+-- Сортировка только из allowlist: new | year | title | rating (параметр, а не подстановка в SQL).
+-- sort=rating (ADR 0031): тайтлы с числом оценок ≥ min_shown (порог показа средней, rating.MinShown) —
+-- по средней DESC, затем по числу оценок DESC; остальные — после них, по published_at DESC, id DESC.
+-- Оценки отключённых зрителей не учитываются. JOIN по оценкам выполняется только при sort=rating
+-- (одноразовый фильтр LATERAL: при иных сортировках подзапрос не читает anime_ratings).
 SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status
 FROM anime a
+LEFT JOIN LATERAL (
+  SELECT count(*)::int AS votes, avg(r.score)::float8 AS avg_score
+  FROM anime_ratings r
+  JOIN viewer_users v ON v.id = r.user_id AND NOT v.disabled
+  WHERE r.anime_id = a.id AND sqlc.arg(sort)::text = 'rating'
+) rs ON TRUE
 WHERE a.status = 'published'
   AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
   AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
@@ -37,6 +47,11 @@ WHERE a.status = 'published'
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'year'  THEN a.year  END DESC,
   CASE WHEN sqlc.arg(sort)::text = 'title' THEN a.title END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'rating' THEN
+    CASE WHEN COALESCE(rs.votes, 0) >= sqlc.arg(min_shown)::int THEN 0 ELSE 1 END
+  END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'rating' AND COALESCE(rs.votes, 0) >= sqlc.arg(min_shown)::int THEN rs.avg_score END DESC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'rating' AND COALESCE(rs.votes, 0) >= sqlc.arg(min_shown)::int THEN rs.votes END DESC NULLS LAST,
   a.published_at DESC, a.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 

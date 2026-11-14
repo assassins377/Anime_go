@@ -7,10 +7,11 @@ import (
 )
 
 var kindLabels = map[string]string{"tv": "ТВ-сериал", "movie": "Фильм", "ova": "OVA", "ona": "ONA"}
-var sortLabels = map[string]string{"new": "Новые", "year": "По году", "title": "По названию"}
+var sortLabels = map[string]string{"new": "Новые", "year": "По году", "title": "По названию", SortRating: "По оценкам"}
 
 // BuildPage собирает DTO шаблона: опции фильтров и пагинацию (окно ±2 страницы).
-func BuildPage(action string, q Query, l view.Listing) view.CatalogPage {
+// ratings — флаг ratings: пункт «По оценкам» только если он включён.
+func BuildPage(action string, q Query, l view.Listing, ratings bool) view.CatalogPage {
 	p := view.CatalogPage{Listing: l, Action: action, Q: q.Q, Page: q.Page, Searched: q.Q != ""}
 	p.Heading = "Каталог"
 	if action == "/search" {
@@ -22,7 +23,7 @@ func BuildPage(action string, q Query, l view.Listing) view.CatalogPage {
 	for _, s := range StatusValues {
 		p.StatusOptions = append(p.StatusOptions, view.Option{Value: s, Label: view.ReleaseLabel(s), Selected: s == q.Status})
 	}
-	for _, s := range SortValues {
+	for _, s := range VisibleSorts(ratings) {
 		p.SortOptions = append(p.SortOptions, view.Option{Value: s, Label: sortLabels[s], Selected: s == q.Sort})
 	}
 	p.TotalPages = min((l.Total+q.Limit()-1)/q.Limit(), MaxPage)
