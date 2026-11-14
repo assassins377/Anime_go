@@ -86,3 +86,43 @@ func (s Service) CreateModerator(ctx context.Context, a Actor, username string) 
 	}
 	return id, pw, nil
 }
+
+// SetModeratorDisabled блокирует или разблокирует учётку moderator (не Admin и не себя).
+// При блокировке все сессии отзываются. Журнал: staff.disable / staff.enable.
+func (s Service) SetModeratorDisabled(ctx context.Context, a Actor, id int64, disabled bool) error {
+	if id <= 0 || id == a.ID {
+		return ErrForbidden
+	}
+	action := "staff.enable"
+	if disabled {
+		action = "staff.disable"
+	}
+	return s.tx(ctx, func(q *db.Queries) error {
+		u, err := q.GetAdminUserForStaff(ctx, id)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if u.Role != auth.RoleModerator {
+			return ErrForbidden
+		}
+		if u.Disabled == disabled {
+			return ErrNoChange
+		}
+		n, err := q.SetAdminDisabledByID(ctx, db.SetAdminDisabledByIDParams{ID: id, Disabled: disabled})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNoChange
+		}
+		if disabled {
+			if _, err := q.RevokeAdminSessionsByID(ctx, id); err != nil {
+				return err
+			}
+		}
+		return audit(ctx, q, a, action, "admin_user", id, map[string]any{"username": u.Username, "disabled": disabled})
+	})
+}

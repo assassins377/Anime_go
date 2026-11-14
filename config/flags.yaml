@@ -49,3 +49,18 @@ flags:
     default: false
     element: "Открытая регистрация (без приглашения); до включения — только invite"
 
+
+  episode_comments:
+    level: L4
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0037.
+    default: true
+    element: "Комментарии к сериям (подтверждённый зритель, права на просмотр)"
+    exception: docs/adr/0037-moderation-flag-exception.md
+    exception_until: "2027-02-11"
+  moderation:
+    level: L4
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0037.
+    default: true
+    element: "Очереди жалоб, санкции зрителей и апелляции"
+    exception: docs/adr/0037-moderation-flag-exception.md
+    exception_until: "2027-02-11"

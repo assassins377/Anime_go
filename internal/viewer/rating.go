@@ -35,6 +35,15 @@ func (s Service) RateAnime(ctx context.Context, tok, slug string, score int, cou
 	if !se.Confirmed {
 		return ErrUnconfirmed
 	}
+	if score != 0 && s.Sanctions != nil {
+		ok, err := s.Sanctions.Has(ctx, se.UserID, "ratings")
+		if err != nil {
+			return err
+		}
+		if ok {
+			return ErrRatingRestricted
+		}
+	}
 	q := db.New(s.DB)
 	if score == 0 {
 		_, err := q.DeleteAnimeRating(ctx, db.DeleteAnimeRatingParams{UserID: se.UserID, Slug: slug})

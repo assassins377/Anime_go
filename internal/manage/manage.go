@@ -225,6 +225,24 @@ func (s Service) tx(ctx context.Context, f func(q *db.Queries) error) error {
 	return t.Commit(ctx)
 }
 
+// RunTx выполняет изменение и запись журнала атомарно на переданном пуле.
+func RunTx(ctx context.Context, d DB, f func(q *db.Queries) error) error {
+	t, err := d.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer t.Rollback(ctx) //nolint:errcheck
+	if err := f(db.New(t)); err != nil {
+		return mapErr(err)
+	}
+	return t.Commit(ctx)
+}
+
+// Audit пишет запись в журнал (вызывать в той же транзакции, что и изменение).
+func Audit(ctx context.Context, q *db.Queries, a Actor, action, objType string, objID int64, details map[string]any) error {
+	return audit(ctx, q, a, action, objType, objID, details)
+}
+
 func audit(ctx context.Context, q *db.Queries, a Actor, action, objType string, objID int64, details map[string]any) error {
 	if details == nil {
 		details = map[string]any{}

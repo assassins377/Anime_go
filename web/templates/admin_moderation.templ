@@ -1,0 +1,300 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+
+	"goanime/web/view"
+)
+
+templ AdminEpisodeComments(p view.Page, m view.AdminComments) {
+	@adminShell("Комментарии к сериям", m.Bar) {
+		<h1>Комментарии к сериям</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">
+			<a href="/admin/episode-comments">Все</a>
+			· <a href="/admin/episode-comments?filter=visible">Видимые</a>
+			· <a href="/admin/episode-comments?filter=reported">С жалобой</a>
+			· <a href="/admin/episode-comments?filter=hidden">Скрытые</a>
+			· <a href="/admin/episode-comments?filter=deleted">Удалённые</a>
+		</p>
+		if len(m.Items) == 0 {
+			<p class="muted">Комментариев нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<strong>{ it.Author }</strong>
+							if it.Hidden {
+								<span>скрыт</span>
+							}
+							if it.Deleted {
+								<span>удалён</span>
+							}
+						</div>
+						<p class="comment-body">{ it.Body }</p>
+						<div class="meta">
+							<time>{ it.Date }</time>
+							if it.URL != "" {
+								· <a href={ templ.SafeURL(it.URL) }>{ it.Title }</a>
+							}
+						</div>
+						if !it.Deleted {
+							<div class="admin-actions">
+								if !it.Hidden {
+									<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/episode-comments/%d/hide", it.ID)) }>
+										<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+										<button type="submit">Скрыть</button>
+									</form>
+								} else {
+									<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/episode-comments/%d/unhide", it.ID)) }>
+										<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+										<button type="submit">Вернуть</button>
+									</form>
+								}
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/episode-comments/%d/delete", it.ID)) }>
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<button type="submit">Удалить</button>
+								</form>
+							</div>
+						}
+					</li>
+				}
+			</ol>
+		}
+	}
+}
+
+templ AdminReports(p view.Page, m view.AdminReports) {
+	@adminShell("Жалобы", m.Bar) {
+		<h1>Жалобы</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">
+			<a href="/admin/reports?status=open">Открытые</a>
+			· <a href="/admin/reports?status=resolved">Разобранные</a>
+			· <a href="/admin/reports?status=rejected">Отклонённые</a>
+			· <a href="/admin/reports?status=">Все</a>
+		</p>
+		if len(m.Items) == 0 {
+			<p class="muted">Жалоб нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<a href={ templ.SafeURL(fmt.Sprintf("/admin/reports/%d", it.ID)) }><strong>{ it.ReasonLabel }</strong></a>
+							<span>{ it.KindLabel }</span>
+							<span>{ it.Status }</span>
+						</div>
+						<div class="meta">
+							на { it.Author } · от { it.Reporter } · <time>{ it.At }</time>
+							if it.TargetURL != "" {
+								· <a href={ templ.SafeURL(it.TargetURL) }>{ it.TargetTitle }</a>
+							}
+						</div>
+					</li>
+				}
+			</ol>
+		}
+	}
+}
+
+templ AdminReport(p view.Page, m view.AdminReport) {
+	@adminShell("Жалоба", m.Bar) {
+		<h1>Жалоба</h1>
+		@adminNotice("", m.Error)
+		<p><strong>{ m.Item.ReasonLabel }</strong> · { m.Item.KindLabel } · { m.Item.Status }</p>
+		<p class="meta">на { m.Item.Author } · от { m.Item.Reporter } · <time>{ m.Item.At }</time></p>
+		if m.Item.TargetURL != "" {
+			<p><a href={ templ.SafeURL(m.Item.TargetURL) }>{ m.Item.TargetTitle }</a></p>
+		}
+		if m.Item.Details != "" {
+			<p>Пояснение: { m.Item.Details }</p>
+		}
+		if m.Body != "" {
+			<blockquote class="comment-body">{ m.Body }</blockquote>
+		}
+		if m.Item.Handler != "" {
+			<p class="meta">разобрал { m.Item.Handler } <time>{ m.Item.Handled }</time></p>
+		}
+		if m.Item.Note != "" {
+			<p>Заметка: { m.Item.Note }</p>
+		}
+		if m.Item.Status == "open" {
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/reports/%d/resolve", m.Item.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+				<label for="note-ok">Заметка</label>
+				<textarea id="note-ok" name="note" rows="3" maxlength="2000">{ m.Note }</textarea>
+				<button type="submit" class="btn">Разобрано</button>
+			</form>
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/reports/%d/reject", m.Item.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+				<label for="note-no">Почему отклоняете</label>
+				<textarea id="note-no" name="note" rows="3" maxlength="2000">{ m.Note }</textarea>
+				<button type="submit" class="btn">Отклонить</button>
+			</form>
+			if m.Item.AuthorID > 0 {
+				<p class="meta"><a href={ templ.SafeURL(fmt.Sprintf("/admin/sanctions/new?viewer=%d", m.Item.AuthorID)) }>Вынести ограничение автору</a></p>
+			}
+		}
+	}
+}
+
+templ AdminSanctions(p view.Page, m view.AdminSanctions) {
+	@adminShell("Санкции", m.Bar) {
+		<h1>Санкции</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p><a href="/admin/sanctions/new">Вынести ограничение</a></p>
+		<p class="meta">
+			if m.Active {
+				<a href="/admin/sanctions?active=0">Показать все</a>
+			} else {
+				<a href="/admin/sanctions">Только действующие</a>
+			}
+		</p>
+		if len(m.Items) == 0 {
+			<p class="muted">Санкций нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<a href={ templ.SafeURL(fmt.Sprintf("/admin/sanctions/%d", it.ID)) }><strong>{ it.KindLabel }</strong></a>
+							<span>{ it.Nickname }</span>
+							if it.Revoked {
+								<span>снята</span>
+							} else if it.Active {
+								<span>действует</span>
+							}
+						</div>
+						<p>{ it.Reason }</p>
+						<div class="meta">срок: { it.Ends } · вынес { it.Issuer } · <time>{ it.Starts }</time></div>
+					</li>
+				}
+			</ol>
+		}
+	}
+}
+
+templ AdminSanctionNew(p view.Page, f view.AdminSanctionForm) {
+	@adminShell("Новая санкция", f.Bar) {
+		<h1>Новая санкция</h1>
+		@adminNotice("", f.Error)
+		<form method="post" action="/admin/sanctions" class="admin-form">
+			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+			<label for="viewer_id">Номер зрителя</label>
+			<input id="viewer_id" name="viewer_id" type="text" inputmode="numeric" required value={ viewerIDVal(f.ViewerID) }/>
+			if f.Nickname != "" {
+				<p class="meta">Зритель: { f.Nickname }</p>
+			}
+			@fieldErr(f.Errors, "viewer_id")
+			<label for="kind">Тип</label>
+			<select id="kind" name="kind" required>
+				<option value="login" selected?={ f.Kind == "login" }>Вход</option>
+				<option value="comments" selected?={ f.Kind == "comments" || f.Kind == "" }>Комментарии</option>
+				<option value="ratings" selected?={ f.Kind == "ratings" }>Оценки</option>
+			</select>
+			@fieldErr(f.Errors, "kind")
+			<label for="reason">Причина (её увидит зритель)</label>
+			<textarea id="reason" name="reason" rows="4" maxlength="2000" required minlength="3">{ f.Reason }</textarea>
+			@fieldErr(f.Errors, "reason")
+			<label for="days">Срок, дней</label>
+			<input id="days" name="days" type="text" inputmode="numeric" value={ f.Days }/>
+			<label class="account-check"><input type="checkbox" name="permanent" value="1" checked?={ f.Permanent }/> <span>Бессрочно</span></label>
+			@fieldErr(f.Errors, "until")
+			if f.NeedCode {
+				<label for="staff-code">Код из приложения (для запрета входа и бессрочных ограничений)</label>
+				<input id="staff-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24"/>
+			}
+			<button type="submit" class="btn">Вынести</button>
+		</form>
+	}
+}
+
+func viewerIDVal(id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	return strconv.FormatInt(id, 10)
+}
+
+templ AdminSanction(p view.Page, f view.AdminSanctionForm) {
+	@adminShell("Санкция", f.Bar) {
+		<h1>Санкция</h1>
+		@adminNotice(f.Notice, f.Error)
+		<p><strong>{ f.Item.KindLabel }</strong> · { f.Item.Nickname }</p>
+		<p>{ f.Item.Reason }</p>
+		<p class="meta">срок: { f.Item.Ends } · вынес { f.Item.Issuer } · с <time>{ f.Item.Starts }</time></p>
+		if f.Item.Revoked {
+			<p>Снята.</p>
+		} else if f.Item.Active {
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/sanctions/%d/revoke", f.Item.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+				<label for="note">Почему снимаете</label>
+				<textarea id="note" name="note" rows="3" maxlength="2000"></textarea>
+				<button type="submit" class="btn">Снять ограничение</button>
+			</form>
+		}
+	}
+}
+
+templ AdminAppeals(p view.Page, m view.AdminAppeals) {
+	@adminShell("Апелляции", m.Bar) {
+		<h1>Апелляции</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">
+			<a href="/admin/appeals?status=open">Открытые</a>
+			· <a href="/admin/appeals?status=approved">Удовлетворённые</a>
+			· <a href="/admin/appeals?status=rejected">Отклонённые</a>
+			· <a href="/admin/appeals?status=">Все</a>
+		</p>
+		if len(m.Items) == 0 {
+			<p class="muted">Апелляций нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<a href={ templ.SafeURL(fmt.Sprintf("/admin/appeals/%d", it.ID)) }><strong>{ it.KindLabel }</strong></a>
+							<span>{ it.Nickname }</span>
+							<span>{ it.Status }</span>
+						</div>
+						<p>{ it.Body }</p>
+						<div class="meta">санкция: { it.Reason } · <time>{ it.At }</time></div>
+					</li>
+				}
+			</ol>
+		}
+	}
+}
+
+templ AdminAppeal(p view.Page, m view.AdminAppeal) {
+	@adminShell("Апелляция", m.Bar) {
+		<h1>Апелляция</h1>
+		@adminNotice("", m.Error)
+		<p><strong>{ m.Item.KindLabel }</strong> · { m.Item.Nickname } · { m.Item.Status }</p>
+		<p>Ограничение: { m.Item.Reason }. Срок: { m.Item.Ends }.</p>
+		<blockquote>{ m.Item.Body }</blockquote>
+		if m.Item.Decider != "" {
+			<p class="meta">решил { m.Item.Decider } <time>{ m.Item.Decided }</time></p>
+		}
+		if m.Item.Note != "" {
+			<p>Заметка: { m.Item.Note }</p>
+		}
+		if m.Item.Status == "open" {
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/appeals/%d/approve", m.Item.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+				<label for="note-ok">Заметка</label>
+				<textarea id="note-ok" name="note" rows="3" maxlength="2000">{ m.Note }</textarea>
+				<button type="submit" class="btn">Удовлетворить (снять ограничение)</button>
+			</form>
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/appeals/%d/reject", m.Item.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+				<label for="note-no">Почему отклоняете (обязательно)</label>
+				<textarea id="note-no" name="note" rows="3" maxlength="2000" required minlength="3">{ m.Note }</textarea>
+				<button type="submit" class="btn">Отклонить</button>
+			</form>
+		}
+	}
+}

@@ -20,6 +20,12 @@ type AdminBar struct {
 	StaffOn          bool
 	CanApproveRights bool
 	Moderator        bool
+	// ModerationOn — жалобы, санкции, апелляции и комментарии (CapModeration, ADR 0036).
+	ModerationOn bool
+	// EpisodeCommentsOn — очередь комментариев к сериям.
+	EpisodeCommentsOn bool
+	// ArticlesCommentsOn — очередь комментариев к статьям (без редактора статей).
+	ArticlesCommentsOn bool
 }
 
 // AdminPasskeys — /admin/passkeys: свои ключи доступа.
@@ -273,6 +279,7 @@ type AdminRightsRow struct {
 // AdminStaff — /admin/staff: учётки персонала и создание модератора (ADR 0027).
 type AdminStaff struct {
 	Bar      AdminBar
+	Notice   string
 	Error    string
 	Username string // введённое имя (при ошибке)
 	Items    []AdminStaffRow
@@ -283,10 +290,123 @@ type AdminStaff struct {
 
 // AdminStaffRow — строка списка персонала.
 type AdminStaffRow struct {
+	ID       int64
 	Username string
 	Role     string
+	RoleKey  string // auth.Role* — чтобы шаблон отличил модератора
+	Self     bool
 	Disabled bool
 	Created  string
 	TOTP     bool
 	Passkeys int
+}
+
+// AdminComments — очередь комментариев к сериям (/admin/episode-comments).
+type AdminComments struct {
+	Bar    AdminBar
+	Filter string
+	Notice string
+	Error  string
+	Items  []AdminCommentRow
+}
+
+// AdminCommentRow — строка очереди комментариев (статья или серия).
+type AdminCommentRow struct {
+	ID, ParentID int64
+	Author       string
+	Body         string
+	Date         string
+	Hidden       bool
+	Deleted      bool
+	URL          string
+	Title        string
+}
+
+// AdminReports — очередь жалоб.
+type AdminReports struct {
+	Bar    AdminBar
+	Status string
+	Notice string
+	Error  string
+	Items  []AdminReportRow
+}
+
+// AdminReportRow — строка жалобы.
+type AdminReportRow struct {
+	ID, TargetID, ReporterID, AuthorID int64
+	Kind, KindLabel                    string
+	Reason, ReasonLabel                string
+	Details                            string
+	Status                             string
+	Author, Reporter                   string
+	TargetURL, TargetTitle             string
+	At, Handled, Handler, Note         string
+}
+
+// AdminReport — карточка жалобы.
+type AdminReport struct {
+	Bar   AdminBar
+	Item  AdminReportRow
+	Body  string
+	Error string
+	Note  string
+}
+
+// AdminSanctions — список санкций.
+type AdminSanctions struct {
+	Bar      AdminBar
+	ViewerID int64
+	Active   bool
+	Notice   string
+	Error    string
+	Items    []AdminSanctionRow
+}
+
+// AdminSanctionRow — строка санкции.
+type AdminSanctionRow struct {
+	ID, ViewerID                      int64
+	Nickname, Kind, KindLabel, Reason string
+	Issuer, Starts, Ends              string
+	Active, Permanent                 bool
+	Revoked                           bool
+}
+
+// AdminSanctionForm — вынести или просмотреть санкцию.
+type AdminSanctionForm struct {
+	Bar       AdminBar
+	ViewerID  int64
+	Nickname  string
+	Kind      string
+	Reason    string
+	Days      string
+	Permanent bool
+	NeedCode  bool
+	Error     string
+	Errors    map[string]string
+	Item      AdminSanctionRow
+	Notice    string
+}
+
+// AdminAppeals — очередь апелляций.
+type AdminAppeals struct {
+	Bar    AdminBar
+	Status string
+	Notice string
+	Error  string
+	Items  []AdminAppealRow
+}
+
+// AdminAppealRow — строка апелляции.
+type AdminAppealRow struct {
+	ID, SanctionID, ViewerID, IssuedBy                    int64
+	Nickname, Kind, KindLabel, Reason, Body, Status, Note string
+	At, Decided, Decider, Ends                            string
+}
+
+// AdminAppeal — карточка апелляции.
+type AdminAppeal struct {
+	Bar   AdminBar
+	Item  AdminAppealRow
+	Error string
+	Note  string
 }

@@ -16,7 +16,8 @@ templ AdminArticlesPage(p view.Page, m view.AdminArticles) {
 			<a class="btn btn-ghost" href="/admin/article-comments">Комментарии</a>
 		</p>
 		<form method="get" action="/admin/articles" class="admin-filter">
-			<label>Состояние
+			<label>
+				Состояние
 				<select name="status">
 					<option value="" selected?={ m.Status == "" }>Все</option>
 					<option value="draft" selected?={ m.Status == "draft" }>Черновик</option>

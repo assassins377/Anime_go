@@ -19,6 +19,7 @@ import (
 type AdminStaff interface {
 	Staff(ctx context.Context) ([]manage.StaffMember, error)
 	CreateModerator(ctx context.Context, a manage.Actor, username string) (int64, string, error)
+	SetModeratorDisabled(ctx context.Context, a manage.Actor, id int64, disabled bool) error
 }
 
 var roleLabels = map[string]string{auth.RoleAdmin: "администратор", auth.RoleModerator: "модератор"}
@@ -41,7 +42,10 @@ func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(*echo.Context, au
 			m.Error = adminErrors[c.QueryParam("e")]
 		}
 		for _, r := range list {
-			m.Items = append(m.Items, view.AdminStaffRow{Username: r.Username, Role: roleLabels[r.Role], Disabled: r.Disabled, Created: fmtTime(r.Created), TOTP: r.TOTP, Passkeys: r.Passkeys})
+			m.Items = append(m.Items, view.AdminStaffRow{
+				ID: r.ID, Username: r.Username, Role: roleLabels[r.Role], RoleKey: r.Role,
+				Self: r.ID == s.UserID, Disabled: r.Disabled, Created: fmtTime(r.Created), TOTP: r.TOTP, Passkeys: r.Passkeys,
+			})
 		}
 		return render(c, code, templates.AdminStaffPage(page("Персонал"), m))
 	}
@@ -75,4 +79,47 @@ func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(*echo.Context, au
 		n, _ := auth.NormalizeUsername(name)
 		return show(c, s, http.StatusOK, view.AdminStaff{NewUser: n, NewPassword: pw})
 	}), k.mw...)
+	e.POST("/admin/staff/:id/disable", h(func(c *echo.Context, s auth.Session) error {
+		return staffToggle(c, s, k, st, reauth, show, true)
+	}), k.mw...)
+	e.POST("/admin/staff/:id/enable", h(func(c *echo.Context, s auth.Session) error {
+		return staffToggle(c, s, k, st, reauth, show, false)
+	}), k.mw...)
+}
+
+func staffToggle(c *echo.Context, s auth.Session, k *adminKit, st AdminStaff,
+	reauth func(*echo.Context, string) (bool, error),
+	show func(*echo.Context, auth.Session, int, view.AdminStaff) error, disabled bool) error {
+	if ok, err := reauth(c, "/admin/staff"); !ok {
+		return err
+	}
+	raw := c.Param("id")
+	id := int64(0)
+	for i, ch := range raw {
+		if ch < '0' || ch > '9' || i > 10 {
+			return show(c, s, http.StatusNotFound, view.AdminStaff{Error: "Учётка не найдена."})
+		}
+		id = id*10 + int64(ch-'0')
+	}
+	if id < 1 {
+		return show(c, s, http.StatusNotFound, view.AdminStaff{Error: "Учётка не найдена."})
+	}
+	ctx, cancel := k.timeout(c)
+	defer cancel()
+	err := st.SetModeratorDisabled(ctx, k.actor(c, s), id, disabled)
+	switch {
+	case errors.Is(err, manage.ErrForbidden):
+		return show(c, s, http.StatusForbidden, view.AdminStaff{Error: "Нельзя заблокировать эту учётку."})
+	case errors.Is(err, manage.ErrNotFound):
+		return show(c, s, http.StatusNotFound, view.AdminStaff{Error: "Учётка не найдена."})
+	case errors.Is(err, manage.ErrNoChange):
+		return show(c, s, http.StatusOK, view.AdminStaff{Error: "Изменений нет."})
+	case err != nil:
+		return err
+	}
+	msg := adminNotices["staff_enabled"]
+	if disabled {
+		msg = adminNotices["staff_disabled"]
+	}
+	return show(c, s, http.StatusOK, view.AdminStaff{Notice: msg})
 }

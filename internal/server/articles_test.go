@@ -105,7 +105,7 @@ func (f *fakeArticles) DeleteOwnComment(_ context.Context, slug string, _, _ int
 	return nil
 }
 
-func (f *fakeArticles) ReportComment(_ context.Context, slug string, _, _ int64) error {
+func (f *fakeArticles) ReportComment(_ context.Context, slug string, _, _ int64, _, _ string) error {
 	if _, err := f.Get(context.Background(), slug, 1); err != nil {
 		return err
 	}

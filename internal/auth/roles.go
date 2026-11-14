@@ -6,7 +6,8 @@ package auth
 const (
 	// RoleAdmin — полный доступ к админке.
 	RoleAdmin = "admin"
-	// RoleModerator — всё, что Admin, кроме учёток зрителей, выключателей, подтверждения прав и персонала.
+	// RoleModerator — контент, модерация комментариев/санкций; без учёток зрителей (почта, приглашения),
+	// выключателей, подтверждения прав, персонала и редактора статей (ADR 0027, 0034, 0036).
 	RoleModerator = "moderator"
 )
 
@@ -26,8 +27,10 @@ const (
 	CapKillSwitch Capability = "kill_switch"
 	// CapStaff — учётки персонала: создание модераторов.
 	CapStaff Capability = "staff"
-	// CapArticles — редакционные статьи и модерация комментариев к ним (только Admin, ADR 0034).
+	// CapArticles — редакционные статьи: редактор и публикация (только Admin, ADR 0034).
 	CapArticles Capability = "articles"
+	// CapModeration — комментарии (скрыть/вернуть/удалить), жалобы, санкции и апелляции (Admin и Moderator, ADR 0036).
+	CapModeration Capability = "moderation"
 )
 
 // Can — разрешено ли роли действие. Неизвестная роль и неизвестное право — запрет (fail-closed).
@@ -35,11 +38,11 @@ func Can(role string, c Capability) bool {
 	switch role {
 	case RoleAdmin:
 		switch c {
-		case CapContent, CapViewers, CapRightsApprove, CapKillSwitch, CapStaff, CapArticles:
+		case CapContent, CapViewers, CapRightsApprove, CapKillSwitch, CapStaff, CapArticles, CapModeration:
 			return true
 		}
 	case RoleModerator:
-		return c == CapContent
+		return c == CapContent || c == CapModeration
 	}
 	return false
 }

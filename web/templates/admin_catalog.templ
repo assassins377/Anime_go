@@ -56,6 +56,42 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Статьи</a>
 						}
+						if b.ArticlesCommentsOn {
+							<a
+								href="/admin/article-comments"
+								if b.Section == "article-comments" {
+									aria-current="page"
+								}
+							>Комментарии статей</a>
+						}
+						if b.EpisodeCommentsOn {
+							<a
+								href="/admin/episode-comments"
+								if b.Section == "episode-comments" {
+									aria-current="page"
+								}
+							>Комментарии серий</a>
+						}
+						if b.ModerationOn {
+							<a
+								href="/admin/reports"
+								if b.Section == "reports" {
+									aria-current="page"
+								}
+							>Жалобы</a>
+							<a
+								href="/admin/sanctions"
+								if b.Section == "sanctions" {
+									aria-current="page"
+								}
+							>Санкции</a>
+							<a
+								href="/admin/appeals"
+								if b.Section == "appeals" {
+									aria-current="page"
+								}
+							>Апелляции</a>
+						}
 						if b.StaffOn {
 							<a
 								href="/admin/staff"
@@ -965,7 +1001,7 @@ templ AdminPasskeysPage(p view.Page, m view.AdminPasskeys) {
 templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 	@adminShell("Персонал", m.Bar) {
 		<h1>Персонал</h1>
-		@adminNotice("", m.Error)
+		@adminNotice(m.Notice, m.Error)
 		if m.NewPassword != "" {
 			<div class="admin-notice" role="status">
 				<p>Модератор <strong>{ m.NewUser }</strong> создан. Начальный пароль показывается один раз — передайте его лично:</p>
@@ -974,7 +1010,7 @@ templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 			</div>
 		}
 		<h2>Новый модератор</h2>
-		<p class="meta">Модератор может всё, кроме учёток зрителей, выключателей, подтверждения прав и управления персоналом.</p>
+		<p class="meta">Модератор работает с каталогом и модерацией комментариев, жалоб, санкций и апелляций. Нет доступа к редактору статей, учётным данным зрителей (почта, приглашения, выгрузка сессий), выключателям, подтверждению прав и управлению персоналом.</p>
 		<form method="post" action="/admin/staff" class="admin-form">
 			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
 			<label for="staff-name">Имя пользователя</label>
@@ -1002,6 +1038,23 @@ templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 						}
 						· ключей: { fmt.Sprint(it.Passkeys) }
 					</div>
+					if it.RoleKey == "moderator" && !it.Self {
+						if !it.Disabled {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/disable", it.ID)) } class="admin-form">
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<label for={ fmt.Sprintf("dis-%d", it.ID) }>Код из приложения</label>
+								<input id={ fmt.Sprintf("dis-%d", it.ID) } name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+								<button type="submit">Заблокировать модератора</button>
+							</form>
+						} else {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/enable", it.ID)) } class="admin-form">
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<label for={ fmt.Sprintf("en-%d", it.ID) }>Код из приложения</label>
+								<input id={ fmt.Sprintf("en-%d", it.ID) } name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+								<button type="submit">Разблокировать модератора</button>
+							</form>
+						}
+					}
 				</li>
 			}
 		</ol>

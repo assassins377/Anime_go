@@ -14,7 +14,8 @@ templ Articles(p view.Page, l view.ArticleList) {
 			if l.Total > 0 || l.Year > 0 || l.AnimeSlug != "" {
 				<form class="articles-filter" method="get" action="/articles">
 					if len(l.YearOptions) > 0 {
-						<label for="ay">Год
+						<label for="ay">
+							Год
 							<select id="ay" name="year">
 								<option value="">Все</option>
 								for _, o := range l.YearOptions {
@@ -24,7 +25,8 @@ templ Articles(p view.Page, l view.ArticleList) {
 						</label>
 					}
 					if len(l.TitleOptions) > 0 {
-						<label for="at">Тайтл
+						<label for="at">
+							Тайтл
 							<select id="at" name="anime">
 								<option value="">Все</option>
 								for _, o := range l.TitleOptions {
@@ -181,8 +183,9 @@ templ Article(p view.Page, a view.ArticlePage) {
 											</form>
 										}
 										if !c.Own {
-											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/report") }>
+											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/report") } class="comment-report">
 												<input type="hidden" name="_csrf" value={ a.CSRF }/>
+												@reportReasonFields(strconv.FormatInt(c.ID, 10))
 												<button type="submit">Пожаловаться</button>
 											</form>
 										}

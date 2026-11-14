@@ -52,6 +52,8 @@
 | `/admin/enroll/key` | POST | cookie кода; ответ устройства; в одной транзакции: код погашен, ключ, отзыв всех сессий учётки, журнал `auth.passkey_enroll`; лимит (ADR 0027) | да | `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
 | `/admin/staff` | GET | сессия с подтверждённым вторым фактором; список персонала. **Только Admin** (ADR 0027) | — | `APP_ADMIN` | L3 | staging |
 | `/admin/staff` | POST | то же и повторный код TOTP; создание модератора (имя; пароль генерируется и показывается один раз, `no-store`) + журнал `staff.create_moderator`; модератор не создаёт персонал (ADR 0027) | да | `APP_ADMIN` | L3 | staging |
+| `/admin/staff/{id}/disable` | POST | сессия с MFA; только Admin; свежий TOTP; CSRF; блокировка модератора (не себя, не Admin), отзыв сессий + журнал `staff.disable` (ADR 0036) | да | `APP_ADMIN` | L3 | staging |
+| `/admin/staff/{id}/enable` | POST | сессия с MFA; только Admin; свежий TOTP; CSRF; разблокировка модератора + журнал `staff.enable` (ADR 0036) | да | `APP_ADMIN` | L3 | staging |
 | `/admin/anime/new` | GET | сессия с подтверждённым TOTP (ADR 0007) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime` | POST | сессия с подтверждённым TOTP; создание черновика + запись в журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
@@ -139,7 +141,7 @@
 | `/articles/{slug}/comments` | POST | age gate, Origin/Fetch Metadata, CSRF `_csrf_articles`; подтверждённый зритель; тело 3–2000 символов (иначе 422); ответ одного уровня (`parent`); лимит 5 за 15 мин (429); успех → 303 на статью | да | `articles`, `APP_ADMIN` | L4 | staging |
 | `/articles/{slug}/comments/{id}/edit` | POST | как комментарий; только свой комментарий в течение 15 минут (иначе 403); успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
 | `/articles/{slug}/comments/{id}/delete` | POST | как комментарий; мягкое удаление своего комментария; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
-| `/articles/{slug}/comments/{id}/report` | POST | как комментарий; жалоба в очередь админки; лимит как у комментариев; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}/comments/{id}/report` | POST | как комментарий; причина из allowlist (`spam`/`abuse`/`spoiler`/`other`), пояснение до 500; жалоба в очередь `comment_reports`; одна открытая на цель; лимит 5/15 мин; успех → 303 (ADR 0036) | да | `articles`, `APP_ADMIN` | L4 | staging |
 | `/articles/{slug}/like` | POST | age gate, CSRF, подтверждённый зритель; переключатель отметки «нравится» (одна на зрителя); лимит 10 за 3 с (429); невидимая статья → 404; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
 | `/articles/{slug}/bookmark` | POST | как лайк; переключатель закладки; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
 | `/account/bookmarks` | GET | age gate, CSRF зрителя; только подтверждённый зритель; список закладок статей, виден только владельцу (ADR 0034) | — | `articles`, `APP_ADMIN` | L4 | staging |
@@ -155,10 +157,33 @@
 | `/admin/articles/{id}/revisions` | GET | сессия с MFA; только Admin; история правок | — | `APP_ADMIN`, `articles` | L4 | staging |
 | `/admin/articles/{id}/revisions/{rid}` | GET | сессия с MFA; только Admin; просмотр снимка (санитизированный Markdown) | — | `APP_ADMIN`, `articles` | L4 | staging |
 | `/admin/articles/{id}/revisions/{rid}/restore` | POST | сессия с MFA; только Admin; CSRF; восстановление текста, статус и дата публикации не меняются | да | `APP_ADMIN`, `articles` | L4 | staging |
-| `/admin/article-comments` | GET | сессия с MFA; только Admin; очередь комментариев, фильтры `reported`/`hidden`/`deleted` | — | `APP_ADMIN`, `articles` | L4 | staging |
-| `/admin/article-comments/{id}/hide` | POST | сессия с MFA; только Admin; CSRF; скрыть комментарий | да | `APP_ADMIN`, `articles` | L4 | staging |
-| `/admin/article-comments/{id}/unhide` | POST | сессия с MFA; только Admin; CSRF; снова показать | да | `APP_ADMIN`, `articles` | L4 | staging |
-| `/admin/article-comments/{id}/delete` | POST | сессия с MFA; только Admin; CSRF; мягкое удаление | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments` | GET | сессия с MFA; Admin и Moderator (`CapModeration`); очередь комментариев к статьям, фильтры `reported`/`hidden`/`deleted` (ADR 0036) | — | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments/{id}/hide` | POST | сессия с MFA; `CapModeration`; CSRF; скрыть комментарий | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments/{id}/unhide` | POST | сессия с MFA; `CapModeration`; CSRF; снова показать | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments/{id}/delete` | POST | сессия с MFA; `CapModeration`; CSRF; мягкое удаление | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/anime/{slug}/episodes/{n}/comments` | POST | age gate, Origin/Fetch Metadata, CSRF `_csrf_comments` (Path=/anime); подтверждённый зритель с правами на просмотр серии; тело 3–2000; ответ одного уровня; лимит 5/15 мин; без прав — 404; успех → 303 (ADR 0036) | да | `episode_comments`, `APP_ADMIN` | L4 | staging |
+| `/anime/{slug}/episodes/{n}/comments/{id}/edit` | POST | как комментарий; только свой в течение 15 минут (иначе 403) | да | `episode_comments`, `APP_ADMIN` | L4 | staging |
+| `/anime/{slug}/episodes/{n}/comments/{id}/delete` | POST | как комментарий; мягкое удаление своего | да | `episode_comments`, `APP_ADMIN` | L4 | staging |
+| `/anime/{slug}/episodes/{n}/comments/{id}/report` | POST | как комментарий; причина из allowlist, пояснение до 500; одна открытая жалоба на цель | да | `episode_comments`, `APP_ADMIN` | L4 | staging |
+| `/account/appeals/{id}` | GET | age gate, CSRF зрителя; вошедший зритель; форма апелляции на свою действующую санкцию; чужая или снятая — 404 (ADR 0036) | — | `APP_ADMIN` | L4 | staging |
+| `/account/appeals/{id}` | POST | то же; CSRF; одна апелляция на санкцию; тело 3–2000; успех → 303 `/account` | да | `APP_ADMIN` | L4 | staging |
+| `/admin/episode-comments` | GET | сессия с MFA; `CapModeration`; очередь комментариев к сериям, фильтры visible/reported/hidden/deleted | — | `APP_ADMIN`, `episode_comments` | L4 | staging |
+| `/admin/episode-comments/{id}/hide` | POST | сессия с MFA; `CapModeration`; CSRF; скрыть | да | `APP_ADMIN`, `episode_comments` | L4 | staging |
+| `/admin/episode-comments/{id}/unhide` | POST | сессия с MFA; `CapModeration`; CSRF; вернуть | да | `APP_ADMIN`, `episode_comments` | L4 | staging |
+| `/admin/episode-comments/{id}/delete` | POST | сессия с MFA; `CapModeration`; CSRF; мягкое удаление | да | `APP_ADMIN`, `episode_comments` | L4 | staging |
+| `/admin/reports` | GET | сессия с MFA; `CapModeration`; очередь жалоб, фильтр `status` | — | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/reports/{id}` | GET | сессия с MFA; `CapModeration`; карточка жалобы (без почты зрителя) | — | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/reports/{id}/resolve` | POST | сессия с MFA; `CapModeration`; CSRF; разобрать + журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/reports/{id}/reject` | POST | сессия с MFA; `CapModeration`; CSRF; отклонить + журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/sanctions` | GET | сессия с MFA; `CapModeration`; список санкций (никнейм, без почты) | — | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/sanctions/new` | GET | сессия с MFA; `CapModeration`; форма новой санкции | — | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/sanctions` | POST | сессия с MFA; `CapModeration`; CSRF; запрет входа и бессрочная — свежий TOTP; журнал `sanction.issue` | да | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/sanctions/{id}` | GET | сессия с MFA; `CapModeration`; карточка санкции | — | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/sanctions/{id}/revoke` | POST | сессия с MFA; `CapModeration`; CSRF; снять + журнал `sanction.revoke` | да | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/appeals` | GET | сессия с MFA; `CapModeration`; очередь апелляций | — | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/appeals/{id}` | GET | сессия с MFA; `CapModeration`; карточка апелляции | — | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/appeals/{id}/approve` | POST | сессия с MFA; `CapModeration`; CSRF; удовлетворить и снять санкцию; модератор не решает свою; журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
+| `/admin/appeals/{id}/reject` | POST | сессия с MFA; `CapModeration`; CSRF; отклонить с заметкой; журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
 | `/top` | GET | все | — | `ratings` | L4 | скрыт |
 | `/en*` | GET | все | — | `i18n_en` | L4 | скрыт |
 
@@ -214,4 +239,4 @@ HEAD обслуживается для всех GET-маршрутов тем ж
 
 Размер страницы фиксирован на сервере: 24, верхний лимит 48; параметра `per_page` нет. Сортировка `rating` («По оценкам») — при флаге `ratings` (ADR 0031): тайтлы от 3 оценок — по средней, затем по числу оценок, затем `published_at DESC, id DESC`; остальные после них в порядке «Новые». При выключенном флаге `sort=rating` принимается и подменяется на `new` (200, не 400). Сортировки по популярности нет до флага `trending_auto`.
 
-**Роли (ADR 0027, принят).** Две роли персонала: Admin и Moderator (`admin_users.role`). Право проверяется на сервере для каждого маршрута `/admin/*` с подтверждённым вторым фактором по таблице `internal/server/admin_roles.go` (метод + шаблон пути); маршрут без записи — только Admin (fail-closed), полноту таблицы проверяет `TestAdminRouteCapsComplete`. Модератору запрещены (403 + `WARN` в логе): учётки зрителей (`/admin/viewers*`), подтверждение прав (`/admin/rights/{id}/approve` и новая запись сразу `approved`), персонал (`/admin/staff`); выключатели (`APP_PLAYBACK`, `APP_PUBLICATION`, `MEDIA_PROCESSING`, `MEDIA_UPLOADS`) — только в окружении, маршрутов нет, право `kill_switch` зарезервировано. Отрицательные проверки — `TestModeratorRouteMatrix`, `TestModeratorRealStack`. При `APP_ADMIN_PASSKEY_REQUIRED=true` учётка с ключом входит только по ключу; без ключа — резервный TOTP с короткой сессией (`auth_method=totp_fallback`, `APP_ADMIN_FALLBACK_TTL`, по умолчанию 1 ч).
+**Роли (ADR 0027, принят).** Две роли персонала: Admin и Moderator (`admin_users.role`). Право проверяется на сервере для каждого маршрута `/admin/*` с подтверждённым вторым фактором по таблице `internal/server/admin_roles.go` (метод + шаблон пути); маршрут без записи — только Admin (fail-closed), полноту таблицы проверяет `TestAdminRouteCapsComplete`. Модератору запрещены (403 + `WARN` в логе): учётки зрителей (`/admin/viewers*` — почта, приглашения, отключение `disabled`, выгрузка сессий), подтверждение прав (`/admin/rights/{id}/approve` и новая запись сразу `approved`), персонал (`/admin/staff`), редактор статей (`/admin/articles*`); разрешены очереди комментариев, жалоб, санкций и апелляций (`CapModeration`, ADR 0036). Выключатели (`APP_PLAYBACK`, `APP_PUBLICATION`, `MEDIA_PROCESSING`, `MEDIA_UPLOADS`) — только в окружении, маршрутов нет, право `kill_switch` зарезервировано. Отрицательные проверки — `TestModeratorRouteMatrix`, `TestModeratorRealStack`. При `APP_ADMIN_PASSKEY_REQUIRED=true` учётка с ключом входит только по ключу; без ключа — резервный TOTP с короткой сессией (`auth_method=totp_fallback`, `APP_ADMIN_FALLBACK_TTL`, по умолчанию 1 ч).

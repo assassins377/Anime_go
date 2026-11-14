@@ -17,6 +17,7 @@ import (
 	"goanime/internal/article"
 	"goanime/internal/auth"
 	"goanime/internal/catalog"
+	"goanime/internal/comment"
 	"goanime/internal/config"
 	"goanime/internal/db"
 	"goanime/internal/dbrole"
@@ -29,6 +30,7 @@ import (
 	"goanime/internal/mail"
 	"goanime/internal/manage"
 	"goanime/internal/metrics"
+	"goanime/internal/moderation"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
@@ -159,8 +161,15 @@ func run() error {
 			// Аккаунты зрителей (ADR 0014): только вместе с админкой (закрытый staging).
 			k, from, outbox, addr, user, pass := cfg.MailConfig()
 			sender := mail.New(mail.Config{Kind: k, From: from, Outbox: outbox, Addr: addr, User: user, Password: pass})
-			vs := viewer.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}
+			ms := moderation.Service{DB: pool}
+			muted := func(ctx context.Context, id int64) (bool, error) {
+				return ms.Has(ctx, id, moderation.KindComments)
+			}
+			vs := viewer.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL, LoginBlocker: ms, Sanctions: ms}
 			deps.Viewers, deps.AdminViewers, deps.MailOn = vs, vs, sender != nil
+			deps.Moderation = ms
+			deps.Comments = comment.Service{DB: pool, Muted: muted}
+			deps.Articles = article.Service{DB: pool, Muted: muted}
 			deps.HLSLimiter = ratelimit.New(cfg.HLSRPS, cfg.HLSBurst, cfg.RateMaxClients, nil)
 			slog.Info("аккаунты зрителей", "mail", map[bool]string{true: k, false: "off"}[sender != nil])
 			slog.Info("admin login enabled (APP_ADMIN=true)")

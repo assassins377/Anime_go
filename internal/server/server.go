@@ -120,6 +120,10 @@ type Deps struct {
 	// AdminArticles — редактор и очередь комментариев (только Admin, CapArticles).
 	Articles      Articles
 	AdminArticles AdminArticles
+	// Comments — комментарии к сериям (флаг episode_comments, ADR 0036).
+	Comments EpisodeComments
+	// Moderation — жалобы, санкции, апелляции (флаг moderation; проверка санкций — всегда).
+	Moderation Moderator
 	// Metrics — счётчики HTTP (ADR 0024); nil — не собираются. Отдаются отдельным loopback-listener, не здесь.
 	Metrics *metrics.Registry
 	// Ratings — оценки зрителя (ADR 0031, флаг ratings); nil — берётся из Viewers, если он умеет.
@@ -138,6 +142,8 @@ func ViewFlags(f flags.File) view.Flags {
 		Articles:         f.Enabled("articles"),
 		Ratings:          f.Enabled("ratings"),
 		OpenRegistration: f.Enabled("open_registration"),
+		EpisodeComments:  f.Enabled("episode_comments"),
+		Moderation:       f.Enabled("moderation"),
 	}
 }
 
@@ -361,7 +367,7 @@ func New(d Deps) *echo.Echo {
 	} else {
 		e.GET("/anime/:slug", animePage)
 	}
-	e.GET("/anime/:slug/episodes/:n", withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
+	episodePage := withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
 		n, ok := catalog.ParseIntStrict(c.Param("n"), 1, 10000)
 		if !catalog.ValidAnimeSlug(slug) || !ok {
@@ -372,8 +378,18 @@ func New(d Deps) *echo.Echo {
 			return pageErr(err)
 		}
 		ep.Player = playerFor(c, d, ep.ID)
+		if commentsOn(vf, d) {
+			commentsFor(c, d, &ep)
+		} else {
+			ep.Comments = view.CommentThread{}
+		}
 		return render(c, http.StatusOK, templates.Episode(view.Page{Title: ep.AnimeTitle, Flags: vf, Section: "catalog"}, ep))
-	}))
+	})
+	if commentsOn(vf, d) {
+		e.GET("/anime/:slug/episodes/:n", episodePage, commentsCSRF(d.SecureCookies, commentsSkipGuest(d)))
+	} else {
+		e.GET("/anime/:slug/episodes/:n", episodePage)
+	}
 	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
 		kind, t := path[1:], title
 		e.GET(path, func(c *echo.Context) error {
@@ -385,6 +401,7 @@ func New(d Deps) *echo.Echo {
 	registerViewer(e, vf, d)
 	registerFeedback(e, vf, d)
 	registerArticles(e, vf, d)
+	registerEpisodeComments(e, vf, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)

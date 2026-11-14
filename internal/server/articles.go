@@ -14,6 +14,7 @@ import (
 
 	"goanime/internal/article"
 	"goanime/internal/catalog"
+	"goanime/internal/comment"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
 	"goanime/web/view"
@@ -26,7 +27,7 @@ type Articles interface {
 	AddComment(ctx context.Context, slug string, userID int64, ip, body string, parentID int64) (int64, error)
 	EditComment(ctx context.Context, slug string, userID, commentID int64, body string) error
 	DeleteOwnComment(ctx context.Context, slug string, userID, commentID int64) error
-	ReportComment(ctx context.Context, slug string, userID, commentID int64) error
+	ReportComment(ctx context.Context, slug string, userID, commentID int64, reason, details string) error
 	ToggleLike(ctx context.Context, slug string, userID int64) error
 	ToggleBookmark(ctx context.Context, slug string, userID int64) error
 	Bookmarks(ctx context.Context, userID int64) ([]view.ArticleItem, error)
@@ -166,6 +167,10 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 			notice = "Комментарий удалён."
 		case "reported":
 			notice = "Жалоба принята."
+		case "dup":
+			notice = "Вы уже жаловались на этот комментарий."
+		case "muted":
+			notice = "Вам сейчас нельзя оставлять комментарии."
 		case "like":
 			notice = "Отметка сохранена."
 		case "bookmark":
@@ -181,12 +186,21 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 		switch {
 		case errors.As(err, &bad):
 			return show(c, uid, "", "", body, bad, http.StatusUnprocessableEntity)
-		case errors.Is(err, article.ErrThrottled):
+		}
+		var cbad comment.Invalid
+		switch {
+		case errors.As(err, &cbad):
+			return show(c, uid, "", "", body, article.Invalid(cbad), http.StatusUnprocessableEntity)
+		case errors.Is(err, comment.ErrThrottled), errors.Is(err, article.ErrThrottled):
 			c.Response().Header().Set("Retry-After", "900")
 			return show(c, uid, "", "Слишком много попыток. Попробуйте позже.", body, nil, http.StatusTooManyRequests)
-		case errors.Is(err, article.ErrNotFound):
+		case errors.Is(err, comment.ErrMuted):
+			return c.Redirect(http.StatusSeeOther, back(c)+"?ok=muted")
+		case errors.Is(err, comment.ErrDuplicate):
+			return c.Redirect(http.StatusSeeOther, back(c)+"?ok=dup")
+		case errors.Is(err, article.ErrNotFound), errors.Is(err, comment.ErrNotFound):
 			return echo.NewHTTPError(http.StatusNotFound, "")
-		case errors.Is(err, article.ErrForbidden), errors.Is(err, article.ErrEditExpired), errors.Is(err, article.ErrParent):
+		case errors.Is(err, article.ErrForbidden), errors.Is(err, article.ErrEditExpired), errors.Is(err, article.ErrParent), errors.Is(err, comment.ErrForbidden), errors.Is(err, comment.ErrEditExpired), errors.Is(err, comment.ErrParent):
 			return show(c, uid, "", articlePostMsg(err), body, nil, http.StatusForbidden)
 		case err != nil:
 			return err
@@ -273,7 +287,13 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
 		defer cancel()
-		if err := as.ReportComment(ctx, c.Param("slug"), uid, id); err != nil {
+		if err := as.ReportComment(ctx, c.Param("slug"), uid, id, c.FormValue("reason"), c.FormValue("details")); err != nil {
+			if errors.Is(err, comment.ErrDuplicate) {
+				return c.Redirect(http.StatusSeeOther, back(c)+"?ok=dup")
+			}
+			if errors.Is(err, comment.ErrMuted) {
+				return c.Redirect(http.StatusSeeOther, back(c)+"?ok=muted")
+			}
 			return postErr(c, uid, err, "")
 		}
 		return c.Redirect(http.StatusSeeOther, back(c)+"?ok=reported")

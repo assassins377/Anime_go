@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Flags — видимость элементов матрицы 1.3 (только то, что нужно шаблонам).
@@ -19,6 +20,8 @@ type Flags struct {
 	Articles         bool
 	Ratings          bool
 	OpenRegistration bool // L3: форма регистрации без приглашения (ADR 0018)
+	EpisodeComments  bool // L4: комментарии к сериям (ADR 0036)
+	Moderation       bool // L4: жалобы, санкции, апелляции (ADR 0036)
 }
 
 // Card — карточка тайтла.
@@ -387,6 +390,8 @@ type EpisodePage struct {
 	Prev, Next string // URL соседних опубликованных эпизодов или ""
 	ID         int64
 	Player     Player
+	// Comments — тред комментариев при флаге episode_comments; Allowed=false — нет прав/гость.
+	Comments CommentThread
 }
 
 // Состояния плеера на странице серии (ADR 0013).
@@ -522,4 +527,50 @@ func PlayerJS() string {
 		return "/static/player.js"
 	}
 	return "/static/player.js?v=" + PlayerVersion
+}
+
+// Comment — публичный комментарий (статья или серия); автор — ник или «Зритель», без почты.
+type Comment struct {
+	ID, ParentID          int64
+	Body, Author, Date    string
+	Edited, Own, Editable bool
+}
+
+// CommentThread — список комментариев на странице серии.
+type CommentThread struct {
+	Allowed                   bool
+	EpisodeID                 int64
+	AnimeSlug                 string
+	Number                    int
+	Comments                  []Comment
+	CSRF                      string
+	FormBody                  string
+	FormErrors                map[string]string
+	Notice, Error, GuestLogin string
+	CanPost                   bool // подтверждённый зритель без санкции «комментарии»
+	Muted                     bool
+	MutedText                 string
+}
+
+// SanctionNotice — действующее ограничение, которое видит зритель (причина и срок, без внутренних имён).
+type SanctionNotice struct {
+	ID        int64
+	Kind      string
+	KindLabel string
+	Reason    string
+	Since     string
+	Until     time.Time // zero — бессрочно
+	UntilText string
+	CanAppeal bool
+	AppealURL string
+}
+
+// AppealForm — форма апелляции на /account/appeals.
+type AppealForm struct {
+	CSRF       string
+	Sanction   SanctionNotice
+	Body       string
+	FormErrors map[string]string
+	Error      string
+	Notice     string
 }

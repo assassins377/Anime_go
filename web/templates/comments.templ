@@ -1,0 +1,144 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+
+	"goanime/web/view"
+)
+
+// reportReasonFields — причина жалобы (спам, оскорбления, спойлер, другое) и необязательное пояснение.
+templ reportReasonFields(id string) {
+	<label class="sr" for={ "reason-" + id }>Причина жалобы</label>
+	<select id={ "reason-" + id } name="reason" required>
+		<option value="">Выберите причину</option>
+		<option value="spam">Спам</option>
+		<option value="abuse">Оскорбления</option>
+		<option value="spoiler">Спойлер</option>
+		<option value="other">Другое</option>
+	</select>
+	<label class="sr" for={ "details-" + id }>Пояснение (необязательно)</label>
+	<input id={ "details-" + id } name="details" type="text" maxlength="500" placeholder="Пояснение (необязательно)"/>
+}
+
+templ episodeComments(e view.EpisodePage) {
+	{{ t := e.Comments }}
+	if t.GuestLogin != "" || t.Error != "" || t.CSRF != "" || len(t.Comments) > 0 || t.Muted || t.Allowed {
+		<section class="article-comments episode-comments" aria-labelledby="comments-h">
+			<h2 id="comments-h">Комментарии</h2>
+			if t.Notice != "" {
+				<p class="admin-notice" role="status">{ t.Notice }</p>
+			}
+			if t.Error != "" {
+				<p class="auth-error" role="alert">{ t.Error }</p>
+			}
+			if t.Muted && t.MutedText != "" {
+				<p class="admin-notice" role="status">{ t.MutedText }</p>
+			}
+			if t.GuestLogin != "" {
+				<p class="muted">Чтобы оставлять комментарии, <a href={ templ.SafeURL(t.GuestLogin) }>войдите</a>.</p>
+			}
+			if len(t.Comments) == 0 && t.Allowed {
+				<p class="muted">Комментариев пока нет.</p>
+			} else if len(t.Comments) > 0 {
+				<ol class="comments">
+					for _, c := range t.Comments {
+						<li class={ commentClass(c.ParentID) } id={ fmt.Sprintf("c%d", c.ID) }>
+							<p class="comment-meta">
+								<span>{ c.Author }</span>
+								<span class="muted">· { c.Date }</span>
+								if c.Edited {
+									<span class="muted">· правлен</span>
+								}
+							</p>
+							<p class="comment-body">{ c.Body }</p>
+							if t.CSRF != "" {
+								<div class="comment-actions">
+									if c.Editable && t.CanPost {
+										<form method="post" action={ commentAction(t, c.ID, "edit") } class="comment-edit">
+											<input type="hidden" name="_csrf" value={ t.CSRF }/>
+											<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>Правка комментария</label>
+											<textarea id={ fmt.Sprintf("e%d", c.ID) } name="body" maxlength="2000" required minlength="3">{ c.Body }</textarea>
+											<button type="submit">Сохранить</button>
+										</form>
+									}
+									if c.Own {
+										<form method="post" action={ commentAction(t, c.ID, "delete") }>
+											<input type="hidden" name="_csrf" value={ t.CSRF }/>
+											<button type="submit">Удалить</button>
+										</form>
+									}
+									if !c.Own {
+										<form method="post" action={ commentAction(t, c.ID, "report") } class="comment-report">
+											<input type="hidden" name="_csrf" value={ t.CSRF }/>
+											@reportReasonFields(strconv.FormatInt(c.ID, 10))
+											<button type="submit">Пожаловаться</button>
+										</form>
+									}
+									if c.ParentID == 0 && t.CanPost {
+										<form method="post" action={ commentAction(t, 0, "") } class="comment-reply">
+											<input type="hidden" name="_csrf" value={ t.CSRF }/>
+											<input type="hidden" name="parent" value={ strconv.FormatInt(c.ID, 10) }/>
+											<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>Ответ</label>
+											<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder="Ответ"></textarea>
+											<button type="submit">Ответить</button>
+										</form>
+									}
+								</div>
+							}
+						</li>
+					}
+				</ol>
+			}
+			if t.CanPost && t.CSRF != "" {
+				<form method="post" action={ commentAction(t, 0, "") } class="comment-form">
+					<input type="hidden" name="_csrf" value={ t.CSRF }/>
+					<label for="cbody">Комментарий</label>
+					<textarea id="cbody" name="body" rows="5" maxlength="2000" required minlength="3">{ t.FormBody }</textarea>
+					if msg, ok := t.FormErrors["body"]; ok {
+						<p class="field-error">{ msg }</p>
+					}
+					<button type="submit">Отправить</button>
+				</form>
+			}
+		</section>
+	}
+}
+
+func commentAction(t view.CommentThread, id int64, act string) templ.SafeURL {
+	base := fmt.Sprintf("/anime/%s/episodes/%d/comments", t.AnimeSlug, t.Number)
+	if id > 0 && act != "" {
+		return templ.SafeURL(fmt.Sprintf("%s/%d/%s", base, id, act))
+	}
+	return templ.SafeURL(base)
+}
+
+templ AccountAppeal(p view.Page, f view.AppealForm) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<p class="crumbs"><a href="/account">Аккаунт</a> <span>/</span> <span>Апелляция</span></p>
+			<h1>Апелляция</h1>
+			if f.Notice == "already" {
+				<p class="admin-notice" role="status">Апелляция по этому ограничению уже подана.</p>
+			}
+			if f.Error != "" {
+				<p class="auth-error" role="alert">{ f.Error }</p>
+			}
+			<p><strong>{ f.Sanction.KindLabel }</strong></p>
+			<p>{ f.Sanction.Reason }</p>
+			<p class="meta">Срок: { f.Sanction.UntilText }</p>
+			<p class="meta">Назначено { f.Sanction.Since }</p>
+			if f.Sanction.CanAppeal && f.CSRF != "" {
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/account/appeals/%d", f.Sanction.ID)) } class="auth-form">
+					<input type="hidden" name="_csrf" value={ f.CSRF }/>
+					<label for="appeal-body">Почему ограничение стоит снять</label>
+					<textarea id="appeal-body" name="body" rows="6" maxlength="2000" required minlength="3">{ f.Body }</textarea>
+					if msg, ok := f.FormErrors["body"]; ok {
+						<p class="field-error">{ msg }</p>
+					}
+					<button type="submit">Подать апелляцию</button>
+				</form>
+			}
+		</div>
+	}
+}

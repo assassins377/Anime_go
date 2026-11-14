@@ -1,0 +1,21 @@
+/* Модерация: баннер санкций, жалобы, очереди (L4, ADR 0036). */
+.sanction-banner{margin:var(--space-3) auto;padding:var(--space-3) var(--space-4);border:1px solid var(--color-line);border-radius:8px;background:var(--color-bg-alt, #1a1a1a);max-width:var(--content-max, 72rem)}
+.sanction-banner p{margin:0 0 var(--space-2)}
+.sanction-banner ul{margin:0;padding-left:1.2rem}
+.sanction-banner li{margin:0 0 var(--space-2)}
+.sanction-banner a{display:inline-block;min-height:44px;line-height:44px}
+.comment-report{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.comment-report select,
+.comment-report input,
+.comment-report button{min-height:44px}
+.account-sanctions{margin:var(--space-4) 0}
+.account-sanctions ul{margin:0;padding-left:1.2rem}
+.admin-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2)}
+.admin-actions form,
+.admin-actions button{min-height:44px}
+.admin-nav{flex-wrap:wrap}
+@media (max-width: 40rem){
+	.comment-report,.admin-form,.admin-actions{flex-direction:column;align-items:stretch}
+	.comment-report select,.comment-report input,.comment-report button,
+	.admin-form input,.admin-form select,.admin-form button{width:100%;min-height:44px;box-sizing:border-box}
+}
