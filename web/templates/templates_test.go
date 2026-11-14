@@ -93,6 +93,36 @@ func TestAgeBadgeDataAttr(t *testing.T) {
 	}
 }
 
+// Плашка 18+ меняет цвет при наведении (синий --age-18-hover), не «залипает» на таче, без анимации при reduced-motion.
+func TestAgeBadgeHoverCSS(t *testing.T) {
+	css, err := os.ReadFile("../styles/20-home.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := os.ReadFile("../styles/00-tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(tok), "--age-18-hover:#2563eb") {
+		t.Error("в токенах нет --age-18-hover:#2563eb")
+	}
+	s := string(css)
+	for _, w := range []string{
+		"@media (hover: hover)",
+		"@media (prefers-reduced-motion: reduce)",
+		`.age[data-age="18+"]`,
+		`.age-inline[data-age="18+"]:hover`,
+		".age-note:hover",
+		`.card a:focus-visible .age[data-age="18+"]`,
+		"background:var(--age-18-hover)",
+		"transition:none",
+	} {
+		if !strings.Contains(s, w) {
+			t.Errorf("нет %q в стилях плашки 18+", w)
+		}
+	}
+}
+
 // Каталог по макету: заголовок над обеими колонками, поле названия — в фильтрах,
 // над выдачей «Найдено» и сортировка; при пустой выдаче сортировка сохраняется скрытым полем.
 func TestCatalogLayout(t *testing.T) {

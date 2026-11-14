@@ -7,6 +7,8 @@
   --color-primary:#111;--color-footer:#444;
   /* Возрастные отметки (макет: data-age): белый текст на плашке и цвет на белом фоне — контраст ≥ 4.5:1. */
   --age-16:#b35c00;--age-18:#c62828;
+  /* Наведение на плашку 18+: белый текст, контраст 5.17:1 (WCAG AA). */
+  --age-18-hover:#2563eb;
   --font-sans:Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --font-display:"Google Sans Flex",Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --fs-sm:.875rem;--fs-base:1rem;--fs-lg:1.25rem;--fs-xl:1.75rem;
