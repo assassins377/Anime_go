@@ -245,6 +245,12 @@ templ HistoryPage(p view.Page, h view.HistoryPage) {
 							</span>
 							<progress class="history-bar" max="100" value={ strconv.Itoa(it.Percent) } aria-hidden="true"></progress>
 							<span class="meta"><time>{ it.When }</time> UTC</span>
+							if it.Slug != "" {
+								<form method="post" action={ templ.SafeURL("/account/history/title/" + it.Slug + "/clear") } class="history-clear-title">
+									<input type="hidden" name="_csrf" value={ h.CSRF }/>
+									<button type="submit" class="auth-secondary">{ msg(ctx, "account.clear_title") }</button>
+								</form>
+							}
 						</li>
 					}
 				</ul>

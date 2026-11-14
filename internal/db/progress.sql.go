@@ -23,6 +23,28 @@ func (q *Queries) ClearWatchHistory(ctx context.Context, userID int64) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const clearWatchHistoryForAnime = `-- name: ClearWatchHistoryForAnime :execrows
+DELETE FROM viewer_watch_progress p
+USING episodes e, anime a
+WHERE p.episode_id = e.id AND e.anime_id = a.id
+  AND p.user_id = $1
+  AND a.slug = $2
+`
+
+type ClearWatchHistoryForAnimeParams struct {
+	UserID int64
+	Slug   string
+}
+
+// Удалить свой прогресс всех серий одного тайтла. Чужие строки не затрагиваются.
+func (q *Queries) ClearWatchHistoryForAnime(ctx context.Context, arg ClearWatchHistoryForAnimeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearWatchHistoryForAnime, arg.UserID, arg.Slug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getWatchProgress = `-- name: GetWatchProgress :one
 SELECT position_sec, duration_sec FROM viewer_watch_progress
 WHERE user_id = $1 AND episode_id = $2
@@ -129,6 +151,68 @@ func (q *Queries) ListContinueWatching(ctx context.Context, arg ListContinueWatc
 			&i.AnimeSlug,
 			&i.AnimeTitle,
 			&i.AnimeTitleEn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlayableAnimeProgress = `-- name: ListPlayableAnimeProgress :many
+SELECT e.id AS episode_id, e.number AS episode_number,
+       p.position_sec, p.duration_sec, p.updated_at
+FROM episodes e
+JOIN anime a ON a.id = e.anime_id
+JOIN media_sources s ON s.episode_id = e.id
+LEFT JOIN viewer_watch_progress p ON p.episode_id = e.id AND p.user_id = $1
+WHERE a.slug = $2
+  AND e.status = 'published' AND a.status = 'published'
+  AND s.hls_key IS NOT NULL
+  AND EXISTS (
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ','))
+      AND (r.territories = 'WW'
+           OR ($3::text ~ '^[A-Z]{2}$' AND $3::text NOT IN ('WW', 'XX', 'ZZ', 'EU', 'AP', 'UN', 'QO')
+               AND $3::text = ANY (string_to_array(r.territories, ',')))))
+ORDER BY e.number, e.id
+`
+
+type ListPlayableAnimeProgressParams struct {
+	UserID  int64
+	Slug    string
+	Country string
+}
+
+type ListPlayableAnimeProgressRow struct {
+	EpisodeID     int64
+	EpisodeNumber int32
+	PositionSec   pgtype.Int4
+	DurationSec   pgtype.Int4
+	UpdatedAt     pgtype.Timestamptz
+}
+
+// Играемые серии тайтла и прогресс зрителя — кнопка «Продолжить» (ADR 0044).
+func (q *Queries) ListPlayableAnimeProgress(ctx context.Context, arg ListPlayableAnimeProgressParams) ([]ListPlayableAnimeProgressRow, error) {
+	rows, err := q.db.Query(ctx, listPlayableAnimeProgress, arg.UserID, arg.Slug, arg.Country)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlayableAnimeProgressRow{}
+	for rows.Next() {
+		var i ListPlayableAnimeProgressRow
+		if err := rows.Scan(
+			&i.EpisodeID,
+			&i.EpisodeNumber,
+			&i.PositionSec,
+			&i.DurationSec,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

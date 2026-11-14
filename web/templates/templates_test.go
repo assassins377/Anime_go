@@ -264,3 +264,22 @@ func TestCardScoreAndTopRated(t *testing.T) {
 		t.Error("пустой топ: нет «Новых в каталоге»")
 	}
 }
+
+func TestTitleContinueMarkup(t *testing.T) {
+	var b bytes.Buffer
+	a := view.AnimePage{Slug: "lantern", Title: "Фонарь <i>", KindLabel: "OVA", Year: 2021, AgeRating: "18+", CoverURL: view.CoverURL(1),
+		Progress: view.TitleProgress{URL: "/anime/lantern/episodes/2", Number: 2, CSRF: "tok", Clear: true, Notice: "Прогресс этого тайтла удалён."}}
+	if err := Anime(view.Page{Title: "t"}, a).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	s := b.String()
+	for _, w := range []string{`class="title-continue"`, `href="/anime/lantern/episodes/2"`, "Продолжить: серия 2",
+		`action="/account/history/title/lantern/clear"`, `name="_csrf" value="tok"`, "Удалить прогресс", "Прогресс этого тайтла удалён."} {
+		if !strings.Contains(s, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	if strings.Contains(s, "<i>") {
+		t.Error("название не экранировано")
+	}
+}

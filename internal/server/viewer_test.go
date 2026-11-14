@@ -36,12 +36,13 @@ type fakeViewers struct {
 	log       []string
 	resetReqs []string
 	confReqs  []string
-	sessIDs   map[string]int64           // токен → номер сессии (L3)
-	nicks     map[string]string          // email → никнейм (L3)
-	progress  map[int64]map[int64][2]int // зритель → серия → {позиция, длительность} (ADR 0017)
-	hidden    map[int64]map[int64]bool   // зритель → серия → скрыта с главной (ADR 0030)
-	forget    map[string]bool            // email → не запоминать прогресс (ADR 0030)
-	hideCont  map[string]bool            // email → скрыть блок на главной
+	sessIDs   map[string]int64              // токен → номер сессии (L3)
+	nicks     map[string]string             // email → никнейм (L3)
+	progress  map[int64]map[int64][2]int    // зритель → серия → {позиция, длительность} (ADR 0017)
+	updated   map[int64]map[int64]time.Time // зритель → серия → время сохранения (ADR 0044)
+	hidden    map[int64]map[int64]bool      // зритель → серия → скрыта с главной (ADR 0030)
+	forget    map[string]bool               // email → не запоминать прогресс (ADR 0030)
+	hideCont  map[string]bool               // email → скрыть блок на главной
 }
 
 func newFakeViewers() *fakeViewers {

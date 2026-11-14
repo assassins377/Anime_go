@@ -61,6 +61,7 @@ templ Anime(p view.Page, a view.AnimePage) {
 				if a.Rating.On {
 					@ratingBlock(a.Rating)
 				}
+				@titleProgress(a)
 				<h2 id="episodes">{ msg(ctx, "title.episodes") }</h2>
 				if len(a.Episodes) == 0 {
 					<p class="empty">{ msg(ctx, "title.no_episodes") }</p>
@@ -76,6 +77,26 @@ templ Anime(p view.Page, a view.AnimePage) {
 				}
 			</div>
 		</article>
+	}
+}
+
+templ titleProgress(a view.AnimePage) {
+	if a.Progress.Notice != "" || a.Progress.URL != "" || a.Progress.Clear {
+		<section class="title-progress" aria-label={ msg(ctx, "title.continue") }>
+			if a.Progress.Notice != "" {
+				<p class="admin-notice" role="status">{ a.Progress.Notice }</p>
+			}
+			if a.Progress.URL != "" {
+				<a class="title-continue" href={ templ.SafeURL(a.Progress.URL) }>{ msg(ctx, "title.continue_ep", a.Progress.Number) }</a>
+			}
+			if a.Progress.Clear {
+				<form method="post" action={ templ.SafeURL("/account/history/title/" + a.Slug + "/clear") } class="title-clear-form">
+					<input type="hidden" name="_csrf" value={ a.Progress.CSRF }/>
+					<input type="hidden" name="from" value="title"/>
+					<button type="submit" class="title-clear-progress">{ msg(ctx, "title.clear_progress") }</button>
+				</form>
+			}
+		</section>
 	}
 }
 

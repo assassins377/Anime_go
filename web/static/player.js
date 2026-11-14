@@ -82,10 +82,16 @@
       var pos = Math.floor(video.currentTime || 0), dur = Math.floor(isFinite(video.duration) ? video.duration : 0);
       if (pos === last || (pos < 5 && last < 0)) return;
       last = pos; lastAt = Date.now();
+      var body = 'pos=' + pos + '&dur=' + dur;
       try {
+        if (keep && navigator.sendBeacon) {
+          var sent = false;
+          try { sent = navigator.sendBeacon(save, new Blob([body], { type: 'application/x-www-form-urlencoded' })); } catch (e) { sent = false; }
+          if (sent) return;
+        }
         fetch(save, { method: 'POST', credentials: 'same-origin', keepalive: !!keep,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-HP-Progress': '1' },
-          body: 'pos=' + pos + '&dur=' + dur }).catch(function () {});
+          body: body }).catch(function () {});
       } catch (e) { /* без сохранения */ }
     };
     video.addEventListener('timeupdate', function () { if (!video.paused && Date.now() - lastAt > 15000) send(false); });

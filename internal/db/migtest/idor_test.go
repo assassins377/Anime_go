@@ -228,7 +228,8 @@ func TestIDORRealStack(t *testing.T) {
 			t.Errorf("%s: %d", p, r.Code)
 		}
 	}
-	// 3а. Прогресс и история (ADR 0017): только свои; черновик и чужие id — 404; без заголовка — 403.
+	// 3а. Прогресс и история (ADR 0017, ADR 0044): только свои; черновик и чужие id — 404;
+	// form без X-HP-Progress (sendBeacon) при своём Origin — 204; иной тип без заголовка — 403.
 	save := func(br *browser, epID int64, pos string, hdr bool) int {
 		r := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/account/progress/%d", epID), strings.NewReader(url.Values{"pos": {pos}, "dur": {"1440"}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -244,8 +245,20 @@ func TestIDORRealStack(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	if c := save(a, ep, "300", false); c != http.StatusForbidden {
-		t.Fatalf("прогресс без заголовка: %d", c)
+	plain := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/account/progress/%d", ep), strings.NewReader("pos=300&dur=1440"))
+	plain.Header.Set("Content-Type", "text/plain")
+	plain.Header.Set("Origin", "http://example.com")
+	server.Adult(plain)
+	for _, c := range a.cookies {
+		plain.AddCookie(c)
+	}
+	pw := httptest.NewRecorder()
+	h.ServeHTTP(pw, plain)
+	if pw.Code != http.StatusForbidden {
+		t.Fatalf("прогресс без заголовка и не form: %d", pw.Code)
+	}
+	if c := save(a, ep, "10", false); c != http.StatusNoContent {
+		t.Fatalf("прогресс sendBeacon: %d", c)
 	}
 	if c := save(guest, ep, "300", true); c != http.StatusForbidden {
 		t.Fatalf("прогресс гостя: %d", c)

@@ -156,6 +156,7 @@ func ViewFlags(f flags.File) view.Flags {
 		EpisodeComments:  f.Enabled("episode_comments"),
 		Moderation:       f.Enabled("moderation"),
 		TrendingAuto:     f.Enabled("trending_auto"),
+		WatchProgress:    f.Enabled("watch_progress"),
 	}
 }
 
@@ -369,10 +370,11 @@ func New(d Deps) *echo.Echo {
 		} else {
 			a.Rating = view.RatingBlock{} // флаг выключен — блока нет, даже если загрузчик его заполнил
 		}
+		fillTitleProgress(c, d, vf, &a)
 		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
 	})
-	// Токен формы оценки — только вошедшему (как на главной): гостевой ответ без Set-Cookie (ADR 0031).
-	if ratingsOn(vf, d) {
+	// Токен формы оценки / очистки прогресса — только вошедшему: гостевой ответ без Set-Cookie (ADR 0031, ADR 0044).
+	if ratingsOn(vf, d) || watchProgressOn(vf, d) {
 		e.GET("/anime/:slug", animePage, viewerCSRF(d.SecureCookies, func(c *echo.Context) bool {
 			_, ok := viewerSession(c, d)
 			return !ok

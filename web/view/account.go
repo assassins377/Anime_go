@@ -118,6 +118,7 @@ type HistoryPage struct {
 // HistoryItem — строка истории: серия, доля просмотренного, позиция, время (UTC).
 type HistoryItem struct {
 	URL     string
+	Slug    string // для очистки прогресса тайтла
 	Title   string
 	Number  int
 	Percent int
