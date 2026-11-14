@@ -54,9 +54,43 @@ func TestCatalogFiltersPassedAndPaged(t *testing.T) {
 }
 
 func TestCatalogBadParams400(t *testing.T) {
-	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=rating", "/catalog?kind=x", "/catalog?status=x", "/search?q=a&status=finished", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2"} {
+	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=popular", "/catalog?kind=x", "/catalog?status=x", "/search?q=a&status=finished", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2"} {
 		if c := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodGet, p).Code; c != http.StatusBadRequest {
 			t.Errorf("%s: %d", p, c)
+		}
+	}
+}
+
+func TestCatalogSortRatingFlagOn(t *testing.T) {
+	var got catalog.Query
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 50}, Flags: ratingsOnFlags}, http.MethodGet, "/catalog?sort=rating&genre=drama&page=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if got.Sort != catalog.SortRating || got.Genre != "drama" || got.Page != 2 {
+		t.Fatalf("%+v", got)
+	}
+	b := rec.Body.String()
+	for _, w := range []string{`value="rating" selected`, "По оценкам", "sort=rating", "page=3", "genre=drama"} {
+		if !strings.Contains(b, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+}
+
+func TestCatalogSortRatingFlagOffFallsBack(t *testing.T) {
+	var got catalog.Query
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 24}}, http.MethodGet, "/catalog?sort=rating")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if got.Sort != "new" {
+		t.Fatalf("ожидали подмену на new, получили %+v", got)
+	}
+	b := rec.Body.String()
+	for _, w := range []string{"По оценкам", `value="rating"`, "sort=rating"} {
+		if strings.Contains(b, w) {
+			t.Errorf("при выключенном флаге протекло %q", w)
 		}
 	}
 }

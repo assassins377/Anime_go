@@ -53,13 +53,14 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 		f.Q = pgtype.Text{String: SearchPattern(q.Q), Valid: true}
 		f.QAlt = pgtype.Text{String: AltSearchPattern(q.Q), Valid: true}
 	}
+	ApplySortFlag(&q, s.Ratings)
 	total, err := s.Q.CountCatalog(ctx, f)
 	if err != nil {
 		return l, fmt.Errorf("count catalog: %w", err)
 	}
 	rows, err := s.Q.ListCatalog(ctx, db.ListCatalogParams{
 		Kind: f.Kind, Year: f.Year, Release: f.Release, GenreSlug: f.GenreSlug, Q: f.Q, QAlt: f.QAlt,
-		Sort: q.Sort, Lim: int32(q.Limit()), Off: int32(q.Offset()),
+		Sort: q.Sort, MinShown: int32(rating.MinShown), Lim: int32(q.Limit()), Off: int32(q.Offset()),
 	})
 	if err != nil {
 		return l, fmt.Errorf("list catalog: %w", err)

@@ -85,7 +85,9 @@ a{color:inherit}
 /* Над выдачей одна строка: «Найдено» слева, сортировка справа (макет). Поле названия — в фильтрах. */
 .filters input[type=search]{width:100%;box-sizing:border-box}
 .catalog-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-3);align-items:center;margin-bottom:var(--space-4)}
-.catalog-bar .found{margin:0}.catalog-bar .sort{display:flex;gap:var(--space-2);align-items:center;font-size:var(--fs-sm)}
+.catalog-bar .found{margin:0}.catalog-bar .sort{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;font-size:var(--fs-sm)}
+.catalog-bar .sort select,.catalog-bar .sort button{min-height:44px;box-sizing:border-box}
+.catalog-bar .sort select{font-size:16px;max-width:100%}
 @media (max-width:720px){.catalog-grid{grid-template-columns:1fr;gap:var(--space-4)}.filter-btn{display:inline-block;padding:var(--space-2) var(--space-4);border-radius:var(--radius-pill);background:var(--color-chip);cursor:pointer}.filters{display:none;margin-top:var(--space-3)}.filter-toggle:checked~.filters{display:block}.filter-toggle:focus-visible+.filter-btn{outline:2px solid var(--color-focus)}}
 .genre-grid{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--space-4)}
 .genre-grid a{display:flex;flex-direction:column;gap:var(--space-1);text-decoration:none}

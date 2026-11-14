@@ -37,7 +37,7 @@ func TestParseBad(t *testing.T) {
 	for _, s := range []string{
 		"page=0", "page=501", "page=abc", "page=-1", "page=1&page=2",
 		"year=1949", "year=2101", "year=20x1",
-		"kind=special", "sort=rating", "sort=popular",
+		"kind=special", "sort=popular", "sort=trending",
 		"status=released", "status=ONGOING", "status=draft", "status=1", "status=completed&status=ongoing",
 		"genre=Drama", "genre=../x", "genre=a--b",
 		"q=" + strings.Repeat("я", 101),
@@ -97,5 +97,42 @@ func TestAltSearchPattern(t *testing.T) {
 		if got := AltSearchPattern(in); got != want {
 			t.Errorf("AltSearchPattern(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestParseSortRating(t *testing.T) {
+	q, err := Parse(url.Values{"sort": {"rating"}})
+	if err != nil || q.Sort != SortRating {
+		t.Fatalf("%+v %v", q, err)
+	}
+	if q.Values(1).Get("sort") != SortRating {
+		t.Fatalf("sort=rating должен сохраняться в ссылках: %v", q.Values(1))
+	}
+	ApplySortFlag(&q, true)
+	if q.Sort != SortRating {
+		t.Fatal("при включённом флаге sort=rating не должны подменять")
+	}
+	ApplySortFlag(&q, false)
+	if q.Sort != SortValues[0] {
+		t.Fatalf("при выключенном флаге ожидали %q, получили %q", SortValues[0], q.Sort)
+	}
+	if q.Values(2).Get("sort") != "" {
+		t.Fatalf("после подмены sort не должен попадать в ссылки: %v", q.Values(2))
+	}
+}
+
+func TestVisibleSorts(t *testing.T) {
+	on := VisibleSorts(true)
+	if len(on) != len(SortValues) || on[len(on)-1] != SortRating {
+		t.Fatalf("флаг вкл: %v", on)
+	}
+	off := VisibleSorts(false)
+	for _, s := range off {
+		if s == SortRating {
+			t.Fatal("при выключенном флаге «По оценкам» не должно быть в списке")
+		}
+	}
+	if len(off) != len(SortValues)-1 {
+		t.Fatalf("флаг выкл: %v", off)
 	}
 }
