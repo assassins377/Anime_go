@@ -48,6 +48,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Обратная связь</a>
 						}
+						if b.ArticlesOn {
+							<a
+								href="/admin/articles"
+								if b.Section == "articles" {
+									aria-current="page"
+								}
+							>Статьи</a>
+						}
 						if b.StaffOn {
 							<a
 								href="/admin/staff"

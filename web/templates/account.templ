@@ -159,6 +159,10 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 			</form>
 			<h2>История просмотра</h2>
 			<p><a href="/account/history">Открыть историю</a> — серии, которые вы смотрели, и где остановились. Видна только вам.</p>
+			if p.Flags.Articles {
+				<h2>Закладки статей</h2>
+				<p><a href="/account/bookmarks">Открыть закладки</a> — сохранённые статьи. Видны только вам.</p>
+			}
 			if !h.RememberProgress {
 				<p class="meta">Сохранение прогресса выключено. Уже записанную историю можно <a href="/account/history">очистить</a>.</p>
 			}

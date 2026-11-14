@@ -28,8 +28,11 @@ flags:
     element: "Выбор языка"
   articles:
     level: L4
-    default: false
-    element: "Раздел «Статьи» в навигации, маршруты и sitemap"
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.
+    default: true
+    element: "Раздел «Статьи» в навигации и маршруты (страницы noindex, в sitemap не входят, ADR 0001)"
+    exception: docs/adr/0035-articles-flag-exception.md
+    exception_until: "2027-02-11"
   trending_auto:
     level: L4
     default: false

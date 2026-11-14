@@ -131,8 +131,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	if n := tables(t, sqldb); n != 27 { // 00027: anime_ratings
-		t.Fatalf("после up ожидалось 27 таблиц, есть %d", n)
+	if n := tables(t, sqldb); n != 32 { // 00028: articles и связанные
+		t.Fatalf("после up ожидалось 32 таблиц, есть %d", n)
 	}
 	if _, err := p.DownTo(ctx, 0); err != nil {
 		t.Fatalf("down: %v", err)

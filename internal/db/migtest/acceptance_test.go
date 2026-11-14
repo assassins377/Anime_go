@@ -66,8 +66,11 @@ var exempt = map[string]bool{"/livez": true, "/readyz": true, "/age": true, "/he
 // Элементы выше текущего среза (матрица 1.3) и признаки черновиков, которых не должно быть ни на одной странице.
 // Состав зависит от включённых флагов в config/flags.yaml (исключения ADR 0032/0033).
 func forbiddenFor(fl flags.File) []string {
-	out := []string{"Статьи", `href="/articles`, `href="/login`, `href="/top`, `href="/admin`, `href="/en`,
+	out := []string{`href="/login`, `href="/top`, `href="/admin`, `href="/en`,
 		"draft-unreleased", "Черновик:", "<video", "/media/hls"}
+	if !fl.Enabled("articles") {
+		out = append(out, "Статьи", `href="/articles`)
+	}
 	if !fl.Enabled("auth_ui") {
 		out = append(out, "Войти")
 	}

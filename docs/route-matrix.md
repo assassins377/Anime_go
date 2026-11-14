@@ -134,7 +134,31 @@
 | `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть из страны зрителя, как HLS (иначе 404; ADR 0022); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
 | `/feedback` | GET | все | — | `feedback` | L3 | есть |
 | `/feedback` | POST | все | да | `feedback` | L3 | есть |
-| `/articles*` | GET | все | — | `articles` | L4 | скрыт |
+| `/articles` | GET | age gate; только подтверждённый зритель (гость → 303 `/account/login?next=…` до поиска слага, неподтверждённый → 303 `/account`); фильтры `year` (год UTC) и `anime` (слаг тайтла), `page` 1–500 (неверное значение → 400); пустой список — 200; `noindex`, `no-store`; не входит в sitemap (ADR 0001); лимит частоты списка как у каталога, если задан ListLimiter; регистрируется при флаге `articles`, аккаунтах зрителей и `APP_ADMIN` (ADR 0034); флаг включён до приёмки L3 по исключению ADR 0035 | — | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}` | GET | age gate; только подтверждённый зритель (как `/articles`); опубликованная и `published_at <= now()` — 200, карточка связанного тайтла если есть; черновик, расписание в будущем, архив, отсутствие и неверный слаг — одинаковый 404; `noindex`, `no-store`; не в sitemap | — | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}/comments` | POST | age gate, Origin/Fetch Metadata, CSRF `_csrf_articles`; подтверждённый зритель; тело 3–2000 символов (иначе 422); ответ одного уровня (`parent`); лимит 5 за 15 мин (429); успех → 303 на статью | да | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}/comments/{id}/edit` | POST | как комментарий; только свой комментарий в течение 15 минут (иначе 403); успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}/comments/{id}/delete` | POST | как комментарий; мягкое удаление своего комментария; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}/comments/{id}/report` | POST | как комментарий; жалоба в очередь админки; лимит как у комментариев; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}/like` | POST | age gate, CSRF, подтверждённый зритель; переключатель отметки «нравится» (одна на зрителя); лимит 10 за 3 с (429); невидимая статья → 404; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
+| `/articles/{slug}/bookmark` | POST | как лайк; переключатель закладки; успех → 303 | да | `articles`, `APP_ADMIN` | L4 | staging |
+| `/account/bookmarks` | GET | age gate, CSRF зрителя; только подтверждённый зритель; список закладок статей, виден только владельцу (ADR 0034) | — | `articles`, `APP_ADMIN` | L4 | staging |
+| `/admin/articles` | GET | сессия с MFA; только Admin (`CapArticles`); список, фильтр `status`/`q`/`page`; модератору 403 | — | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/new` | GET | сессия с MFA; только Admin; форма новой статьи (черновик) | — | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles` | POST | сессия с MFA; только Admin; CSRF; создание черновика (неверные поля → 422, занятый слаг → 409) | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}` | GET | сессия с MFA; только Admin; форма правки и предпросмотр Markdown; нет записи → 404 | — | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}` | POST | сессия с MFA; только Admin; CSRF; сохранение полей без смены статуса | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}/publish` | POST | сессия с MFA; только Admin; CSRF; публикация сейчас (`published_at = now()`) | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}/schedule` | POST | сессия с MFA; только Admin; CSRF; `published_at` UTC; видимость с наступлением времени, без cron | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}/archive` | POST | сессия с MFA; только Admin; CSRF; снятие в архив (статья перестаёт быть видна) | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}/draft` | POST | сессия с MFA; только Admin; CSRF; возврат в черновик | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}/revisions` | GET | сессия с MFA; только Admin; история правок | — | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}/revisions/{rid}` | GET | сессия с MFA; только Admin; просмотр снимка (санитизированный Markdown) | — | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/articles/{id}/revisions/{rid}/restore` | POST | сессия с MFA; только Admin; CSRF; восстановление текста, статус и дата публикации не меняются | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments` | GET | сессия с MFA; только Admin; очередь комментариев, фильтры `reported`/`hidden`/`deleted` | — | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments/{id}/hide` | POST | сессия с MFA; только Admin; CSRF; скрыть комментарий | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments/{id}/unhide` | POST | сессия с MFA; только Admin; CSRF; снова показать | да | `APP_ADMIN`, `articles` | L4 | staging |
+| `/admin/article-comments/{id}/delete` | POST | сессия с MFA; только Admin; CSRF; мягкое удаление | да | `APP_ADMIN`, `articles` | L4 | staging |
 | `/top` | GET | все | — | `ratings` | L4 | скрыт |
 | `/en*` | GET | все | — | `i18n_en` | L4 | скрыт |
 

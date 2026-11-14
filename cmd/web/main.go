@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"goanime/internal/article"
 	"goanime/internal/auth"
 	"goanime/internal/catalog"
 	"goanime/internal/config"
@@ -103,6 +104,8 @@ func run() error {
 		deps.Pages = catalog.Service{Q: q, Ratings: ratings}
 		// Обратная связь (ADR 0019): маршруты только при флаге feedback; писем не отправляет.
 		deps.Feedback = feedback.Service{DB: pool}
+		// Статьи (ADR 0034): маршруты только при флаге articles и аккаунтах зрителей.
+		deps.Articles = article.Service{DB: pool}
 		if cfg.Admin {
 			box, err := auth.NewBox(cfg.TOTPKey)
 			if err != nil {
@@ -128,6 +131,7 @@ func run() error {
 			deps.AdminRights = manage.Service{DB: pool}
 			deps.AdminStaff = manage.Service{DB: pool} // модераторов создаёт Admin (ADR 0027)
 			deps.AdminFeedback = manage.Service{DB: pool}
+			deps.AdminArticles = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.
 			deps.Playback = manage.Service{DB: pool}
