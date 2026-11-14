@@ -69,6 +69,10 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	adminDeps.Enroll = &fakeEnroll{}
 	adminDeps.AdminStaff = &fakeStaff{}
 	adminDeps.Ratings = &fakeRatings{}
+	if fl.Enabled("articles") {
+		adminDeps.Articles = newFakeArticles()
+		adminDeps.AdminArticles = newFakeAdminArticles()
+	}
 	withAdmin := map[string]bool{}
 	for _, r := range New(adminDeps).Router().Routes() {
 		withAdmin[r.Method+" "+r.Path] = true

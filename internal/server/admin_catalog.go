@@ -70,6 +70,7 @@ type adminKit struct {
 func (k *adminKit) bar(c *echo.Context, s auth.Session, section string) view.AdminBar {
 	return view.AdminBar{Username: s.Username, CSRF: k.csrf(c), Section: section, MediaOn: k.d.AdminMedia != nil,
 		ViewersOn: k.d.AdminViewers != nil && auth.Can(s.Role, auth.CapViewers), FeedbackOn: k.d.AdminFeedback != nil,
+		ArticlesOn: k.d.AdminArticles != nil && k.d.Flags.Enabled("articles") && auth.Can(s.Role, auth.CapArticles),
 		PasskeysOn: k.d.Passkeys != nil, StaffOn: k.d.AdminStaff != nil && auth.Can(s.Role, auth.CapStaff),
 		CanApproveRights: auth.Can(s.Role, auth.CapRightsApprove), Moderator: s.Role == auth.RoleModerator}
 }
@@ -111,7 +112,11 @@ var adminNotices = map[string]string{
 	"job_retry": "Задача снова в очереди.", "rights_created": "Запись прав добавлена.", "rights_approve": "Права подтверждены.",
 	"rights_reject": "Запись отклонена.", "rights_revoke": "Права отозваны: публикация и просмотр закрыты.", "job_cancel": "Задача отменена.",
 	"invite_revoked": "Приглашение отозвано.", "feedback_state": "Состояние обращения изменено.", "feedback_note": "Заметка сохранена.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.",
-	"passkey_added": "Ключ доступа добавлен.", "passkey_revoked": "Ключ доступа удалён.",
+	"article_created": "Статья создана.", "article_saved": "Статья сохранена.", "article_published": "Статья опубликована.",
+	"article_scheduled": "Публикация запланирована.", "article_archived": "Статья в архиве.", "article_draft": "Статья возвращена в черновик.",
+	"article_restored": "Текст восстановлен из правки.", "comment_hidden": "Комментарий скрыт.", "comment_shown": "Комментарий снова виден.",
+	"comment_deleted": "Комментарий удалён.",
+	"passkey_added":   "Ключ доступа добавлен.", "passkey_revoked": "Ключ доступа удалён.",
 }
 var adminErrors = map[string]string{
 	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
@@ -579,5 +584,6 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	registerAdminRights(e, k, h, id, notFound, redirect, reauth, bar, page)
 	registerAdminViewers(e, k, h, id, redirect, bar, page, reauth)
 	registerAdminFeedback(e, k, h, id, notFound, redirect, bar, page)
+	registerAdminArticles(e, k, h, id, notFound, redirect, bar, page)
 	registerAdminStaff(e, k, h, reauth, bar, page)
 }

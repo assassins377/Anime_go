@@ -10,7 +10,7 @@ import (
 
 // TestRoleCapabilities — матрица ролей (ADR 0027): модератору — только контент; неизвестное — запрет.
 func TestRoleCapabilities(t *testing.T) {
-	all := []Capability{CapContent, CapViewers, CapRightsApprove, CapKillSwitch, CapStaff}
+	all := []Capability{CapContent, CapViewers, CapRightsApprove, CapKillSwitch, CapStaff, CapArticles}
 	for _, c := range all {
 		if !Can(RoleAdmin, c) {
 			t.Errorf("admin: %s запрещено", c)

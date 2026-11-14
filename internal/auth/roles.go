@@ -26,6 +26,8 @@ const (
 	CapKillSwitch Capability = "kill_switch"
 	// CapStaff — учётки персонала: создание модераторов.
 	CapStaff Capability = "staff"
+	// CapArticles — редакционные статьи и модерация комментариев к ним (только Admin, ADR 0034).
+	CapArticles Capability = "articles"
 )
 
 // Can — разрешено ли роли действие. Неизвестная роль и неизвестное право — запрет (fail-closed).
@@ -33,7 +35,7 @@ func Can(role string, c Capability) bool {
 	switch role {
 	case RoleAdmin:
 		switch c {
-		case CapContent, CapViewers, CapRightsApprove, CapKillSwitch, CapStaff:
+		case CapContent, CapViewers, CapRightsApprove, CapKillSwitch, CapStaff, CapArticles:
 			return true
 		}
 	case RoleModerator:

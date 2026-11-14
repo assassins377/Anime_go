@@ -1,0 +1,270 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+
+	"goanime/web/view"
+)
+
+templ AdminArticlesPage(p view.Page, m view.AdminArticles) {
+	@adminShell("Статьи", m.Bar) {
+		<h1>Статьи</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="admin-toolbar">
+			<a class="btn" href="/admin/articles/new">Новая статья</a>
+			<a class="btn btn-ghost" href="/admin/article-comments">Комментарии</a>
+		</p>
+		<form method="get" action="/admin/articles" class="admin-filter">
+			<label>Состояние
+				<select name="status">
+					<option value="" selected?={ m.Status == "" }>Все</option>
+					<option value="draft" selected?={ m.Status == "draft" }>Черновик</option>
+					<option value="published" selected?={ m.Status == "published" }>Опубликована / по расписанию</option>
+					<option value="archived" selected?={ m.Status == "archived" }>Архив</option>
+				</select>
+			</label>
+			<label>Поиск <input type="search" name="q" value={ m.Query } maxlength="100"/></label>
+			<button type="submit" class="btn">Показать</button>
+		</form>
+		if len(m.Items) == 0 {
+			<p class="meta">Статей нет.</p>
+		} else {
+			<table class="table">
+				<thead><tr><th>Заголовок</th><th>Состояние</th><th>Дата</th><th>Тайтл</th></tr></thead>
+				<tbody>
+					for _, it := range m.Items {
+						<tr>
+							<td><a href={ templ.SafeURL("/admin/articles/" + strconv.FormatInt(it.ID, 10)) }>{ it.Title }</a><div class="meta">{ it.Slug }</div></td>
+							<td>{ it.StatusLabel }</td>
+							<td>{ it.Published }</td>
+							<td>{ it.AnimeTitle }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			if m.Page > 1 || m.Page < m.Pages {
+				<nav class="pager" aria-label="Страницы">
+					if m.Page > 1 {
+						<a href={ adminArticlesURL(m, m.Page-1) }>Назад</a>
+					}
+					if m.Page < m.Pages {
+						<a href={ adminArticlesURL(m, m.Page+1) }>Вперёд</a>
+					}
+				</nav>
+			}
+		}
+	}
+}
+
+func adminArticlesURL(m view.AdminArticles, page int) templ.SafeURL {
+	q := "/admin/articles?"
+	if m.Status != "" {
+		q += "status=" + m.Status + "&"
+	}
+	if m.Query != "" {
+		q += "q=" + m.Query + "&"
+	}
+	if page > 1 {
+		q += "page=" + strconv.Itoa(page)
+	}
+	return templ.SafeURL(q)
+}
+
+templ AdminArticleFormPage(p view.Page, f view.AdminArticleForm) {
+	@adminShell(formTitle(f), f.Bar) {
+		<p class="admin-crumbs"><a href="/admin/articles">← Статьи</a></p>
+		<h1>{ formTitle(f) }</h1>
+		@adminNotice(f.Notice, f.Error)
+		<form method="post" action={ formAction(f) } class="admin-form">
+			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+			<label for="slug">Слаг</label>
+			<input id="slug" name="slug" required maxlength="128" value={ f.Slug } autocapitalize="none" spellcheck="false"/>
+			if msg, ok := f.Errors["slug"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
+			<label for="title">Заголовок</label>
+			<input id="title" name="title" required maxlength="200" value={ f.Title }/>
+			if msg, ok := f.Errors["title"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
+			<label for="lead">Анонс</label>
+			<input id="lead" name="lead" maxlength="500" value={ f.Lead }/>
+			if msg, ok := f.Errors["lead"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
+			<label for="body">Текст (Markdown)</label>
+			<textarea id="body" name="body" rows="16" required maxlength="100000">{ f.Body }</textarea>
+			if msg, ok := f.Errors["body"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
+			<label for="anime_id">Связанный тайтл</label>
+			<select id="anime_id" name="anime_id">
+				<option value="">Нет</option>
+				for _, o := range f.AnimeOptions {
+					<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+				}
+			</select>
+			if msg, ok := f.Errors["anime_id"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
+			<div class="row-actions">
+				<button type="submit" class="btn" name="action" value="save">Сохранить черновик</button>
+			</div>
+		</form>
+		if !f.IsNew {
+			<p class="meta">Состояние: { f.StatusLabel }</p>
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/publish", f.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+				<button type="submit" class="btn">Опубликовать сейчас</button>
+			</form>
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/schedule", f.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+				<label for="published_at">Публикация по расписанию (UTC, ГГГГ-ММ-ДД ЧЧ:ММ)</label>
+				<input id="published_at" name="published_at" value={ f.PublishedAt } required placeholder="2026-12-01 09:00"/>
+				if msg, ok := f.Errors["published_at"]; ok {
+					<p class="field-error">{ msg }</p>
+				}
+				<button type="submit" class="btn">Запланировать</button>
+			</form>
+			<div class="row-actions">
+				if f.Status != "archived" {
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/archive", f.ID)) }>
+						<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+						<button type="submit" class="btn btn-ghost">В архив</button>
+					</form>
+				}
+				if f.Status != "draft" {
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/draft", f.ID)) }>
+						<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+						<button type="submit" class="btn btn-ghost">Вернуть в черновик</button>
+					</form>
+				}
+				<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/revisions", f.ID)) }>История правок</a>
+			</div>
+			if f.PreviewHTML != "" {
+				<h2>Предпросмотр</h2>
+				<div class="article-md admin-preview">
+					@SafeMarkdownHTML(f.PreviewHTML)
+				</div>
+			}
+		}
+	}
+}
+
+func formTitle(f view.AdminArticleForm) string {
+	if f.IsNew {
+		return "Новая статья"
+	}
+	return "Статья"
+}
+
+func formAction(f view.AdminArticleForm) templ.SafeURL {
+	if f.IsNew {
+		return templ.SafeURL("/admin/articles")
+	}
+	return templ.SafeURL(fmt.Sprintf("/admin/articles/%d", f.ID))
+}
+
+templ AdminArticleRevisionsPage(p view.Page, m view.AdminArticleRevisions) {
+	@adminShell("История статьи", m.Bar) {
+		<p class="admin-crumbs"><a href={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d", m.ID)) }>← { m.Title }</a></p>
+		<h1>История правок</h1>
+		@adminNotice(m.Notice, "")
+		if len(m.Items) == 0 {
+			<p class="meta">Правок нет.</p>
+		} else {
+			<table class="table">
+				<thead><tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Заголовок</th></tr></thead>
+				<tbody>
+					for _, it := range m.Items {
+						<tr>
+							<td>{ it.When }</td>
+							<td>{ it.Actor }</td>
+							<td><a href={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/revisions/%d", m.ID, it.ID)) }>{ it.Action }</a></td>
+							<td>{ it.Title }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+	}
+}
+
+templ AdminArticleRevisionPage(p view.Page, m view.AdminArticleRevision) {
+	@adminShell("Правка статьи", m.Bar) {
+		<p class="admin-crumbs"><a href={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/revisions", m.ArticleID)) }>← История</a></p>
+		<h1>Правка { strconv.FormatInt(m.RevID, 10) }</h1>
+		<p class="meta">{ m.When } · { m.Actor } · { m.Action }</p>
+		<p><strong>{ m.Title }</strong> · { m.Slug }</p>
+		if m.Lead != "" {
+			<p class="article-lead">{ m.Lead }</p>
+		}
+		<div class="article-md admin-preview">
+			@SafeMarkdownHTML(m.BodyHTML)
+		</div>
+		<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/articles/%d/revisions/%d/restore", m.ArticleID, m.RevID)) }>
+			<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+			<button type="submit" class="btn">Восстановить эту версию текста</button>
+		</form>
+	}
+}
+
+templ AdminArticleCommentsPage(p view.Page, m view.AdminArticleComments) {
+	@adminShell("Комментарии к статьям", m.Bar) {
+		<p class="admin-crumbs"><a href="/admin/articles">← Статьи</a></p>
+		<h1>Комментарии</h1>
+		@adminNotice(m.Notice, "")
+		<p class="admin-filter-links">
+			<a href="/admin/article-comments" aria-current?={ m.Filter == "" }>Все</a>
+			<a href="/admin/article-comments?filter=reported" aria-current?={ m.Filter == "reported" }>Жалобы</a>
+			<a href="/admin/article-comments?filter=hidden" aria-current?={ m.Filter == "hidden" }>Скрытые</a>
+			<a href="/admin/article-comments?filter=deleted" aria-current?={ m.Filter == "deleted" }>Удалённые</a>
+		</p>
+		if len(m.Items) == 0 {
+			<p class="meta">Комментариев нет.</p>
+		} else {
+			for _, it := range m.Items {
+				<article class="admin-comment">
+					<p class="meta">
+						<a href={ templ.SafeURL("/admin/articles/" + strconv.FormatInt(it.ArticleID, 10)) }>{ it.ArticleTitle }</a>
+						· { it.Author } · { it.When }
+						if it.Reported {
+							· жалоба
+						}
+						if it.Hidden {
+							· скрыт
+						}
+						if it.Deleted {
+							· удалён
+						}
+					</p>
+					<p>{ it.Body }</p>
+					<div class="row-actions">
+						if !it.Hidden && !it.Deleted {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/article-comments/%d/hide", it.ID)) }>
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<button type="submit" class="btn btn-ghost">Скрыть</button>
+							</form>
+						}
+						if it.Hidden && !it.Deleted {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/article-comments/%d/unhide", it.ID)) }>
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<button type="submit" class="btn btn-ghost">Показать</button>
+							</form>
+						}
+						if !it.Deleted {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/article-comments/%d/delete", it.ID)) }>
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<button type="submit" class="btn btn-ghost">Удалить</button>
+							</form>
+						}
+					</div>
+				</article>
+			}
+			if m.Next > 0 {
+				<p><a href={ templ.SafeURL(fmt.Sprintf("/admin/article-comments?filter=%s&before=%d", m.Filter, m.Next)) }>Дальше</a></p>
+			}
+		}
+	}
+}

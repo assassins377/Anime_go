@@ -11,6 +11,8 @@ type AdminBar struct {
 	ViewersOn bool   // пункт «Зрители» (ADR 0014)
 	// FeedbackOn — пункт «Обратная связь» (ADR 0019).
 	FeedbackOn bool
+	// ArticlesOn — пункт «Статьи» (только Admin, ADR 0034).
+	ArticlesOn bool
 	// PasskeysOn — пункт «Ключи доступа» (ADR 0023).
 	PasskeysOn bool
 	// StaffOn — пункт «Персонал» (только Admin, ADR 0027); CanApproveRights — кнопка «Подтвердить права»

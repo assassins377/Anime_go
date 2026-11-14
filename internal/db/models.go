@@ -355,6 +355,64 @@ type AnimeStudio struct {
 	StudioID int64
 }
 
+type Article struct {
+	ID          int64
+	Slug        string
+	Title       string
+	Lead        string
+	Body        string
+	AnimeID     pgtype.Int8
+	Status      string
+	PublishedAt pgtype.Timestamptz
+	CreatedBy   pgtype.Int8
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type ArticleBookmark struct {
+	ArticleID int64
+	UserID    int64
+	CreatedAt pgtype.Timestamptz
+}
+
+type ArticleComment struct {
+	ID         int64
+	ArticleID  int64
+	ViewerID   pgtype.Int8
+	ParentID   pgtype.Int8
+	Body       string
+	HiddenAt   pgtype.Timestamptz
+	HiddenBy   pgtype.Int8
+	DeletedAt  pgtype.Timestamptz
+	ReportedAt pgtype.Timestamptz
+	ReportedBy pgtype.Int8
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	EditedAt   pgtype.Timestamptz
+}
+
+type ArticleLike struct {
+	ArticleID int64
+	UserID    int64
+	CreatedAt pgtype.Timestamptz
+}
+
+type ArticleRevision struct {
+	ID          int64
+	ArticleID   int64
+	Action      string
+	Slug        string
+	Title       string
+	Lead        string
+	Body        string
+	AnimeID     pgtype.Int8
+	Status      string
+	PublishedAt pgtype.Timestamptz
+	ActorID     pgtype.Int8
+	Actor       string
+	CreatedAt   pgtype.Timestamptz
+}
+
 type ContentRight struct {
 	ID          int64
 	AnimeID     int64

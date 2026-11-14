@@ -87,7 +87,10 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 			t.Fatalf("фикстура не отрисована: нет %q (проверка флагов была бы пустой)", s)
 		}
 	}
-	hidden := []string{"Статьи", "/articles", "/top"}
+	hidden := []string{"/top"}
+	if !f.Enabled("articles") {
+		hidden = append(hidden, "Статьи", "/articles")
+	}
 	if !f.Enabled("auth_ui") {
 		hidden = append(hidden, "Войти", "/login")
 	} else {
@@ -110,6 +113,9 @@ func TestHigherLevelFlagsDisabled(t *testing.T) {
 	}
 	if f.Enabled("feedback") && !strings.Contains(body, `href="/feedback"`) {
 		t.Error("при включённом feedback на главной нет ссылки «Обратная связь»")
+	}
+	if f.Enabled("articles") && !strings.Contains(body, `href="/articles"`) {
+		t.Error("при включённом articles на главной нет пункта «Статьи»")
 	}
 }
 

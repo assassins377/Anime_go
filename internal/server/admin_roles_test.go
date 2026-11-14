@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"goanime/internal/auth"
+	"goanime/internal/flags"
 	"goanime/internal/manage"
 )
 
@@ -77,6 +78,11 @@ func fullAdminDeps(d *Deps) {
 	d.Passkeys = &fakePasskeys{}
 	d.Enroll = &fakeEnroll{}
 	d.AdminStaff = &fakeStaff{}
+	if f, err := flags.Load("../../config/flags.yaml"); err == nil {
+		d.Flags = f
+	}
+	d.Articles = newFakeArticles()
+	d.AdminArticles = newFakeAdminArticles()
 }
 
 // TestAdminRouteCapsComplete — у каждого маршрута админки с повышенной сессией есть явное право,

@@ -116,6 +116,10 @@ type Deps struct {
 	// AdminFeedback — очередь обращений в админке (только вместе с Admin).
 	Feedback      FeedbackSubmitter
 	AdminFeedback AdminFeedback
+	// Articles — публичный раздел «Статьи» (ADR 0034); маршруты только при флаге articles, аккаунтах зрителей и Admin.
+	// AdminArticles — редактор и очередь комментариев (только Admin, CapArticles).
+	Articles      Articles
+	AdminArticles AdminArticles
 	// Metrics — счётчики HTTP (ADR 0024); nil — не собираются. Отдаются отдельным loopback-listener, не здесь.
 	Metrics *metrics.Registry
 	// Ratings — оценки зрителя (ADR 0031, флаг ratings); nil — берётся из Viewers, если он умеет.
@@ -379,6 +383,7 @@ func New(d Deps) *echo.Echo {
 	registerAdmin(e, vf, d)
 	registerViewer(e, vf, d)
 	registerFeedback(e, vf, d)
+	registerArticles(e, vf, d)
 	registerSEO(e, d.BaseURL)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)

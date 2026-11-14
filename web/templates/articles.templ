@@ -1,0 +1,252 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+
+	"goanime/web/view"
+)
+
+templ Articles(p view.Page, l view.ArticleList) {
+	@Layout(p) {
+		<div class="articles-page">
+			<h1>Статьи</h1>
+			if l.Total > 0 || l.Year > 0 || l.AnimeSlug != "" {
+				<form class="articles-filter" method="get" action="/articles">
+					if len(l.YearOptions) > 0 {
+						<label for="ay">Год
+							<select id="ay" name="year">
+								<option value="">Все</option>
+								for _, o := range l.YearOptions {
+									<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+								}
+							</select>
+						</label>
+					}
+					if len(l.TitleOptions) > 0 {
+						<label for="at">Тайтл
+							<select id="at" name="anime">
+								<option value="">Все</option>
+								for _, o := range l.TitleOptions {
+									<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+								}
+							</select>
+						</label>
+					}
+					<button type="submit">Показать</button>
+				</form>
+			}
+			if len(l.Items) == 0 {
+				<p class="articles-empty">Статей пока нет.</p>
+			} else {
+				<ul class="articles-list">
+					for _, it := range l.Items {
+						<li>
+							<a href={ templ.SafeURL("/articles/" + it.Slug) }>{ it.Title }</a>
+							<span class="muted">
+								if it.DateISO != "" {
+									<time datetime={ it.DateISO }>{ it.Date }</time>
+								} else {
+									{ it.Date }
+								}
+								if it.AnimeTitle != "" {
+									· <a href={ templ.SafeURL("/anime/" + it.AnimeSlug) }>{ it.AnimeTitle }</a>
+								}
+							</span>
+							if it.Lead != "" {
+								<p class="articles-lead">{ it.Lead }</p>
+							}
+						</li>
+					}
+				</ul>
+			}
+			if l.PrevPage > 0 || l.NextPage > 0 {
+				<nav class="pager" aria-label="Страницы">
+					if l.PrevPage > 0 {
+						<a href={ articlesListURL(l, l.PrevPage) }>Назад</a>
+					}
+					if l.NextPage > 0 {
+						<a href={ articlesListURL(l, l.NextPage) }>Вперёд</a>
+					}
+				</nav>
+			}
+		</div>
+	}
+}
+
+func articlesListURL(l view.ArticleList, page int) templ.SafeURL {
+	q := "/articles?"
+	if l.Year > 0 {
+		q += "year=" + strconv.Itoa(l.Year) + "&"
+	}
+	if l.AnimeSlug != "" {
+		q += "anime=" + l.AnimeSlug + "&"
+	}
+	if page > 1 {
+		q += "page=" + strconv.Itoa(page)
+	}
+	return templ.SafeURL(q)
+}
+
+templ Article(p view.Page, a view.ArticlePage) {
+	@Layout(p) {
+		<div class="article-page">
+			<p class="crumbs"><a href="/articles">Статьи</a> <span>/</span> <span>{ a.Title }</span></p>
+			<article class="article-body">
+				<h1>{ a.Title }</h1>
+				<p class="muted">
+					<time datetime={ a.DateISO }>{ a.Date }</time>
+					if a.Edited != "" {
+						· правка от { a.Edited }
+					}
+				</p>
+				if a.Lead != "" {
+					<p class="article-lead">{ a.Lead }</p>
+				}
+				<div class="article-md">
+					@SafeMarkdownHTML(a.BodyHTML)
+				</div>
+				if a.CSRF != "" {
+					<div class="article-react">
+						<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/like") } class="article-react-form">
+							<input type="hidden" name="_csrf" value={ a.CSRF }/>
+							<button type="submit" aria-pressed={ strconv.FormatBool(a.Liked) }>
+								if a.Liked {
+									Убрать отметку «Нравится»
+								} else {
+									Нравится
+								}
+								<span class="muted">{ strconv.Itoa(a.Likes) }</span>
+							</button>
+						</form>
+						<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/bookmark") } class="article-react-form">
+							<input type="hidden" name="_csrf" value={ a.CSRF }/>
+							<button type="submit">
+								if a.Bookmarked {
+									Убрать из закладок
+								} else {
+									В закладки
+								}
+							</button>
+						</form>
+					</div>
+				}
+			</article>
+			if a.Anime.Slug != "" {
+				<section class="article-anime" aria-labelledby="article-anime-h">
+					<h2 id="article-anime-h">Связанный тайтл</h2>
+					<a class="card article-anime-card" href={ templ.SafeURL(a.Anime.URL()) }>
+						<img src={ a.Anime.CoverURL } alt="" width="80" height="120"/>
+						<span>
+							<strong class="card-title" title={ a.Anime.Title }>{ a.Anime.Title }</strong>
+							<small>{ a.Anime.KindLabel } · { strconv.Itoa(a.Anime.Year) } · { a.Anime.AgeRating }</small>
+						</span>
+					</a>
+				</section>
+			}
+			<section class="article-comments" aria-labelledby="comments-h">
+				<h2 id="comments-h">Комментарии</h2>
+				if a.Notice != "" {
+					<p class="admin-notice" role="status">{ a.Notice }</p>
+				}
+				if a.Error != "" {
+					<p class="auth-error" role="alert">{ a.Error }</p>
+				}
+				if len(a.Comments) == 0 {
+					<p class="muted">Комментариев пока нет.</p>
+				} else {
+					<ol class="comments">
+						for _, c := range a.Comments {
+							<li class={ commentClass(c.ParentID) } id={ fmt.Sprintf("c%d", c.ID) }>
+								<p class="comment-meta">
+									<span>{ c.Author }</span>
+									<span class="muted">· { c.Date }</span>
+									if c.Edited {
+										<span class="muted">· правлен</span>
+									}
+								</p>
+								<p class="comment-body">{ c.Body }</p>
+								if a.CSRF != "" {
+									<div class="comment-actions">
+										if c.Editable {
+											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/edit") } class="comment-edit">
+												<input type="hidden" name="_csrf" value={ a.CSRF }/>
+												<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>Правка комментария</label>
+												<textarea id={ fmt.Sprintf("e%d", c.ID) } name="body" maxlength="2000" required minlength="3">{ c.Body }</textarea>
+												<button type="submit">Сохранить</button>
+											</form>
+											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/delete") }>
+												<input type="hidden" name="_csrf" value={ a.CSRF }/>
+												<button type="submit">Удалить</button>
+											</form>
+										}
+										if !c.Own {
+											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/report") }>
+												<input type="hidden" name="_csrf" value={ a.CSRF }/>
+												<button type="submit">Пожаловаться</button>
+											</form>
+										}
+										if c.ParentID == 0 {
+											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments") } class="comment-reply">
+												<input type="hidden" name="_csrf" value={ a.CSRF }/>
+												<input type="hidden" name="parent" value={ strconv.FormatInt(c.ID, 10) }/>
+												<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>Ответ</label>
+												<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder="Ответ"></textarea>
+												<button type="submit">Ответить</button>
+											</form>
+										}
+									</div>
+								}
+							</li>
+						}
+					</ol>
+				}
+				if a.CSRF != "" {
+					<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments") } class="comment-form">
+						<input type="hidden" name="_csrf" value={ a.CSRF }/>
+						<label for="cbody">Комментарий</label>
+						<textarea id="cbody" name="body" rows="5" maxlength="2000" required minlength="3">{ a.FormBody }</textarea>
+						if msg, ok := a.FormErrors["body"]; ok {
+							<p class="field-error">{ msg }</p>
+						}
+						<button type="submit">Отправить</button>
+					</form>
+				}
+			</section>
+		</div>
+	}
+}
+
+func commentClass(parent int64) string {
+	if parent > 0 {
+		return "comment comment--reply"
+	}
+	return "comment comment--top"
+}
+
+templ ArticleBookmarks(p view.Page, b view.ArticleBookmarks) {
+	@Layout(p) {
+		<div class="articles-page">
+			<p class="crumbs"><a href="/account">Аккаунт</a> <span>/</span> <span>Закладки</span></p>
+			<h1>Закладки статей</h1>
+			if b.Notice != "" {
+				<p class="admin-notice" role="status">{ b.Notice }</p>
+			}
+			if len(b.Items) == 0 {
+				<p class="articles-empty">Нет сохранённых статей.</p>
+			} else {
+				<ul class="articles-list">
+					for _, it := range b.Items {
+						<li>
+							<a href={ templ.SafeURL("/articles/" + it.Slug) }>{ it.Title }</a>
+							<span class="muted">{ it.Date }</span>
+							if it.Lead != "" {
+								<p class="articles-lead">{ it.Lead }</p>
+							}
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	}
+}

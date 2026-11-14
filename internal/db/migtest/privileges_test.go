@@ -70,6 +70,16 @@ var expectedAppPrivs = map[string]string{
 	"sequence:admin_passkey_enrollments_id_seq": "",
 	// Оценки тайтлов (00027, ADR 0031): своя строка — INSERT/DELETE; UPDATE только (score, updated_at).
 	"table:anime_ratings": "SELECT,INSERT,DELETE",
+	// Статьи (00028, ADR 0034): статьи без DELETE (архив); правки только INSERT; комментарии без DELETE (мягкое удаление колонками);
+	// лайки и закладки — своя строка INSERT/DELETE.
+	"table:articles":                    "SELECT,INSERT", // + UPDATE (slug, title, lead, body, anime_id, status, published_at, updated_at)
+	"table:article_revisions":           "SELECT,INSERT",
+	"table:article_comments":            "SELECT,INSERT", // + UPDATE (body, hidden_*, deleted_at, reported_*, updated_at, edited_at)
+	"table:article_likes":               "SELECT,INSERT,DELETE",
+	"table:article_bookmarks":           "SELECT,INSERT,DELETE",
+	"sequence:articles_id_seq":          "",
+	"sequence:article_revisions_id_seq": "",
+	"sequence:article_comments_id_seq":  "",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {
@@ -276,7 +286,11 @@ func TestAppRoleRuntime(t *testing.T) {
 		`DELETE FROM media_sources`, `UPDATE media_sources SET probe = NULL`, `UPDATE media_jobs SET locked_by = 'x'`,
 		`INSERT INTO media_jobs (kind, source_id) VALUES ('probe', 1)`, `DELETE FROM media_jobs`, `TRUNCATE media_jobs`,
 		// HLS (00014): результат пишет только воркер, постановка — только воркер.
-		`UPDATE media_sources SET hls_key = NULL`, `SELECT media_enqueue_hls(1)`)
+		`UPDATE media_sources SET hls_key = NULL`, `SELECT media_enqueue_hls(1)`,
+		// Статьи (00028): без DELETE/TRUNCATE статей и правок; комментарии не удаляются жёстко.
+		`DELETE FROM articles`, `TRUNCATE articles`, `DELETE FROM article_revisions`, `TRUNCATE article_revisions`,
+		`DELETE FROM article_comments`, `TRUNCATE article_comments`,
+		`UPDATE articles SET created_at = now()`, `UPDATE article_revisions SET title = title`)
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {
