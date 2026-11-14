@@ -55,6 +55,7 @@ SELECT id FROM comment_reports
 WHERE reporter_id = $1 AND target_kind = $2 AND target_id = $3 AND status = 'open';
 
 -- name: ListCommentReports :many
+-- before: старше (id <), after: новее (id >), 0 — без границы. При after сортировка ASC, вызывающий разворачивает.
 SELECT r.id, r.target_kind, r.target_id, r.reason, r.details, r.status, r.note, r.created_at,
        r.handled_at, r.reporter_id, COALESCE(v.nickname, '') AS reporter_name,
        r.handled_by, COALESCE(h.username, '') AS handler_name,
@@ -77,7 +78,9 @@ LEFT JOIN viewer_users ae ON ae.id = ec.viewer_id
 LEFT JOIN viewer_users aa ON aa.id = ac.viewer_id
 WHERE (sqlc.arg(status)::text = '' OR r.status = sqlc.arg(status)::text)
   AND (sqlc.arg(before)::bigint = 0 OR r.id < sqlc.arg(before)::bigint)
-ORDER BY r.id DESC
+  AND (sqlc.arg(after)::bigint = 0 OR r.id > sqlc.arg(after)::bigint)
+ORDER BY CASE WHEN sqlc.arg(after)::bigint <> 0 THEN r.id END ASC,
+         CASE WHEN sqlc.arg(after)::bigint = 0 THEN r.id END DESC
 LIMIT sqlc.arg(lim);
 
 -- name: GetCommentReport :one
@@ -128,7 +131,9 @@ WHERE (sqlc.arg(filter)::text = '' OR
        (sqlc.arg(filter)::text = 'deleted' AND c.deleted_at IS NOT NULL) OR
        (sqlc.arg(filter)::text = 'visible' AND c.hidden_at IS NULL AND c.deleted_at IS NULL))
   AND (sqlc.arg(before)::bigint = 0 OR c.id < sqlc.arg(before)::bigint)
-ORDER BY c.id DESC
+  AND (sqlc.arg(after)::bigint = 0 OR c.id > sqlc.arg(after)::bigint)
+ORDER BY CASE WHEN sqlc.arg(after)::bigint <> 0 THEN c.id END ASC,
+         CASE WHEN sqlc.arg(after)::bigint = 0 THEN c.id END DESC
 LIMIT sqlc.arg(lim);
 
 -- name: AdminHideEpisodeComment :execrows
@@ -192,7 +197,9 @@ WHERE (sqlc.arg(viewer_id)::bigint = 0 OR s.viewer_id = sqlc.arg(viewer_id)::big
   AND (sqlc.arg(only_active)::bool = false OR (
         s.revoked_at IS NULL AND s.starts_at <= now() AND (s.ends_at IS NULL OR s.ends_at > now())))
   AND (sqlc.arg(before)::bigint = 0 OR s.id < sqlc.arg(before)::bigint)
-ORDER BY s.id DESC
+  AND (sqlc.arg(after)::bigint = 0 OR s.id > sqlc.arg(after)::bigint)
+ORDER BY CASE WHEN sqlc.arg(after)::bigint <> 0 THEN s.id END ASC,
+         CASE WHEN sqlc.arg(after)::bigint = 0 THEN s.id END DESC
 LIMIT sqlc.arg(lim);
 
 -- name: RevokeViewerSanction :execrows
@@ -220,7 +227,9 @@ LEFT JOIN viewer_users v ON v.id = a.viewer_id
 LEFT JOIN admin_users d ON d.id = a.decided_by
 WHERE (sqlc.arg(status)::text = '' OR a.status = sqlc.arg(status)::text)
   AND (sqlc.arg(before)::bigint = 0 OR a.id < sqlc.arg(before)::bigint)
-ORDER BY a.id DESC
+  AND (sqlc.arg(after)::bigint = 0 OR a.id > sqlc.arg(after)::bigint)
+ORDER BY CASE WHEN sqlc.arg(after)::bigint <> 0 THEN a.id END ASC,
+         CASE WHEN sqlc.arg(after)::bigint = 0 THEN a.id END DESC
 LIMIT sqlc.arg(lim);
 
 -- name: GetSanctionAppeal :one

@@ -125,7 +125,7 @@ func TestModerationSanctionsAppealsAndComments(t *testing.T) {
 	if err := cs.Report(ctx, slug, int64(num), uid2, cid, "", "spam", ""); err != comment.ErrDuplicate {
 		t.Fatalf("повтор жалобы: %v", err)
 	}
-	reps, err := ms.ListReports(ctx, "open", 0)
+	reps, err := ms.ListReports(ctx, "open", 0, 0)
 	if err != nil || len(reps) == 0 {
 		t.Fatalf("очередь жалоб: %v %d", err, len(reps))
 	}

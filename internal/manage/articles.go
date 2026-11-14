@@ -3,6 +3,7 @@ package manage
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -370,7 +371,7 @@ func (s Service) RestoreArticleRevision(ctx context.Context, a Actor, articleID,
 	})
 }
 
-func (s Service) ListArticleComments(ctx context.Context, filter string, before int64) ([]db.AdminListArticleCommentsRow, error) {
+func (s Service) ListArticleComments(ctx context.Context, filter string, before, after int64) ([]db.AdminListArticleCommentsRow, error) {
 	switch filter {
 	case "", "reported", "hidden", "deleted", "visible":
 	default:
@@ -379,7 +380,17 @@ func (s Service) ListArticleComments(ctx context.Context, filter string, before 
 	if before < 0 {
 		before = 0
 	}
-	return db.New(s.DB).AdminListArticleComments(ctx, db.AdminListArticleCommentsParams{Filter: filter, Before: before, Lim: PageSize})
+	if after < 0 {
+		after = 0
+	}
+	if after > 0 {
+		before = 0
+	}
+	rows, err := db.New(s.DB).AdminListArticleComments(ctx, db.AdminListArticleCommentsParams{Filter: filter, Before: before, After: after, Lim: PageSize})
+	if after > 0 {
+		slices.Reverse(rows)
+	}
+	return rows, err
 }
 
 func (s Service) HideArticleComment(ctx context.Context, a Actor, id int64) error {

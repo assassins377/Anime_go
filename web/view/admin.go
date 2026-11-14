@@ -311,6 +311,8 @@ type AdminComments struct {
 	Notice string
 	Error  string
 	Items  []AdminCommentRow
+	Prev   string // адрес предыдущей страницы ("" — нет)
+	Next   string
 }
 
 // AdminCommentRow — строка очереди комментариев (статья или серия).
@@ -332,6 +334,8 @@ type AdminReports struct {
 	Notice string
 	Error  string
 	Items  []AdminReportRow
+	Prev   string
+	Next   string
 }
 
 // AdminReportRow — строка жалобы.
@@ -363,6 +367,8 @@ type AdminSanctions struct {
 	Notice   string
 	Error    string
 	Items    []AdminSanctionRow
+	Prev     string
+	Next     string
 }
 
 // AdminSanctionRow — строка санкции.
@@ -397,6 +403,8 @@ type AdminAppeals struct {
 	Notice string
 	Error  string
 	Items  []AdminAppealRow
+	Prev   string
+	Next   string
 }
 
 // AdminAppealRow — строка апелляции.

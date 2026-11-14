@@ -64,13 +64,16 @@ WHERE ($1::text = '' OR
        ($1::text = 'deleted' AND c.deleted_at IS NOT NULL) OR
        ($1::text = 'visible' AND c.hidden_at IS NULL AND c.deleted_at IS NULL))
   AND ($2::bigint = 0 OR c.id < $2::bigint)
-ORDER BY c.id DESC
-LIMIT $3
+  AND ($3::bigint = 0 OR c.id > $3::bigint)
+ORDER BY CASE WHEN $3::bigint <> 0 THEN c.id END ASC,
+         CASE WHEN $3::bigint = 0 THEN c.id END DESC
+LIMIT $4
 `
 
 type AdminListEpisodeCommentsParams struct {
 	Filter string
 	Before int64
+	After  int64
 	Lim    int32
 }
 
@@ -91,7 +94,12 @@ type AdminListEpisodeCommentsRow struct {
 }
 
 func (q *Queries) AdminListEpisodeComments(ctx context.Context, arg AdminListEpisodeCommentsParams) ([]AdminListEpisodeCommentsRow, error) {
-	rows, err := q.db.Query(ctx, adminListEpisodeComments, arg.Filter, arg.Before, arg.Lim)
+	rows, err := q.db.Query(ctx, adminListEpisodeComments,
+		arg.Filter,
+		arg.Before,
+		arg.After,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -733,13 +741,16 @@ LEFT JOIN viewer_users ae ON ae.id = ec.viewer_id
 LEFT JOIN viewer_users aa ON aa.id = ac.viewer_id
 WHERE ($1::text = '' OR r.status = $1::text)
   AND ($2::bigint = 0 OR r.id < $2::bigint)
-ORDER BY r.id DESC
-LIMIT $3
+  AND ($3::bigint = 0 OR r.id > $3::bigint)
+ORDER BY CASE WHEN $3::bigint <> 0 THEN r.id END ASC,
+         CASE WHEN $3::bigint = 0 THEN r.id END DESC
+LIMIT $4
 `
 
 type ListCommentReportsParams struct {
 	Status string
 	Before int64
+	After  int64
 	Lim    int32
 }
 
@@ -767,8 +778,14 @@ type ListCommentReportsRow struct {
 	AuthorID      pgtype.Int8
 }
 
+// before: старше (id <), after: новее (id >), 0 — без границы. При after сортировка ASC, вызывающий разворачивает.
 func (q *Queries) ListCommentReports(ctx context.Context, arg ListCommentReportsParams) ([]ListCommentReportsRow, error) {
-	rows, err := q.db.Query(ctx, listCommentReports, arg.Status, arg.Before, arg.Lim)
+	rows, err := q.db.Query(ctx, listCommentReports,
+		arg.Status,
+		arg.Before,
+		arg.After,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -867,13 +884,16 @@ LEFT JOIN viewer_users v ON v.id = a.viewer_id
 LEFT JOIN admin_users d ON d.id = a.decided_by
 WHERE ($1::text = '' OR a.status = $1::text)
   AND ($2::bigint = 0 OR a.id < $2::bigint)
-ORDER BY a.id DESC
-LIMIT $3
+  AND ($3::bigint = 0 OR a.id > $3::bigint)
+ORDER BY CASE WHEN $3::bigint <> 0 THEN a.id END ASC,
+         CASE WHEN $3::bigint = 0 THEN a.id END DESC
+LIMIT $4
 `
 
 type ListSanctionAppealsParams struct {
 	Status string
 	Before int64
+	After  int64
 	Lim    int32
 }
 
@@ -896,7 +916,12 @@ type ListSanctionAppealsRow struct {
 }
 
 func (q *Queries) ListSanctionAppeals(ctx context.Context, arg ListSanctionAppealsParams) ([]ListSanctionAppealsRow, error) {
-	rows, err := q.db.Query(ctx, listSanctionAppeals, arg.Status, arg.Before, arg.Lim)
+	rows, err := q.db.Query(ctx, listSanctionAppeals,
+		arg.Status,
+		arg.Before,
+		arg.After,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -943,14 +968,17 @@ WHERE ($1::bigint = 0 OR s.viewer_id = $1::bigint)
   AND ($2::bool = false OR (
         s.revoked_at IS NULL AND s.starts_at <= now() AND (s.ends_at IS NULL OR s.ends_at > now())))
   AND ($3::bigint = 0 OR s.id < $3::bigint)
-ORDER BY s.id DESC
-LIMIT $4
+  AND ($4::bigint = 0 OR s.id > $4::bigint)
+ORDER BY CASE WHEN $4::bigint <> 0 THEN s.id END ASC,
+         CASE WHEN $4::bigint = 0 THEN s.id END DESC
+LIMIT $5
 `
 
 type ListViewerSanctionsParams struct {
 	ViewerID   int64
 	OnlyActive bool
 	Before     int64
+	After      int64
 	Lim        int32
 }
 
@@ -974,6 +1002,7 @@ func (q *Queries) ListViewerSanctions(ctx context.Context, arg ListViewerSanctio
 		arg.ViewerID,
 		arg.OnlyActive,
 		arg.Before,
+		arg.After,
 		arg.Lim,
 	)
 	if err != nil {

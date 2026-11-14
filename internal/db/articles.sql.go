@@ -124,13 +124,16 @@ WHERE ($1::text = '' OR
        ($1::text = 'deleted' AND c.deleted_at IS NOT NULL) OR
        ($1::text = 'visible' AND c.hidden_at IS NULL AND c.deleted_at IS NULL))
   AND ($2::bigint = 0 OR c.id < $2::bigint)
-ORDER BY c.id DESC
-LIMIT $3
+  AND ($3::bigint = 0 OR c.id > $3::bigint)
+ORDER BY CASE WHEN $3::bigint <> 0 THEN c.id END ASC,
+         CASE WHEN $3::bigint = 0 THEN c.id END DESC
+LIMIT $4
 `
 
 type AdminListArticleCommentsParams struct {
 	Filter string
 	Before int64
+	After  int64
 	Lim    int32
 }
 
@@ -150,8 +153,14 @@ type AdminListArticleCommentsRow struct {
 	CreatedAt    pgtype.Timestamptz
 }
 
+// before: старше (id <), after: новее (id >), 0 — без границы. При after сортировка ASC, вызывающий разворачивает.
 func (q *Queries) AdminListArticleComments(ctx context.Context, arg AdminListArticleCommentsParams) ([]AdminListArticleCommentsRow, error) {
-	rows, err := q.db.Query(ctx, adminListArticleComments, arg.Filter, arg.Before, arg.Lim)
+	rows, err := q.db.Query(ctx, adminListArticleComments,
+		arg.Filter,
+		arg.Before,
+		arg.After,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,15 @@ type fakeModerator struct {
 	issued  int
 	revoked int
 	decided int
+
+	listFilter            string
+	listBefore, listAfter int64
+	sanctionsViewer       int64
+	sanctionsActive       bool
+	reports               []db.ListCommentReportsRow
+	sanctions             []db.ListViewerSanctionsRow
+	appeals               []db.ListSanctionAppealsRow
+	episodeComments       []db.AdminListEpisodeCommentsRow
 }
 
 func (f *fakeModerator) Active(context.Context, int64) ([]view.SanctionNotice, error) {
@@ -34,8 +43,9 @@ func (f *fakeModerator) Revoke(_ context.Context, _ manage.Actor, _ int64, _ str
 	f.revoked++
 	return nil
 }
-func (f *fakeModerator) ListSanctions(context.Context, int64, bool, int64) ([]db.ListViewerSanctionsRow, error) {
-	return nil, nil
+func (f *fakeModerator) ListSanctions(_ context.Context, viewerID int64, onlyActive bool, before, after int64) ([]db.ListViewerSanctionsRow, error) {
+	f.sanctionsViewer, f.sanctionsActive, f.listBefore, f.listAfter = viewerID, onlyActive, before, after
+	return f.sanctions, nil
 }
 func (f *fakeModerator) Sanction(_ context.Context, id int64) (db.GetViewerSanctionRow, error) {
 	if id != 1 {
@@ -50,8 +60,9 @@ func (f *fakeModerator) ViewerCard(_ context.Context, id int64) (db.GetViewerMod
 	return db.GetViewerModerationCardRow{ID: id, Nickname: "viewer"}, nil
 }
 func (f *fakeModerator) Appeal(context.Context, int64, int64, string) (int64, error) { return 1, nil }
-func (f *fakeModerator) ListAppeals(context.Context, string, int64) ([]db.ListSanctionAppealsRow, error) {
-	return nil, nil
+func (f *fakeModerator) ListAppeals(_ context.Context, status string, before, after int64) ([]db.ListSanctionAppealsRow, error) {
+	f.listFilter, f.listBefore, f.listAfter = status, before, after
+	return f.appeals, nil
 }
 func (f *fakeModerator) AppealByID(_ context.Context, id int64) (db.GetSanctionAppealRow, error) {
 	if id != 1 {
@@ -63,8 +74,9 @@ func (f *fakeModerator) DecideAppeal(_ context.Context, _ manage.Actor, _ string
 	f.decided++
 	return nil
 }
-func (f *fakeModerator) ListReports(context.Context, string, int64) ([]db.ListCommentReportsRow, error) {
-	return nil, nil
+func (f *fakeModerator) ListReports(_ context.Context, status string, before, after int64) ([]db.ListCommentReportsRow, error) {
+	f.listFilter, f.listBefore, f.listAfter = status, before, after
+	return f.reports, nil
 }
 func (f *fakeModerator) Report(_ context.Context, id int64) (db.GetCommentReportRow, error) {
 	if id != 1 {
@@ -78,8 +90,9 @@ func (f *fakeModerator) HandleReport(_ context.Context, _ manage.Actor, _ int64,
 func (f *fakeModerator) HideEpisodeComment(context.Context, manage.Actor, int64) error   { return nil }
 func (f *fakeModerator) UnhideEpisodeComment(context.Context, manage.Actor, int64) error { return nil }
 func (f *fakeModerator) DeleteEpisodeComment(context.Context, manage.Actor, int64) error { return nil }
-func (f *fakeModerator) ListEpisodeComments(context.Context, string, int64) ([]db.AdminListEpisodeCommentsRow, error) {
-	return nil, nil
+func (f *fakeModerator) ListEpisodeComments(_ context.Context, filter string, before, after int64) ([]db.AdminListEpisodeCommentsRow, error) {
+	f.listFilter, f.listBefore, f.listAfter = filter, before, after
+	return f.episodeComments, nil
 }
 
 type fakeEpisodeComments struct{}
