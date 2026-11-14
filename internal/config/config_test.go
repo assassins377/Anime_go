@@ -369,3 +369,24 @@ func TestBodyLimitBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadViewKey(t *testing.T) {
+	base(t)
+	c, err := Load()
+	if err != nil || len(c.ViewKey) != 0 {
+		t.Fatalf("без ключа: %v len=%d", err, len(c.ViewKey))
+	}
+	t.Setenv("APP_VIEW_KEY", "c2hvcnQ=")
+	if _, err := Load(); err == nil {
+		t.Fatal("короткий APP_VIEW_KEY принят")
+	}
+	t.Setenv("APP_VIEW_KEY", "не base64!")
+	if _, err := Load(); err == nil || strings.Contains(err.Error(), "не base64") {
+		t.Fatalf("секрет попал в ошибку или ключ принят: %v", err)
+	}
+	t.Setenv("APP_VIEW_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	c, err = Load()
+	if err != nil || len(c.ViewKey) != 32 {
+		t.Fatalf("валидный ключ: %v len=%d", err, len(c.ViewKey))
+	}
+}

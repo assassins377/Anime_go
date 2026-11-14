@@ -102,6 +102,9 @@ func registerAdminStage4(e *echo.Echo, k *adminKit,
 	}), k.mw...)
 
 	e.POST("/admin/anime/:id/featured", h(func(c *echo.Context, s auth.Session) error {
+		if k.d.Flags.Enabled("trending_auto") {
+			return echo.NewHTTPError(http.StatusNotFound, "")
+		}
 		aid, err := id(c, "id")
 		if err != nil {
 			return err

@@ -246,6 +246,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		if a.FeaturedRank.Valid {
 			f.Featured = strconv.Itoa(int(a.FeaturedRank.Int16))
 		}
+		f.FeaturedRetired = k.d.Flags.Enabled("trending_auto")
 		links, err := mc.AnimeLinks(ctx, aid)
 		if err != nil {
 			return f, err

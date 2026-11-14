@@ -38,8 +38,11 @@ flags:
     exception_until: "2027-02-11"
   trending_auto:
     level: L4
-    default: false
-    element: "Автоматический «В тренде» и бейджи; до L4 — ручная «Подборка»"
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0041.
+    default: true
+    element: "Автоматический «В тренде» по просмотрам за 7 дней; ручная «Подборка» сохраняется для отката"
+    exception: docs/adr/0041-trending-auto-flag-exception.md
+    exception_until: "2027-02-11"
   ratings:
     level: L3
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0032.

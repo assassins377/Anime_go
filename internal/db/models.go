@@ -357,6 +357,19 @@ type AnimeStudio struct {
 	StudioID int64
 }
 
+type AnimeViewDaily struct {
+	AnimeID int64
+	Day     pgtype.Date
+	Views   int32
+}
+
+type AnimeViewEvent struct {
+	AnimeID    int64
+	ViewedOn   pgtype.Date
+	ViewerHash []byte
+	RecordedAt pgtype.Timestamptz
+}
+
 type Article struct {
 	ID          int64
 	Slug        string

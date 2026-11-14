@@ -20,7 +20,7 @@ func TestMaintenanceWrapper(t *testing.T) {
 		}
 		return p
 	}
-	newBin := fake("new", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\nposters-gc\n'; exit 0; }; echo "$1" >> `+log+"\n")
+	newBin := fake("new", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\nviews-purge\nposters-gc\n'; exit 0; }; echo "$1" >> `+log+"\n")
 	oldBin := fake("old", `case "$1" in cleanup) echo cleanup >> `+log+`;; *) echo usage >&2; exit 1;; esac`+"\n")
 	badBin := fake("bad", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\n'; exit 0; }; [ "$1" = audit-purge ] && exit 1; echo "$1" >> `+log+"\n")
 	run := func(bin string) (string, string, error) {
@@ -31,7 +31,7 @@ func TestMaintenanceWrapper(t *testing.T) {
 		calls, _ := os.ReadFile(log)
 		return string(out), strings.TrimSpace(string(calls)), err
 	}
-	if _, calls, err := run(newBin); err != nil || calls != "cleanup\naudit-purge\nposters-gc" {
+	if _, calls, err := run(newBin); err != nil || calls != "cleanup\naudit-purge\nviews-purge\nposters-gc" {
 		t.Fatalf("новый: %v %q", err, calls)
 	}
 	if out, calls, err := run(oldBin); err != nil || calls != "cleanup" || !strings.Contains(out, "пропуск audit-purge") || !strings.Contains(out, "пропуск posters-gc") {

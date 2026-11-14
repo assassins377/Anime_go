@@ -174,6 +174,11 @@ func playerFor(c *echo.Context, d Deps, episodeID int64) view.Player {
 	}
 	pl := view.Player{State: view.PlayerReady, Src: fmt.Sprintf("%s%d/master.m3u8", HLSPrefix, episodeID), GeoCredit: credit}
 	pl.Resume, pl.SaveURL = resumeFor(c, d, episodeID)
+	if d.Flags.Enabled("trending_auto") && len(d.ViewKey) == 32 && !staffSessionPresent(c, d) {
+		if s, ok := viewerSession(c, d); ok && s.Confirmed {
+			pl.ViewURL = fmt.Sprintf("/views/%d", episodeID)
+		}
+	}
 	return pl
 }
 

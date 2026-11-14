@@ -455,15 +455,19 @@ templ animeExtras(f view.AdminAnimeForm) {
 	</section>
 	<section class="admin-section" aria-labelledby="feat-h">
 		<h2 id="feat-h">Подборка на главной</h2>
-		<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/featured", f.ID)) } class="admin-form">
-			<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
-			<label>
-				Позиция 1–100 (пусто — не в подборке)
-				<input name="rank" type="number" inputmode="numeric" min="1" max="100" value={ f.Featured }/>
-			</label>
-			@fieldErr(f.LinkErrors, "featured")
-			<button type="submit" class="btn">Сохранить позицию</button>
-		</form>
+		if f.FeaturedRetired {
+			<p class="meta">Ручная подборка заменена автоматическим блоком «В тренде» (просмотры за 7 дней). Сохранённая позиция не удалена и снова заработает, если флаг trending_auto выключить.</p>
+		} else {
+			<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/featured", f.ID)) } class="admin-form">
+				<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+				<label>
+					Позиция 1–100 (пусто — не в подборке)
+					<input name="rank" type="number" inputmode="numeric" min="1" max="100" value={ f.Featured }/>
+				</label>
+				@fieldErr(f.LinkErrors, "featured")
+				<button type="submit" class="btn">Сохранить позицию</button>
+			</form>
+		}
 	</section>
 	<section class="admin-section" aria-labelledby="terms-h">
 		<h2 id="terms-h">Жанры и студии</h2>

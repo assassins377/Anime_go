@@ -16,7 +16,7 @@ type fakeHome struct {
 	err error
 }
 
-func (f fakeHome) Load(context.Context) (view.Home, error) { return f.h, f.err }
+func (f fakeHome) Load(_ context.Context, _ string) (view.Home, error) { return f.h, f.err }
 
 func sample() view.Home {
 	return view.Home{
