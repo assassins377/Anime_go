@@ -15,6 +15,7 @@ templ Layout(p view.Page) {
 			<meta name="description" content={ pageDesc(ctx, p) }/>
 			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href={ view.CSSURL() }/>
+			@pwaHead(p)
 		</head>
 		<body>
 			<a class="skip" href="#main">{ msg(ctx, "skip") }</a>
@@ -106,5 +107,16 @@ templ navLink(href, label string, active bool) {
 		<a href={ templ.SafeURL(href) } aria-current="page">{ label }</a>
 	} else {
 		<a href={ templ.SafeURL(href) }>{ label }</a>
+	}
+}
+
+templ pwaHead(p view.Page) {
+	if p.Flags.PWA {
+		<link rel="manifest" href="/manifest.webmanifest"/>
+		<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+		<meta name="theme-color" content="#111111"/>
+		<meta name="mobile-web-app-capable" content="yes"/>
+		<meta name="apple-mobile-web-app-capable" content="yes"/>
+		<script src={ view.PWAJS() } defer></script>
 	}
 }

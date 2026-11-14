@@ -27,6 +27,7 @@ type Flags struct {
 	TrendingAuto     bool // L4: автоматический «В тренде» (ADR 0040)
 	WatchProgress    bool // L3: кнопка «Продолжить» на странице тайтла (ADR 0044)
 	CatalogFilters   bool // L3: расширенные фильтры каталога (ADR 0046)
+	PWA              bool // L3: манифест и service worker (ADR 0048)
 }
 
 // Card — карточка тайтла.
@@ -539,6 +540,17 @@ func PlayerJS() string {
 		return "/static/player.js"
 	}
 	return "/static/player.js?v=" + PlayerVersion
+}
+
+// PWAVersion — короткий хеш web/static/pwa.js (задаётся при старте сервера).
+var PWAVersion string
+
+// PWAJS — адрес скрипта регистрации service worker с версией (ADR 0048).
+func PWAJS() string {
+	if PWAVersion == "" {
+		return "/static/pwa.js"
+	}
+	return "/static/pwa.js?v=" + PWAVersion
 }
 
 // Comment — публичный комментарий (статья или серия); автор — ник или «Зритель», без почты.

@@ -44,9 +44,10 @@ SECRETS=$(git ls-files '.env' '.env.*' '*/.env' '*/.env.*' '*.pem' '*.key' '*.p1
 if [ -n "$SECRETS" ]; then echo "$SECRETS" | sed 's/^/    /'
   echo "✗ R5 в git попали .env или ключи"; fail=1; else echo "✓ R5 нет .env и ключей в git"; fi
 # R8. Макет и шаблоны не ссылаются на растровые изображения (сторонние постеры); только собственные SVG-заглушки.
+# Исключение: иконки PWA в /static/icons/ (свои PNG из текущего логотипа, ADR 0048).
 PREVIEW=$({ git ls-files 'preview/*.html' 'preview/*.js' 'preview/*.css'; git ls-files --others --exclude-standard 'preview/*.html' 'preview/*.js' 'preview/*.css'; } | sort -u)
 check "R8 нет ссылок на растровые постеры в preview/ и шаблонах (web/static/placeholders)" \
-  '["'"'"'(][^"'"'"'()]*\.(jpe?g|webp|png|avif)["'"'"')]' $PREVIEW $(files '*.templ')
+  '["'"'"'(](?!/static/icons/)[^"'"'"'()]*\.(jpe?g|webp|png|avif)["'"'"')]' $PREVIEW $(files '*.templ')
 # R9. Без inline-скриптов и стилей в шаблонах (CSP script-src/style-src 'self' без 'unsafe-inline').
 check "R9 нет inline <script>/<style>, style=, on*=, javascript: в шаблонах" \
   '<script(?![^>]*\bsrc=)[^>]*>|<style\b|\sstyle=|\son[a-z]+=|javascript:' $(files '*.templ')

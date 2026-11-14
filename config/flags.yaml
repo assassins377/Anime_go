@@ -50,6 +50,13 @@ flags:
     element: "Расширенные фильтры каталога (несколько жанров, исключения, студии, диапазон лет)"
     exception: docs/adr/0047-catalog-filters-flag-exception.md
     exception_until: "2027-02-11"
+  pwa:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0049.
+    default: true
+    element: "PWA: манифест, service worker, офлайн-страница «Нет сети», установка из меню браузера"
+    exception: docs/adr/0049-pwa-flag-exception.md
+    exception_until: "2027-02-11"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

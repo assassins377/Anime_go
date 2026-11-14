@@ -50,21 +50,25 @@ var samples = map[string][]sample{
 		{"/anime/fullmetal-alchemist-brotherhood/episodes/1", 200, "published"}, {"/anime/draft-unreleased-one/episodes/1", 404, "draft"},
 		{"/anime/fullmetal-alchemist-brotherhood/episodes/9999", 404, "missing"}, {"/anime/fullmetal-alchemist-brotherhood/episodes/x", 404, "bad"},
 	},
-	"GET /help":             {{"/help", 200, "static"}},
-	"GET /privacy":          {{"/privacy", 200, "static"}},
-	"GET /terms":            {{"/terms", 200, "static"}},
-	"GET /robots.txt":       {{"/robots.txt", 200, "static"}},
-	"GET /sitemap.xml":      {{"/sitemap.xml", 200, "static"}},
-	"GET /feedback":         {{"/feedback", 200, "static"}},
-	"POST /feedback":        {}, // CSRF, лимит и приём — internal/server/feedback_test.go
-	"GET /lang":             {{"/lang", http.StatusSeeOther, "static"}, {"/lang?lang=en&next=/catalog", http.StatusSeeOther, "static"}},
-	"POST /lang":            {}, // cookie и SafeNext — internal/server/i18n_test.go
-	"POST /views/{episode}": {}, // маяк, Origin и права — internal/server/views_test.go, internal/db/migtest/views_test.go
+	"GET /help":                 {{"/help", 200, "static"}},
+	"GET /privacy":              {{"/privacy", 200, "static"}},
+	"GET /terms":                {{"/terms", 200, "static"}},
+	"GET /robots.txt":           {{"/robots.txt", 200, "static"}},
+	"GET /sitemap.xml":          {{"/sitemap.xml", 200, "static"}},
+	"GET /manifest.webmanifest": {{"/manifest.webmanifest", 200, "static"}},
+	"GET /sw.js":                {{"/sw.js", 200, "static"}},
+	"GET /offline":              {{"/offline", 200, "static"}, {"/offline?hl=en", 200, "static"}},
+	"GET /feedback":             {{"/feedback", 200, "static"}},
+	"POST /feedback":            {}, // CSRF, лимит и приём — internal/server/feedback_test.go
+	"GET /lang":                 {{"/lang", http.StatusSeeOther, "static"}, {"/lang?lang=en&next=/catalog", http.StatusSeeOther, "static"}},
+	"POST /lang":                {}, // cookie и SafeNext — internal/server/i18n_test.go
+	"POST /views/{episode}":     {}, // маяк, Origin и права — internal/server/views_test.go, internal/db/migtest/views_test.go
 }
 
 const root = "../../../"
 
-var exempt = map[string]bool{"/livez": true, "/readyz": true, "/age": true, "/lang": true, "/help": true, "/privacy": true, "/terms": true, "/robots.txt": true, "/sitemap.xml": true}
+var exempt = map[string]bool{"/livez": true, "/readyz": true, "/age": true, "/lang": true, "/help": true, "/privacy": true, "/terms": true, "/robots.txt": true, "/sitemap.xml": true,
+	"/sw.js": true, "/manifest.webmanifest": true, "/offline": true}
 
 // Элементы выше текущего среза (матрица 1.3) и признаки черновиков, которых не должно быть ни на одной странице.
 // Состав зависит от включённых флагов в config/flags.yaml (исключения ADR 0032/0033).
