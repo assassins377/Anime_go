@@ -16,6 +16,7 @@ import (
 	dbfiles "goanime/db"
 	"goanime/internal/catalog"
 	"goanime/internal/db"
+	"goanime/internal/feedback"
 	"goanime/internal/flags"
 	"goanime/internal/home"
 	"goanime/internal/server"
@@ -54,15 +55,30 @@ var samples = map[string][]sample{
 	"GET /terms":       {{"/terms", 200, "static"}},
 	"GET /robots.txt":  {{"/robots.txt", 200, "static"}},
 	"GET /sitemap.xml": {{"/sitemap.xml", 200, "static"}},
+	"GET /feedback":    {{"/feedback", 200, "static"}},
+	"POST /feedback":   {}, // CSRF, лимит и приём — internal/server/feedback_test.go
 }
 
 const root = "../../../"
 
 var exempt = map[string]bool{"/livez": true, "/readyz": true, "/age": true, "/help": true, "/privacy": true, "/terms": true, "/robots.txt": true, "/sitemap.xml": true}
 
-// Элементы выше L1 (матрица 1.3) и признаки черновиков, которых не должно быть ни на одной странице.
-var forbidden = []string{"Статьи", "Войти", "Топ по оценкам", "★", "Обратная связь", `href="/articles`, `href="/login`, `href="/top`, `href="/admin`, `href="/feedback`, `href="/en`,
-	"draft-unreleased", "Черновик:", "<video", "/media/hls"}
+// Элементы выше текущего среза (матрица 1.3) и признаки черновиков, которых не должно быть ни на одной странице.
+// Состав зависит от включённых флагов в config/flags.yaml (исключения ADR 0032/0033).
+func forbiddenFor(fl flags.File) []string {
+	out := []string{"Статьи", `href="/articles`, `href="/login`, `href="/top`, `href="/admin`, `href="/en`,
+		"draft-unreleased", "Черновик:", "<video", "/media/hls"}
+	if !fl.Enabled("auth_ui") {
+		out = append(out, "Войти")
+	}
+	if !fl.Enabled("feedback") {
+		out = append(out, "Обратная связь", `href="/feedback`)
+	}
+	if !fl.Enabled("ratings") {
+		out = append(out, "Топ по оценкам", "★")
+	}
+	return out
+}
 
 func registry(t *testing.T) []string {
 	b, err := os.ReadFile(root + "docs/route-matrix.md")
@@ -101,7 +117,7 @@ func TestL1AcceptanceWalk(t *testing.T) {
 	}
 	q := db.New(pool)
 	h := server.New(server.Deps{DB: pool, Home: home.Service{Q: q}, Catalog: catalog.Service{Q: q}, Pages: catalog.Service{Q: q},
-		Flags: fl, StaticDir: root + "web/static", BaseURL: "https://example.org"})
+		Flags: fl, Feedback: feedback.Service{DB: pool}, StaticDir: root + "web/static", BaseURL: "https://example.org"})
 	do := func(method, path string, adult bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		if adult {
@@ -137,7 +153,7 @@ func TestL1AcceptanceWalk(t *testing.T) {
 					t.Errorf("%s: тело 404 отличается (черновик различим)", s.path)
 				}
 			}
-			for _, f := range forbidden {
+			for _, f := range forbiddenFor(fl) {
 				if strings.Contains(body, f) {
 					t.Errorf("GET %s: найдено %q", s.path, f)
 				}
@@ -200,8 +216,13 @@ func TestL1AcceptanceWalk(t *testing.T) {
 	if b := do(http.MethodGet, "/sitemap.xml", false).Body.String(); strings.Contains(b, "/anime/") || strings.Contains(b, "draft") {
 		t.Error("sitemap содержит тайтлы или черновики")
 	}
-	// Скрытые (уровень выше L1) маршруты не зарегистрированы: 404 с cookie.
-	for _, p := range []string{"/login", "/admin", "/admin/anime", "/feedback", "/articles", "/top", "/en", "/media/hls/x.m3u8"} {
+	// Скрытые маршруты (уровень/флаг выше включённого) не зарегистрированы: 404 с cookie.
+	// /login и /admin здесь 404, потому что APP_ADMIN в этом обходе выключен (staging).
+	hidden := []string{"/login", "/admin", "/admin/anime", "/articles", "/top", "/en", "/media/hls/x.m3u8"}
+	if !fl.Enabled("feedback") {
+		hidden = append(hidden, "/feedback")
+	}
+	for _, p := range hidden {
 		if c := do(http.MethodGet, p, true).Code; c != 404 {
 			t.Errorf("скрытый маршрут %s: %d", p, c)
 		}

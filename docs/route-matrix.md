@@ -125,20 +125,20 @@
 | `/account/ratings/{slug}` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия подтверждённого зрителя (нет сессии → 303 `/account/login?next=/anime/{slug}`, адрес не подтверждён → 403); лимит 1 запрос в 3 с на зрителя, запас 10 (429 + `Retry-After`); `score` 1–5 (звёзды) ставит или меняет свою оценку, `score=0` снимает её (иначе 400); владелец только из cookie, `user_id`/`anime_id` в форме игнорируются; тайтл не опубликован, нет действующих прав stream в стране зрителя или неверный slug → 404; успех → 303 `/anime/{slug}#rating`; регистрируется только при флаге `ratings` и аккаунтах зрителей (ADR 0031); флаг включён до приёмки L3 по исключению ADR 0032 | да | `ratings`, `APP_ADMIN` | L3 | staging |
 | `/account/watch-prefs` | POST | age gate, Origin/Fetch Metadata, CSRF; сессия зрителя; `remember`/`show_continue` = 1 включает сохранение прогресса и показ блока на главной (ADR 0030); владелец только из cookie | да | `APP_ADMIN` | L3 | staging |
 | `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть (иначе 404); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
-| `/feedback` | GET | age gate; форма обратной связи, `no-store`, noindex; регистрируется только при флаге `feedback` (по умолчанию выключен) и настроенной БД (ADR 0019) | — | `feedback` | L3 | скрыт |
-| `/feedback` | POST | age gate, Origin/Fetch Metadata, CSRF; проверка полей на сервере (422), лимит 5 за 15 мин с IP в PostgreSQL (429 + `Retry-After`); ответ — номер обращения `FB-XXXXXXXX` (случайный); владелец — только из сессии зрителя; писем не отправляет | да | `feedback` | L3 | скрыт |
+| `/feedback` | GET | age gate; форма обратной связи, `no-store`, noindex; регистрируется только при флаге `feedback` и настроенной БД (ADR 0019); флаг включён до приёмки L3 по исключению ADR 0033 | — | `feedback` | L3 | есть |
+| `/feedback` | POST | age gate, Origin/Fetch Metadata, CSRF; проверка полей на сервере (422), лимит 5 за 15 мин с IP в PostgreSQL (429 + `Retry-After`); ответ — номер обращения `FB-XXXXXXXX` (случайный); владелец — только из сессии зрителя; писем не отправляет; флаг включён по ADR 0033 | да | `feedback` | L3 | есть |
 | `/admin/feedback` | GET | сессия с подтверждённым TOTP; очередь обращений, фильтры `category`/`state` из allowlist (иное — «все»), `before` — число ≥ 1 (иначе 400), по 50 (ADR 0019) | — | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}` | GET | сессия с подтверждённым TOTP; карточка: тема, текст, почта для ответа, аккаунт; несуществующее — 404 | — | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}/state` | POST | сессия с подтверждённым TOTP; `state` = open/closed/spam (иное — 400) + журнал `feedback.state` | да | `APP_ADMIN` | L3 | staging |
 | `/admin/feedback/{id}/note` | POST | сессия с подтверждённым TOTP; внутренняя заметка до 2000 символов + журнал `feedback.note` (без текста) | да | `APP_ADMIN` | L3 | staging |
 | `/account/progress/{episode}` | POST | age gate; Origin обязателен и свой, Sec-Fetch-Site same-origin, заголовок `X-HP-Progress: 1` (вместо токена формы); сессия подтверждённого зрителя (нет или адрес не подтверждён → 403); лимит частоты; только серия, которую можно смотреть из страны зрителя, как HLS (иначе 404; ADR 0022); 204, `no-store` (ADR 0017) | да | `APP_ADMIN` | L3 | staging |
-| `/feedback` | GET | все | — | `feedback` | L3 | скрыт |
-| `/feedback` | POST | все | да | `feedback` | L3 | скрыт |
+| `/feedback` | GET | все | — | `feedback` | L3 | есть |
+| `/feedback` | POST | все | да | `feedback` | L3 | есть |
 | `/articles*` | GET | все | — | `articles` | L4 | скрыт |
 | `/top` | GET | все | — | `ratings` | L4 | скрыт |
 | `/en*` | GET | все | — | `i18n_en` | L4 | скрыт |
 
-Статусы: `есть` — зарегистрирован; `staging` — L2, регистрируется только при `APP_ADMIN=true` (закрытый staging, ADR 0005; кнопки «Войти» нет — флаг `auth_ui` выключен, вход по прямой ссылке); `план` — L1, ещё не реализован; `скрыт` — уровень выше текущего или флаг выключен, регистрировать нельзя.
+Статусы: `есть` — зарегистрирован; `staging` — L2, регистрируется только при `APP_ADMIN=true` (закрытый staging, ADR 0005; при включённом флаге `auth_ui` в шапке кнопка «Войти», иначе вход по прямой ссылке `/account/login`); `план` — L1, ещё не реализован; `скрыт` — уровень выше текущего или флаг выключен, регистрировать нельзя.
 
 ## Ответы по состояниям сущности (L1)
 

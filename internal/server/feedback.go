@@ -20,7 +20,7 @@ import (
 )
 
 // FeedbackSubmitter — приём обращений (реализует feedback.Service; ADR 0019). Маршруты /feedback
-// регистрируются только при включённом флаге feedback (config/flags.yaml, по умолчанию выключен).
+// регистрируются только при включённом флаге feedback (config/flags.yaml; включён по исключению ADR 0033).
 type FeedbackSubmitter interface {
 	Submit(ctx context.Context, in feedback.Input, viewerID int64, ip string) (string, error)
 }
