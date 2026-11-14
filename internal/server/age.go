@@ -23,6 +23,8 @@ const (
 
 // Пути вне барьера: служебные, статика, сама форма и юридические страницы.
 var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/lang", "/help", "/privacy", "/terms", "/robots.txt", "/sitemap.xml",
+	// PWA: манифест, SW и офлайн-страница должны открываться без cookie, иначе установка и fallback зациклятся (ADR 0048).
+	"/sw.js", "/manifest.webmanifest", "/offline",
 	// Ссылки из писем: только переносят токен в cookie и отправляют на форму (она уже за барьером).
 	"/account/invite", "/account/reset", "/account/confirm"}
 

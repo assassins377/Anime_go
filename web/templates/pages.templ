@@ -282,6 +282,7 @@ templ Age(p view.Page, a view.AgePage) {
 			<meta name="description" content={ pageDesc(ctx, p) }/>
 			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href={ view.CSSURL() }/>
+			@pwaHead(p)
 		</head>
 		<body class="age-gate">
 			<main id="main" class="container age-box">
@@ -298,6 +299,19 @@ templ Age(p view.Page, a view.AgePage) {
 			</main>
 		</body>
 	</html>
+}
+
+templ Offline(p view.Page) {
+	@Layout(p) {
+		<div class="offline-box">
+			<h1>{ msg(ctx, "offline.h1") }</h1>
+			<p>{ msg(ctx, "offline.body") }</p>
+			<p class="actions">
+				<a href="/catalog">{ msg(ctx, "nav.catalog") }</a>
+				<a href="/">{ msg(ctx, "nav.home") }</a>
+			</p>
+		</div>
+	}
 }
 
 templ Legal(p view.Page, kind string, contact string) {

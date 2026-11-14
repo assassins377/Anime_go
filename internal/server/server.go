@@ -158,6 +158,7 @@ func ViewFlags(f flags.File) view.Flags {
 		TrendingAuto:     f.Enabled("trending_auto"),
 		WatchProgress:    f.Enabled("watch_progress"),
 		CatalogFilters:   f.Enabled("catalog_filters"),
+		PWA:              f.Enabled("pwa"),
 	}
 }
 
@@ -180,6 +181,10 @@ func New(d Deps) *echo.Echo {
 	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "player.js")); err == nil {
 		sum := sha256.Sum256(b)
 		view.PlayerVersion = hex.EncodeToString(sum[:5])
+	}
+	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "pwa.js")); err == nil {
+		sum := sha256.Sum256(b)
+		view.PWAVersion = hex.EncodeToString(sum[:5])
 	}
 	if d.QueryTimeout <= 0 {
 		d.QueryTimeout = 3 * time.Second
@@ -307,6 +312,7 @@ func New(d Deps) *echo.Echo {
 				section = "search" // в меню нет пункта «Поиск»: ничего не подсвечиваем
 				cp.Lead = lt(c, "search.lead")
 			}
+			setPWAPublicCache(c, vf.PWA)
 			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf, Section: section}, cp))
 		}
 	}
@@ -334,6 +340,7 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return err
 		}
+		setPWAPublicCache(c, vf.PWA)
 		return render(c, http.StatusOK, templates.Genres(view.Page{Title: lt(c, "page.genres"), Flags: vf, Section: "genres"}, gs))
 	}))
 	e.GET("/genres/:slug", listing("/catalog", func(c *echo.Context, q *catalog.Query) (string, error) {
@@ -375,6 +382,7 @@ func New(d Deps) *echo.Echo {
 			a.Rating = view.RatingBlock{} // флаг выключен — блока нет, даже если загрузчик его заполнил
 		}
 		fillTitleProgress(c, d, vf, &a)
+		setPWAPublicCache(c, vf.PWA)
 		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
 	})
 	// Токен формы оценки / очистки прогресса — только вошедшему: гостевой ответ без Set-Cookie (ADR 0031, ADR 0044).
@@ -424,6 +432,7 @@ func New(d Deps) *echo.Echo {
 	registerEpisodeComments(e, vf, d)
 	registerViews(e, d)
 	registerSEO(e, d.BaseURL)
+	registerPWA(e, vf, d)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)
 	registerHLS(e, d)
@@ -516,6 +525,7 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 }
 
 // CSP: только собственные ресурсы, без inline (правило R9). media/worker blob: — под hls.js (docs/research/player.md).
+// worker-src 'self' также покрывает service worker того же происхождения (ADR 0048).
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; " +
 	"form-action 'self'; frame-ancestors 'none'"

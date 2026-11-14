@@ -19,7 +19,7 @@
 | `/` | GET | age gate; гость без `trending_auto` — `public, max-age=60` и `Vary: Cookie` без персональных данных; при флаге `trending_auto` гость — `private, max-age=60` (выдача зависит от страны, ADR 0040); вошедший зритель — `private, no-store` и `Vary: Cookie`, блок «Продолжить просмотр» и CSRF-токен формы «Убрать» (ADR 0030); при флаге `ratings` — «Топ по оценкам» вместо «Новые в каталоге», если есть тайтлы от 10 оценок, иначе «Новые в каталоге» (ADR 0031); при `trending_auto` ручная «Подборка» заменяется блоком «В тренде» (просмотры за 7 дней) или запасным списком новейших доступных в стране | — | `trending_auto` (блок и кэш) | L1 | есть |
 | `/age` | GET | все | — | — | L1 | есть |
 | `/age` | POST | все | да | — | L1 | есть |
-| `/catalog` | GET | age gate | — | — | L1 | есть |
+| `/catalog` | GET | age gate; при флаге `pwa` гостевой ответ без иного Cache-Control — `public, max-age=60, must-revalidate` и `Vary: Cookie` (для SW, ADR 0048) | — | — | L1 | есть |
 | `/search` | GET | age gate | — | — | L1 | есть |
 | `/genres` | GET | age gate | — | — | L1 | есть |
 | `/genres/{slug}` | GET | age gate | — | — | L1 | есть |
@@ -31,6 +31,9 @@
 | `/terms` | GET | все | — | — | L1 | есть |
 | `/robots.txt` | GET | все | — | — | L1 | есть |
 | `/sitemap.xml` | GET | все | — | — | L1 | есть |
+| `/manifest.webmanifest` | GET | все (вне age gate); `lang` из cookie, `Vary: Cookie`; `X-Robots-Tag: noindex` | — | `pwa` | L3 | есть |
+| `/sw.js` | GET | все (вне age gate); `Cache-Control: max-age=0, must-revalidate`; `X-Robots-Tag: noindex` | — | `pwa` | L3 | есть |
+| `/offline` | GET | все (вне age gate); публичный короткий кэш, noindex; параметр `hl` (`ru` или `en`) для предзагрузки языка | — | `pwa` | L3 | есть |
 | `/login` | GET | age gate; с сессией → 303 `/admin` | — | `APP_ADMIN` | L2 | staging |
 | `/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL | да | `APP_ADMIN` | L2 | staging |
 | `/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
@@ -211,6 +214,8 @@
 | `/help`, `/privacy`, `/terms` | — | 200 статика | — | — | — |
 | `/robots.txt` | — | 200 text/plain: `Allow` только `/help`, `/privacy`, `/terms`, остальное `Disallow: /` (ADR 0001) | — | — | — |
 | `/sitemap.xml` | — | 200 XML: только `/help`, `/privacy`, `/terms`; тайтлы и эпизоды не включаются, пока каталог за age gate | исключён | — | — |
+| `/manifest.webmanifest`, `/sw.js` | — | 200, noindex; флаг `pwa` выключен → 404 | — | — | — |
+| `/offline` | `hl` (`ru` или `en`, необязательно) | 200 «Нет сети», noindex, публичный короткий кэш; флаг выключен → 404 | — | — | — |
 | любой маршрут из «скрыт» | — | 404 | — | — | — |
 | неизвестный путь | — | 404 | — | — | — |
 | метод не разрешён | — | 405 | — | — | — |
@@ -222,7 +227,7 @@
 
 БД недоступна или схема не применена: `/` → 200 с пустыми блоками (ошибка только в лог), `/readyz` → 503.
 
-Age gate (срез 7): cookie `age_ok` (HttpOnly, SameSite=Lax, Secure вне dev, 30 дней). Вне барьера: `/livez`, `/readyz`, `/static/*`, `/age`, `/help`, `/privacy`, `/terms`, `/robots.txt`, `/sitemap.xml`. Без cookie GET/HEAD → 303 `/age?next=<локальный путь>`, прочие методы → 403. CSRF на `/age`: cookie `_csrf` (Path=/age, SameSite=Strict), поле `_csrf`; неверный/отсутствующий → 403. `next` — только локальный путь, иначе `/`. На `/genres/{slug}` жанр задаётся путём (параметр `genre` игнорируется); `/years/{year}` аналогично.
+Age gate (срез 7): cookie `age_ok` (HttpOnly, SameSite=Lax, Secure вне dev, 30 дней). Вне барьера: `/livez`, `/readyz`, `/static/*`, `/age`, `/help`, `/privacy`, `/terms`, `/robots.txt`, `/sitemap.xml`, при флаге `pwa` — `/sw.js`, `/manifest.webmanifest`, `/offline` (ADR 0048). Без cookie GET/HEAD → 303 `/age?next=<локальный путь>`, прочие методы → 403. CSRF на `/age`: cookie `_csrf` (Path=/age, SameSite=Strict), поле `_csrf`; неверный/отсутствующий → 403. `next` — только локальный путь, иначе `/`. На `/genres/{slug}` жанр задаётся путём (параметр `genre` игнорируется); `/years/{year}` аналогично.
 
 HEAD обслуживается для всех GET-маршрутов тем же обработчиком без тела ответа (отдельных строк в реестре не требует).
 
