@@ -57,11 +57,11 @@ func TestAnimeValidate(t *testing.T) {
 }
 
 func TestEpisodeValidate(t *testing.T) {
-	if n, title, err := (EpisodeInput{Number: " 12 ", Title: " x "}).validate(); err != nil || n != 12 || title != "x" {
+	if n, title, te, err := (EpisodeInput{Number: " 12 ", Title: " x "}).validate(); err != nil || n != 12 || title != "x" || te != "" {
 		t.Fatal(n, title, err)
 	}
 	for _, in := range []EpisodeInput{{Number: "0"}, {Number: "10001"}, {Number: "1e3"}, {Number: "1", Title: strings.Repeat("a", 257)}, {Number: "1", Title: "a\nb"}} {
-		if _, _, err := in.validate(); err == nil {
+		if _, _, _, err := in.validate(); err == nil {
 			t.Errorf("%+v принят", in)
 		}
 	}

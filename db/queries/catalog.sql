@@ -44,10 +44,17 @@ WHERE a.status = 'published'
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
   AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text
        OR a.title_en ILIKE sqlc.narg(q)::text
-       OR (E'\n' || a.alt_titles) ILIKE sqlc.narg(q_alt)::text)
+       OR (E'\n' || a.alt_titles) ILIKE sqlc.narg(q_alt)::text
+       OR EXISTS (
+            SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+            WHERE ag.anime_id = a.id AND (g.name ILIKE sqlc.narg(q)::text OR g.name_en ILIKE sqlc.narg(q)::text))
+       OR EXISTS (
+            SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
+            WHERE ast.anime_id = a.id AND (st.name ILIKE sqlc.narg(q)::text OR st.name_en ILIKE sqlc.narg(q)::text)))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'year'  THEN a.year  END DESC,
-  CASE WHEN sqlc.arg(sort)::text = 'title' THEN a.title END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'title' AND NOT sqlc.arg(sort_en)::bool THEN a.title END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'title' AND sqlc.arg(sort_en)::bool THEN COALESCE(NULLIF(btrim(a.title_en), ''), a.title) END ASC,
   CASE WHEN sqlc.arg(sort)::text = 'rating' THEN
     CASE WHEN COALESCE(rs.votes, 0) >= sqlc.arg(min_shown)::int THEN 0 ELSE 1 END
   END ASC,
@@ -70,10 +77,16 @@ WHERE a.status = 'published'
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
   AND (sqlc.narg(q)::text IS NULL OR a.title ILIKE sqlc.narg(q)::text
        OR a.title_en ILIKE sqlc.narg(q)::text
-       OR (E'\n' || a.alt_titles) ILIKE sqlc.narg(q_alt)::text);
+       OR (E'\n' || a.alt_titles) ILIKE sqlc.narg(q_alt)::text
+       OR EXISTS (
+            SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+            WHERE ag.anime_id = a.id AND (g.name ILIKE sqlc.narg(q)::text OR g.name_en ILIKE sqlc.narg(q)::text))
+       OR EXISTS (
+            SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
+            WHERE ast.anime_id = a.id AND (st.name ILIKE sqlc.narg(q)::text OR st.name_en ILIKE sqlc.narg(q)::text)));
 
 -- name: ListGenresWithCounts :many
-SELECT g.slug, g.name, count(a.id) AS anime_count
+SELECT g.slug, g.name, g.name_en, count(a.id) AS anime_count
 FROM genres g
 LEFT JOIN anime_genres ag ON ag.genre_id = g.id
 LEFT JOIN anime a ON a.id = ag.anime_id AND a.status = 'published'
@@ -95,25 +108,25 @@ GROUP BY kind
 ORDER BY kind;
 
 -- name: ListGenresForAnime :many
-SELECT g.slug, g.name
+SELECT g.slug, g.name, g.name_en
 FROM genres g JOIN anime_genres ag ON ag.genre_id = g.id
 WHERE ag.anime_id = $1
 ORDER BY g.name;
 
 -- name: ListStudiosForAnime :many
-SELECT s.slug, s.name
+SELECT s.slug, s.name, s.name_en
 FROM studios s JOIN anime_studios ast ON ast.studio_id = s.id
 WHERE ast.anime_id = $1
 ORDER BY s.name;
 
 -- name: ListPublishedEpisodes :many
-SELECT id, number, title, published_at
+SELECT id, number, title, title_en, published_at
 FROM episodes
 WHERE anime_id = $1 AND status = 'published'
 ORDER BY number;
 
 -- name: GetPublishedEpisode :one
-SELECT e.id, e.number, e.title, e.published_at
+SELECT e.id, e.number, e.title, e.title_en, e.published_at
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE a.slug = $1 AND a.status = 'published' AND e.number = $2 AND e.status = 'published';
 
@@ -124,7 +137,7 @@ FROM anime
 WHERE slug = $1 AND status = 'published';
 
 -- name: GetPublishedEpisodeByAnime :one
-SELECT id, number, title, published_at
+SELECT id, number, title, title_en, published_at
 FROM episodes
 WHERE anime_id = $1 AND number = $2 AND status = 'published';
 
@@ -141,14 +154,14 @@ SELECT
             ORDER BY n.number ASC LIMIT 1), 0)::int AS next_number;
 
 -- name: ListLatestEpisodes :many
-SELECT e.number, e.title, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en
+SELECT e.number, e.title, e.title_en, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE e.status = 'published' AND a.status = 'published'
 ORDER BY e.published_at DESC, e.id DESC
 LIMIT $1;
 
 -- name: GetGenreBySlug :one
-SELECT id, slug, name FROM genres WHERE slug = $1;
+SELECT id, slug, name, name_en FROM genres WHERE slug = $1;
 
 -- name: ListRelatedAnime :many
 -- Только опубликованные связанные тайтлы; порядок — по виду связи, затем по году.

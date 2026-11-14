@@ -89,14 +89,29 @@ templ AdminArticleFormPage(p view.Page, f view.AdminArticleForm) {
 			if msg, ok := f.Errors["title"]; ok {
 				<p class="field-error">{ msg }</p>
 			}
+			<label for="title_en">Заголовок (EN)</label>
+			<input id="title_en" name="title_en" maxlength="200" lang="en" value={ f.TitleEn }/>
+			if msg, ok := f.Errors["title_en"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
 			<label for="lead">Анонс</label>
 			<input id="lead" name="lead" maxlength="500" value={ f.Lead }/>
 			if msg, ok := f.Errors["lead"]; ok {
 				<p class="field-error">{ msg }</p>
 			}
+			<label for="lead_en">Анонс (EN)</label>
+			<input id="lead_en" name="lead_en" maxlength="500" lang="en" value={ f.LeadEn }/>
+			if msg, ok := f.Errors["lead_en"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
 			<label for="body">Текст (Markdown)</label>
 			<textarea id="body" name="body" rows="16" required maxlength="100000">{ f.Body }</textarea>
 			if msg, ok := f.Errors["body"]; ok {
+				<p class="field-error">{ msg }</p>
+			}
+			<label for="body_en">Текст (EN, Markdown)</label>
+			<textarea id="body_en" name="body_en" rows="16" maxlength="100000" lang="en">{ f.BodyEn }</textarea>
+			if msg, ok := f.Errors["body_en"]; ok {
 				<p class="field-error">{ msg }</p>
 			}
 			<label for="anime_id">Связанный тайтл</label>

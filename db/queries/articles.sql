@@ -1,7 +1,7 @@
 -- Статьи (L4, ADR 0034). Публичные выборки: published и published_at <= now().
 
 -- name: ListPublicArticles :many
-SELECT a.id, a.slug, a.title, a.lead, a.published_at, a.anime_id,
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.published_at, a.anime_id,
        an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
@@ -26,14 +26,14 @@ WHERE status = 'published' AND published_at <= now()
 ORDER BY year DESC;
 
 -- name: ListPublicArticleTitles :many
-SELECT DISTINCT an.slug, an.title
+SELECT DISTINCT an.slug, an.title, an.title_en
 FROM articles a
 JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
 WHERE a.status = 'published' AND a.published_at <= now()
 ORDER BY an.title;
 
 -- name: GetPublicArticle :one
-SELECT a.id, a.slug, a.title, a.lead, a.body, a.published_at, a.updated_at, a.anime_id,
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.body, a.body_en, a.published_at, a.updated_at, a.anime_id,
        an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en, an.kind AS anime_kind,
        an.year AS anime_year, an.age_rating AS anime_age, an.release_status AS anime_release
 FROM articles a
@@ -68,7 +68,7 @@ ON CONFLICT (article_id, user_id) DO NOTHING;
 DELETE FROM article_bookmarks WHERE article_id = $1 AND user_id = $2;
 
 -- name: ListArticleBookmarks :many
-SELECT a.id, a.slug, a.title, a.lead, a.published_at, b.created_at
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.published_at, b.created_at
 FROM article_bookmarks b
 JOIN articles a ON a.id = b.article_id
 WHERE b.user_id = $1
@@ -117,7 +117,7 @@ SELECT a.id, a.slug, a.title, a.status, a.published_at, a.updated_at,
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id
 WHERE (sqlc.arg(status)::text = '' OR a.status = sqlc.arg(status)::text)
-  AND (sqlc.arg(q_like)::text = '' OR a.title ILIKE sqlc.arg(q_like)::text OR a.slug ILIKE sqlc.arg(q_like)::text)
+  AND (sqlc.arg(q_like)::text = '' OR a.title ILIKE sqlc.arg(q_like)::text OR a.title_en ILIKE sqlc.arg(q_like)::text OR a.slug ILIKE sqlc.arg(q_like)::text)
 ORDER BY a.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
@@ -125,10 +125,10 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 SELECT count(*)
 FROM articles a
 WHERE (sqlc.arg(status)::text = '' OR a.status = sqlc.arg(status)::text)
-  AND (sqlc.arg(q_like)::text = '' OR a.title ILIKE sqlc.arg(q_like)::text OR a.slug ILIKE sqlc.arg(q_like)::text);
+  AND (sqlc.arg(q_like)::text = '' OR a.title ILIKE sqlc.arg(q_like)::text OR a.title_en ILIKE sqlc.arg(q_like)::text OR a.slug ILIKE sqlc.arg(q_like)::text);
 
 -- name: AdminGetArticle :one
-SELECT a.id, a.slug, a.title, a.lead, a.body, a.anime_id, a.status, a.published_at,
+SELECT a.id, a.slug, a.title, a.title_en, a.lead, a.lead_en, a.body, a.body_en, a.anime_id, a.status, a.published_at,
        a.created_at, a.updated_at, a.created_by,
        an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
@@ -136,19 +136,19 @@ LEFT JOIN anime an ON an.id = a.anime_id
 WHERE a.id = $1;
 
 -- name: InsertArticle :one
-INSERT INTO articles (slug, title, lead, body, anime_id, status, published_at, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO articles (slug, title, title_en, lead, lead_en, body, body_en, anime_id, status, published_at, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING id;
 
 -- name: UpdateArticle :execrows
 UPDATE articles
-SET slug = $2, title = $3, lead = $4, body = $5, anime_id = $6,
-    status = $7, published_at = $8, updated_at = now()
+SET slug = $2, title = $3, title_en = $4, lead = $5, lead_en = $6, body = $7, body_en = $8, anime_id = $9,
+    status = $10, published_at = $11, updated_at = now()
 WHERE id = $1;
 
 -- name: InsertArticleRevision :exec
-INSERT INTO article_revisions (article_id, action, slug, title, lead, body, anime_id, status, published_at, actor_id, actor)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+INSERT INTO article_revisions (article_id, action, slug, title, title_en, lead, lead_en, body, body_en, anime_id, status, published_at, actor_id, actor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: ListArticleRevisions :many
 SELECT id, action, slug, title, lead, status, published_at, actor, created_at
@@ -158,7 +158,7 @@ ORDER BY id DESC
 LIMIT 100;
 
 -- name: GetArticleRevision :one
-SELECT id, article_id, action, slug, title, lead, body, anime_id, status, published_at, actor, created_at
+SELECT id, article_id, action, slug, title, title_en, lead, lead_en, body, body_en, anime_id, status, published_at, actor, created_at
 FROM article_revisions
 WHERE id = $1 AND article_id = $2;
 

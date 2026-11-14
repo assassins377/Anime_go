@@ -73,7 +73,7 @@ func (s Service) Load(ctx context.Context, country string) (view.Home, error) {
 		return h, fmt.Errorf("genres: %w", err)
 	}
 	for _, g := range gs {
-		h.Genres = append(h.Genres, view.Facet{Label: g.Name, URL: "/genres/" + g.Slug, Count: int(g.AnimeCount)})
+		h.Genres = append(h.Genres, view.Facet{Label: i18n.PickContent(ctx, g.Name, g.NameEn), URL: "/genres/" + g.Slug, Count: int(g.AnimeCount)})
 	}
 	ys, err := s.Q.ListYearsWithCounts(ctx)
 	if err != nil {

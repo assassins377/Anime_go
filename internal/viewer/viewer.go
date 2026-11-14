@@ -414,7 +414,11 @@ func (s Service) Register(ctx context.Context, tok, password, ip string) (string
 		if n != 1 {
 			return ErrToken
 		}
-		return q.CreateViewerSession(ctx, db.CreateViewerSessionParams{TokenHash: auth.HashToken(stok), UserID: uid, ExpiresAt: ts(s.now().Add(p.SessionTTL)), Device: deviceFrom(ctx)})
+		if err := q.CreateViewerSession(ctx, db.CreateViewerSessionParams{TokenHash: auth.HashToken(stok), UserID: uid, ExpiresAt: ts(s.now().Add(p.SessionTTL)), Device: deviceFrom(ctx)}); err != nil {
+			return err
+		}
+		rememberLocale(ctx, q, uid)
+		return nil
 	})
 	if err != nil {
 		var pe *pgconn.PgError
@@ -566,6 +570,7 @@ func (s Service) RequestReset(ctx context.Context, email, ip string) error {
 		return err
 	}
 	found := false
+	var uid int64
 	err = s.tx(ctx, func(q *db.Queries) error {
 		u, err := q.GetViewerByEmail(ctx, e)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -578,6 +583,8 @@ func (s Service) RequestReset(ctx context.Context, email, ip string) error {
 			return nil
 		}
 		found = true
+		uid = u.ID
+		rememberLocale(ctx, q, u.ID)
 		if err := q.ExpireViewerResets(ctx, u.ID); err != nil {
 			return err
 		}
@@ -586,10 +593,8 @@ func (s Service) RequestReset(ctx context.Context, email, ip string) error {
 	if err != nil || !found {
 		return err
 	}
-	s.send(mail.Message{To: e, Subject: "Сброс пароля Hentaiplus",
-		Text: "Кто-то (возможно, вы) запросил сброс пароля на Hentaiplus.\n\nЧтобы задать новый пароль, откройте ссылку:\n" +
-			s.BaseURL + ResetPath + "?t=" + tok + "\n\nСсылка одноразовая и действует " + fmt.Sprint(int(p.ResetTTL.Minutes())) + " минут.\n" +
-			"Если вы ничего не запрашивали, просто удалите письмо — пароль не изменится.\n"}, "reset")
+	mctx := s.mailCtx(ctx, e, uid)
+	s.send(mailMsg(mctx, e, "mail.reset.subject", "mail.reset.body", s.BaseURL+ResetPath+"?t="+tok, fmt.Sprint(int(p.ResetTTL.Minutes()))), "reset")
 	return nil
 }
 

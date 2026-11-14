@@ -108,6 +108,7 @@ type AdminAnimeForm struct {
 	NewNumber  string // предлагаемый номер следующего эпизода
 	EpErrors   map[string]string
 	EpTitle    string
+	EpTitleEn  string
 
 	// Этап 4 (ADR 0008).
 	PostersEnabled  bool
@@ -140,10 +141,11 @@ type AdminRelation struct {
 
 // AdminTerm — жанр или студия в списке.
 type AdminTerm struct {
-	ID   int64
-	Slug string
-	Name string
-	Uses int
+	ID     int64
+	Slug   string
+	Name   string
+	NameEn string
+	Uses   int
 }
 
 // AdminTerms — /admin/genres и /admin/studios.
@@ -157,6 +159,7 @@ type AdminTerms struct {
 	Errors map[string]string
 	Slug   string
 	Name   string
+	NameEn string
 	EditID int64 // строка с ошибкой переименования
 }
 
@@ -170,6 +173,7 @@ type AdminEpisodeForm struct {
 	AnimeTitle string
 	Number     string
 	Title      string
+	TitleEn    string
 	Errors     map[string]string
 	Published  bool
 	// Source — исходное видео (ADR 0011); MediaOn=false — блок не показывается.

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/i18n"
 	"goanime/internal/viewer"
 )
 
@@ -87,25 +88,25 @@ func Clean(s string, multiline bool) (string, bool) {
 }
 
 // Validate проверяет форму на сервере; возвращает нормализованные значения или Invalid.
-func (in_ Input) Validate() (Input, error) {
+func (in_ Input) Validate(ctx context.Context) (Input, error) {
 	bad := Invalid{}
 	out := Input{Category: in_.Category}
 	if !in(in_.Category, Categories) {
-		bad["category"] = "Выберите категорию."
+		bad["category"] = i18n.T(ctx, "error.feedback_category")
 	}
 	var ok bool
 	out.Subject, ok = Clean(in_.Subject, false)
 	if n := utf8.RuneCountInString(out.Subject); !ok || n < SubjectMin || n > SubjectMax {
-		bad["subject"] = fmt.Sprintf("Тема: от %d до %d символов, одной строкой.", SubjectMin, SubjectMax)
+		bad["subject"] = i18n.T(ctx, "error.feedback_subject", SubjectMin, SubjectMax)
 	}
 	out.Body, ok = Clean(in_.Body, true)
 	if n := utf8.RuneCountInString(out.Body); !ok || n < BodyMin || n > BodyMax {
-		bad["body"] = fmt.Sprintf("Сообщение: от %d до %d символов.", BodyMin, BodyMax)
+		bad["body"] = i18n.T(ctx, "error.feedback_body", BodyMin, BodyMax)
 	}
 	if e := strings.TrimSpace(in_.Email); e != "" {
 		ne, ok := viewer.NormalizeEmail(e)
 		if !ok {
-			bad["email"] = "Проверьте адрес почты или оставьте поле пустым."
+			bad["email"] = i18n.T(ctx, "error.feedback_email")
 		}
 		out.Email = ne
 	}
@@ -141,7 +142,7 @@ func throttleKey(ip string) string {
 // Submit проверяет форму, лимит с адреса и сохраняет обращение. viewerID — из сессии зрителя
 // (0 — гость); из формы владелец не принимается. Возвращает номер обращения.
 func (s Service) Submit(ctx context.Context, in_ Input, viewerID int64, ip string) (string, error) {
-	v, err := in_.Validate()
+	v, err := in_.Validate(ctx)
 	if err != nil {
 		return "", err
 	}

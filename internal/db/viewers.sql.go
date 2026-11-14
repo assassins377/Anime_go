@@ -276,6 +276,29 @@ func (q *Queries) GetViewerInvite(ctx context.Context, tokenHash []byte) (GetVie
 	return i, err
 }
 
+const getViewerLocaleByEmail = `-- name: GetViewerLocaleByEmail :one
+SELECT locale FROM viewer_users WHERE email = $1
+`
+
+func (q *Queries) GetViewerLocaleByEmail(ctx context.Context, email string) (string, error) {
+	row := q.db.QueryRow(ctx, getViewerLocaleByEmail, email)
+	var locale string
+	err := row.Scan(&locale)
+	return locale, err
+}
+
+const getViewerLocaleByID = `-- name: GetViewerLocaleByID :one
+SELECT locale FROM viewer_users WHERE id = $1
+`
+
+// Предпочитаемый язык писем (ADR 0042).
+func (q *Queries) GetViewerLocaleByID(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRow(ctx, getViewerLocaleByID, id)
+	var locale string
+	err := row.Scan(&locale)
+	return locale, err
+}
+
 const getViewerSession = `-- name: GetViewerSession :one
 SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname,
        (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed,
@@ -553,6 +576,40 @@ type SetViewerDisabledParams struct {
 
 func (q *Queries) SetViewerDisabled(ctx context.Context, arg SetViewerDisabledParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setViewerDisabled, arg.ID, arg.Disabled)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setViewerLocaleByEmail = `-- name: SetViewerLocaleByEmail :execrows
+UPDATE viewer_users SET locale = $1 WHERE email = $2 AND locale <> $1
+`
+
+type SetViewerLocaleByEmailParams struct {
+	Locale string
+	Email  string
+}
+
+func (q *Queries) SetViewerLocaleByEmail(ctx context.Context, arg SetViewerLocaleByEmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setViewerLocaleByEmail, arg.Locale, arg.Email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setViewerLocaleByID = `-- name: SetViewerLocaleByID :execrows
+UPDATE viewer_users SET locale = $1 WHERE id = $2 AND locale <> $1
+`
+
+type SetViewerLocaleByIDParams struct {
+	Locale string
+	ID     int64
+}
+
+func (q *Queries) SetViewerLocaleByID(ctx context.Context, arg SetViewerLocaleByIDParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setViewerLocaleByID, arg.Locale, arg.ID)
 	if err != nil {
 		return 0, err
 	}

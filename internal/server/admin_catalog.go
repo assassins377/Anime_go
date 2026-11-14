@@ -39,8 +39,8 @@ type AdminCatalog interface {
 	LogAuth(ctx context.Context, a manage.Actor, action string, details map[string]any) error
 	// Этап 4 (ADR 0008).
 	Terms(ctx context.Context, k manage.TermKind) ([]manage.Term, error)
-	CreateTerm(ctx context.Context, a manage.Actor, k manage.TermKind, slug, name string) (int64, error)
-	RenameTerm(ctx context.Context, a manage.Actor, k manage.TermKind, id int64, name string) error
+	CreateTerm(ctx context.Context, a manage.Actor, k manage.TermKind, slug, name, nameEn string) (int64, error)
+	RenameTerm(ctx context.Context, a manage.Actor, k manage.TermKind, id int64, name, nameEn string) error
 	DeleteTerm(ctx context.Context, a manage.Actor, k manage.TermKind, id int64) error
 	AnimeLinks(ctx context.Context, id int64) (manage.Links, error)
 	SetTerms(ctx context.Context, a manage.Actor, id int64, genres, studios []int64) error
@@ -430,7 +430,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		if err != nil {
 			return err
 		}
-		in := manage.EpisodeInput{Number: c.FormValue("number"), Title: c.FormValue("title")}
+		in := manage.EpisodeInput{Number: c.FormValue("number"), Title: c.FormValue("title"), TitleEn: c.FormValue("title_en")}
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		_, err = mc.CreateEpisode(ctx, k.actor(c, s), aid, in)
@@ -441,7 +441,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 			if lerr != nil {
 				return lerr
 			}
-			f.NewNumber, f.EpTitle, f.EpErrors = in.Number, in.Title, bad
+			f.NewNumber, f.EpTitle, f.EpTitleEn, f.EpErrors = in.Number, in.Title, in.TitleEn, bad
 			code := http.StatusUnprocessableEntity
 			if bad == nil {
 				f.EpErrors, code = map[string]string{"number": adminErrors["conflict"]}, http.StatusConflict
@@ -455,7 +455,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 
 	episodeForm := func(c *echo.Context, s auth.Session, e db.AdminGetEpisodeRow) view.AdminEpisodeForm {
 		f := view.AdminEpisodeForm{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
-			ID: e.ID, AnimeID: e.AnimeID, AnimeTitle: e.AnimeTitle, Number: strconv.Itoa(int(e.Number)), Title: e.Title, Published: e.Status == db.ContentStatusPublished}
+			ID: e.ID, AnimeID: e.AnimeID, AnimeTitle: e.AnimeTitle, Number: strconv.Itoa(int(e.Number)), Title: e.Title, TitleEn: e.TitleEn, Published: e.Status == db.ContentStatusPublished}
 		if am := k.d.AdminMedia; am != nil {
 			ctx, cancel := k.timeout(c)
 			defer cancel()
@@ -485,7 +485,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		if err != nil {
 			return err
 		}
-		in := manage.EpisodeInput{Number: c.FormValue("number"), Title: c.FormValue("title")}
+		in := manage.EpisodeInput{Number: c.FormValue("number"), Title: c.FormValue("title"), TitleEn: c.FormValue("title_en")}
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		err = mc.UpdateEpisode(ctx, k.actor(c, s), ep.ID, in)

@@ -16,7 +16,7 @@ import (
 
 // ArticleInput — поля формы статьи.
 type ArticleInput struct {
-	Slug, Title, Lead, Body, AnimeID, Status, PublishedAt string
+	Slug, Title, TitleEn, Lead, LeadEn, Body, BodyEn, AnimeID, Status, PublishedAt string
 }
 
 const (
@@ -30,9 +30,9 @@ const (
 var articleStatuses = []string{"draft", "published", "archived"}
 
 type articleFields struct {
-	Slug, Title, Lead, Body, Status string
-	AnimeID                         pgtype.Int8
-	PublishedAt                     pgtype.Timestamptz
+	Slug, Title, TitleEn, Lead, LeadEn, Body, BodyEn, Status string
+	AnimeID                                                  pgtype.Int8
+	PublishedAt                                              pgtype.Timestamptz
 }
 
 func parseArticle(raw ArticleInput, requireBody bool) (articleFields, error) {
@@ -52,6 +52,18 @@ func parseArticle(raw ArticleInput, requireBody bool) (articleFields, error) {
 	body, ok := clean(raw.Body, true)
 	if !ok || (requireBody && (runes(body) < articleBodyMin || runes(body) > articleBodyMax)) {
 		bad["body"] = fmt.Sprintf("Текст: от %d до %d символов, Markdown без сырого HTML.", articleBodyMin, articleBodyMax)
+	}
+	titleEn, ok := clean(raw.TitleEn, false)
+	if !ok || (runes(titleEn) > 0 && (runes(titleEn) < articleTitleMin || runes(titleEn) > articleTitleMax)) {
+		bad["title_en"] = fmt.Sprintf("Заголовок (EN): от %d до %d символов или пусто.", articleTitleMin, articleTitleMax)
+	}
+	leadEn, ok := clean(raw.LeadEn, true)
+	if !ok || runes(leadEn) > articleLeadMax {
+		bad["lead_en"] = fmt.Sprintf("Анонс (EN): до %d символов.", articleLeadMax)
+	}
+	bodyEn, ok := clean(raw.BodyEn, true)
+	if !ok || (runes(bodyEn) > 0 && (runes(bodyEn) < articleBodyMin || runes(bodyEn) > articleBodyMax)) {
+		bad["body_en"] = fmt.Sprintf("Текст (EN): от %d до %d символов, Markdown без сырого HTML, или пусто.", articleBodyMin, articleBodyMax)
 	}
 	st := strings.TrimSpace(raw.Status)
 	if st == "" {
@@ -84,7 +96,7 @@ func parseArticle(raw ArticleInput, requireBody bool) (articleFields, error) {
 	if len(bad) > 0 {
 		return articleFields{}, bad
 	}
-	return articleFields{Slug: slug, Title: title, Lead: lead, Body: body, Status: st, AnimeID: anime, PublishedAt: pub}, nil
+	return articleFields{Slug: slug, Title: title, TitleEn: titleEn, Lead: lead, LeadEn: leadEn, Body: body, BodyEn: bodyEn, Status: st, AnimeID: anime, PublishedAt: pub}, nil
 }
 
 // ParseAdminArticleTime — дата публикации из формы админки (UTC).
@@ -162,7 +174,7 @@ func (s Service) CreateArticle(ctx context.Context, a Actor, in ArticleInput) (i
 		}
 		var cerr error
 		id, cerr = q.InsertArticle(ctx, db.InsertArticleParams{
-			Slug: f.Slug, Title: f.Title, Lead: f.Lead, Body: f.Body, AnimeID: f.AnimeID,
+			Slug: f.Slug, Title: f.Title, TitleEn: f.TitleEn, Lead: f.Lead, LeadEn: f.LeadEn, Body: f.Body, BodyEn: f.BodyEn, AnimeID: f.AnimeID,
 			Status: "draft", CreatedBy: pgtype.Int8{Int64: a.ID, Valid: a.ID != 0},
 		})
 		if cerr != nil {
@@ -191,7 +203,7 @@ func looksPresent(q *db.Queries, ctx context.Context, id pgtype.Int8) bool {
 
 func writeRevision(ctx context.Context, q *db.Queries, a Actor, id int64, action string, f articleFields) error {
 	return q.InsertArticleRevision(ctx, db.InsertArticleRevisionParams{
-		ArticleID: id, Action: action, Slug: f.Slug, Title: f.Title, Lead: f.Lead, Body: f.Body,
+		ArticleID: id, Action: action, Slug: f.Slug, Title: f.Title, TitleEn: f.TitleEn, Lead: f.Lead, LeadEn: f.LeadEn, Body: f.Body, BodyEn: f.BodyEn,
 		AnimeID: f.AnimeID, Status: f.Status, PublishedAt: f.PublishedAt,
 		ActorID: pgtype.Int8{Int64: a.ID, Valid: a.ID != 0}, Actor: clampActor(a.Name),
 	})
@@ -210,7 +222,7 @@ func clampActor(s string) string {
 
 func fieldsFrom(r db.AdminGetArticleRow) articleFields {
 	return articleFields{
-		Slug: r.Slug, Title: r.Title, Lead: r.Lead, Body: r.Body, Status: r.Status,
+		Slug: r.Slug, Title: r.Title, TitleEn: r.TitleEn, Lead: r.Lead, LeadEn: r.LeadEn, Body: r.Body, BodyEn: r.BodyEn, Status: r.Status,
 		AnimeID: r.AnimeID, PublishedAt: r.PublishedAt,
 	}
 }
@@ -236,7 +248,7 @@ func (s Service) SaveArticle(ctx context.Context, a Actor, id int64, in ArticleI
 			return Invalid{"anime_id": "Связанный тайтл не опубликован или не найден."}
 		}
 		n, err := q.UpdateArticle(ctx, db.UpdateArticleParams{
-			ID: id, Slug: f.Slug, Title: f.Title, Lead: f.Lead, Body: f.Body, AnimeID: f.AnimeID,
+			ID: id, Slug: f.Slug, Title: f.Title, TitleEn: f.TitleEn, Lead: f.Lead, LeadEn: f.LeadEn, Body: f.Body, BodyEn: f.BodyEn, AnimeID: f.AnimeID,
 			Status: f.Status, PublishedAt: f.PublishedAt,
 		})
 		if err != nil {
@@ -296,7 +308,7 @@ func (s Service) setArticleStatus(ctx context.Context, a Actor, id int64, status
 			// archived may keep last published_at; constraint allows null unless published
 		}
 		n, err := q.UpdateArticle(ctx, db.UpdateArticleParams{
-			ID: id, Slug: f.Slug, Title: f.Title, Lead: f.Lead, Body: f.Body, AnimeID: f.AnimeID,
+			ID: id, Slug: f.Slug, Title: f.Title, TitleEn: f.TitleEn, Lead: f.Lead, LeadEn: f.LeadEn, Body: f.Body, BodyEn: f.BodyEn, AnimeID: f.AnimeID,
 			Status: f.Status, PublishedAt: f.PublishedAt,
 		})
 		if err != nil {
@@ -351,11 +363,11 @@ func (s Service) RestoreArticleRevision(ctx context.Context, a Actor, articleID,
 			return err
 		}
 		f := articleFields{
-			Slug: rev.Slug, Title: rev.Title, Lead: rev.Lead, Body: rev.Body,
+			Slug: rev.Slug, Title: rev.Title, TitleEn: rev.TitleEn, Lead: rev.Lead, LeadEn: rev.LeadEn, Body: rev.Body, BodyEn: rev.BodyEn,
 			Status: old.Status, AnimeID: rev.AnimeID, PublishedAt: old.PublishedAt,
 		}
 		n, err := q.UpdateArticle(ctx, db.UpdateArticleParams{
-			ID: articleID, Slug: f.Slug, Title: f.Title, Lead: f.Lead, Body: f.Body, AnimeID: f.AnimeID,
+			ID: articleID, Slug: f.Slug, Title: f.Title, TitleEn: f.TitleEn, Lead: f.Lead, LeadEn: f.LeadEn, Body: f.Body, BodyEn: f.BodyEn, AnimeID: f.AnimeID,
 			Status: f.Status, PublishedAt: f.PublishedAt,
 		})
 		if err != nil {

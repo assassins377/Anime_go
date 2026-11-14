@@ -88,21 +88,21 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 		return p, fmt.Errorf("genres: %w", err)
 	}
 	for _, g := range gs {
-		p.Genres = append(p.Genres, view.Named{Slug: g.Slug, Name: g.Name})
+		p.Genres = append(p.Genres, view.Named{Slug: g.Slug, Name: i18n.PickContent(ctx, g.Name, g.NameEn)})
 	}
 	ss, err := s.Q.ListStudiosForAnime(ctx, a.ID)
 	if err != nil {
 		return p, fmt.Errorf("studios: %w", err)
 	}
 	for _, st := range ss {
-		p.Studios = append(p.Studios, view.Named{Slug: st.Slug, Name: st.Name})
+		p.Studios = append(p.Studios, view.Named{Slug: st.Slug, Name: i18n.PickContent(ctx, st.Name, st.NameEn)})
 	}
 	es, err := s.Q.ListPublishedEpisodes(ctx, a.ID)
 	if err != nil {
 		return p, fmt.Errorf("episodes: %w", err)
 	}
 	for _, e := range es {
-		p.Episodes = append(p.Episodes, view.EpisodeRef{Number: int(e.Number), Title: view.EpisodeTitle(e.Title), Date: date(e.PublishedAt),
+		p.Episodes = append(p.Episodes, view.EpisodeRef{Number: int(e.Number), Title: view.EpisodeTitle(i18n.PickContent(ctx, e.Title, e.TitleEn)), Date: date(e.PublishedAt),
 			URL: fmt.Sprintf("/anime/%s/episodes/%d", a.Slug, e.Number)})
 	}
 	return p, nil
@@ -125,7 +125,7 @@ func (s Service) Episode(ctx context.Context, slug string, n int) (view.EpisodeP
 		return p, fmt.Errorf("neighbours: %w", err)
 	}
 	p = view.EpisodePage{ID: e.ID, AnimeSlug: a.Slug, AnimeTitle: i18n.Pick(ctx, a.Title, a.TitleEn), CoverURL: view.Cover(a.ID, a.Slug), Number: int(e.Number),
-		Title: view.EpisodeTitle(e.Title), Date: date(e.PublishedAt),
+		Title: view.EpisodeTitle(i18n.PickContent(ctx, e.Title, e.TitleEn)), Date: date(e.PublishedAt),
 		Prev: episodeURL(a.Slug, nb.PrevNumber), Next: episodeURL(a.Slug, nb.NextNumber)}
 	return p, nil
 }
@@ -145,7 +145,7 @@ func (s Service) Genres(ctx context.Context) ([]view.Facet, error) {
 	}
 	out := []view.Facet{}
 	for _, g := range gs {
-		out = append(out, view.Facet{Label: g.Name, URL: "/genres/" + g.Slug, Count: int(g.AnimeCount)})
+		out = append(out, view.Facet{Label: i18n.PickContent(ctx, g.Name, g.NameEn), URL: "/genres/" + g.Slug, Count: int(g.AnimeCount)})
 	}
 	return out, nil
 }
@@ -156,5 +156,5 @@ func (s Service) GenreName(ctx context.Context, slug string) (string, error) {
 	if err != nil {
 		return "", notFound(err)
 	}
-	return g.Name, nil
+	return i18n.PickContent(ctx, g.Name, g.NameEn), nil
 }

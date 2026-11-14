@@ -9,7 +9,6 @@ import (
 
 	"goanime/internal/auth"
 	"goanime/internal/db"
-	"goanime/internal/mail"
 )
 
 // RegisterOpen — открытая регистрация (флаг open_registration): создаёт неподтверждённый аккаунт
@@ -65,6 +64,7 @@ func (s Service) RegisterOpen(ctx context.Context, email, password, ip string) (
 				return err
 			}
 			uid, sendTo = u.ID, u.ID
+			rememberLocale(ctx, q, u.ID)
 			return nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -79,6 +79,7 @@ func (s Service) RegisterOpen(ctx context.Context, email, password, ip string) (
 			return err
 		}
 		sendTo = uid
+		rememberLocale(ctx, q, uid)
 		return nil
 	})
 	if errors.Is(err, errOpenExists) {
@@ -107,13 +108,8 @@ func (s Service) noticeRegisterAttempt(ctx context.Context, email string) {
 	if n, err := s.reserve(ctx, emailKey("vregn:", email)); err != nil || n > p.ConfirmLimit {
 		return
 	}
-	s.send(mail.Message{
-		To:      email,
-		Subject: "Попытка регистрации — Hentaiplus",
-		Text: "Кто-то указал этот адрес при регистрации на Hentaiplus.\n\n" +
-			"Если это были вы — откройте письмо с подтверждением адреса или запросите новую ссылку на странице входа.\n" +
-			"Если это были не вы — ничего делать не нужно: пароль и доступ не изменились.\n",
-	}, "regnotice")
+	mctx := s.mailCtx(ctx, email, 0)
+	s.send(mailMsg(mctx, email, "mail.regnotice.subject", "mail.regnotice.body"), "regnotice")
 }
 
 // RequestConfirm — письмо подтверждения. Ответ одинаков для любого адреса (nil), кроме лимита с IP;
@@ -136,6 +132,7 @@ func (s Service) RequestConfirm(ctx context.Context, email, ip string) error {
 	if err != nil || u.Disabled || u.EmailConfirmed {
 		return nil
 	}
+	rememberLocale(ctx, db.New(s.DB), u.ID)
 	s.issueConfirm(ctx, u.ID, e)
 	return nil
 }
@@ -153,6 +150,7 @@ func (s Service) RequestConfirmSession(ctx context.Context, tok string) error {
 	if n, err := s.reserve(ctx, emailKey("vcnf:", se.Email)); err != nil || n > p.ConfirmLimit {
 		return nil
 	}
+	rememberLocale(ctx, db.New(s.DB), se.UserID)
 	s.issueConfirm(ctx, se.UserID, se.Email)
 	return nil
 }
@@ -174,12 +172,8 @@ func (s Service) issueConfirm(ctx context.Context, uid int64, email string) {
 		return
 	}
 	link := s.BaseURL + ConfirmPath + "?t=" + tok
-	s.send(mail.Message{
-		To:      email,
-		Subject: "Подтверждение адреса — Hentaiplus",
-		Text: "Чтобы подтвердить адрес и смотреть видео, откройте ссылку:\n\n" + link +
-			"\n\nСсылка одноразовая и действует 48 часов. Если вы не регистрировались — просто удалите письмо.\n",
-	}, "confirm")
+	mctx := s.mailCtx(ctx, email, uid)
+	s.send(mailMsg(mctx, email, "mail.confirm.subject", "mail.confirm.body", link), "confirm")
 }
 
 // CheckConfirm — ссылка ещё действует (для страницы до подтверждения).

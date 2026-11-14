@@ -209,7 +209,7 @@ func New(d Deps) *echo.Echo {
 		panic(err)
 	}
 	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{LimitBytes: limit, Skipper: isPosterUpload}))
-	e.Use(langAware(vf.I18nEN))
+	e.Use(langAware(vf.I18nEN, d.Flags.Enabled("i18n_en_content")))
 	e.Use(ageGate)
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
 		e.Use(headerViewer(d))
@@ -410,7 +410,7 @@ func New(d Deps) *echo.Echo {
 		})
 	}
 	registerAge(e, vf, d.SecureCookies)
-	registerLang(e, vf, d.SecureCookies)
+	registerLang(e, vf, d)
 	registerAdmin(e, vf, d)
 	registerViewer(e, vf, d)
 	registerFeedback(e, vf, d)

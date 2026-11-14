@@ -235,7 +235,7 @@ func (s Service) Appeal(ctx context.Context, viewerID, sanctionID int64, body st
 	if viewerID <= 0 {
 		return 0, ErrForbidden
 	}
-	body, err := comment.Clean(body)
+	body, err := comment.Clean(ctx, body)
 	if err != nil {
 		return 0, err
 	}
