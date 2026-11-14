@@ -413,6 +413,20 @@ type ArticleRevision struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type CommentReport struct {
+	ID         int64
+	TargetKind string
+	TargetID   int64
+	ReporterID pgtype.Int8
+	Reason     string
+	Details    string
+	Status     string
+	HandledBy  pgtype.Int8
+	HandledAt  pgtype.Timestamptz
+	Note       string
+	CreatedAt  pgtype.Timestamptz
+}
+
 type ContentRight struct {
 	ID          int64
 	AnimeID     int64
@@ -441,6 +455,20 @@ type Episode struct {
 	PublishedAt pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+}
+
+type EpisodeComment struct {
+	ID        int64
+	EpisodeID int64
+	ViewerID  pgtype.Int8
+	ParentID  pgtype.Int8
+	Body      string
+	HiddenAt  pgtype.Timestamptz
+	HiddenBy  pgtype.Int8
+	DeletedAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	EditedAt  pgtype.Timestamptz
 }
 
 type FeedbackMessage struct {
@@ -507,6 +535,18 @@ type MediaSource struct {
 	HlsAt       pgtype.Timestamptz
 }
 
+type SanctionAppeal struct {
+	ID         int64
+	SanctionID int64
+	ViewerID   int64
+	Body       string
+	Status     string
+	DecidedBy  pgtype.Int8
+	DecidedAt  pgtype.Timestamptz
+	Note       string
+	CreatedAt  pgtype.Timestamptz
+}
+
 type Studio struct {
 	ID        int64
 	Slug      string
@@ -540,6 +580,20 @@ type ViewerPasswordReset struct {
 	CreatedAt pgtype.Timestamptz
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
+}
+
+type ViewerSanction struct {
+	ID           int64
+	ViewerID     int64
+	Kind         string
+	Reason       string
+	StartsAt     pgtype.Timestamptz
+	EndsAt       pgtype.Timestamptz
+	IssuedBy     pgtype.Int8
+	RevokedAt    pgtype.Timestamptz
+	RevokedBy    pgtype.Int8
+	RevokeReason string
+	CreatedAt    pgtype.Timestamptz
 }
 
 type ViewerSession struct {

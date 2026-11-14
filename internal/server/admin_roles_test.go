@@ -60,6 +60,9 @@ func (f *fakeStaff) CreateModerator(_ context.Context, _ manage.Actor, u string)
 	f.created = append(f.created, u)
 	return 2, "pw-" + strings.Repeat("x", 21), nil
 }
+func (f *fakeStaff) SetModeratorDisabled(_ context.Context, _ manage.Actor, _ int64, _ bool) error {
+	return nil
+}
 
 // isPreMFA — маршруты админки до второго фактора (без проверки роли): вход по коду и ключу, регистрация по коду.
 func isPreMFA(key string) bool {
@@ -83,6 +86,8 @@ func fullAdminDeps(d *Deps) {
 	}
 	d.Articles = newFakeArticles()
 	d.AdminArticles = newFakeAdminArticles()
+	d.Moderation = &fakeModerator{}
+	d.Comments = &fakeEpisodeComments{}
 }
 
 // TestAdminRouteCapsComplete — у каждого маршрута админки с повышенной сессией есть явное право,
@@ -115,7 +120,7 @@ func TestAdminRouteCapsComplete(t *testing.T) {
 }
 
 // TestModeratorRouteMatrix — отрицательные проверки по каждому маршруту: модератору — 403 на всё, кроме
-// CapContent; Admin — ни одного 403 из-за роли; неизвестная роль — 403 везде.
+// CapContent и CapModeration (ADR 0036); Admin — ни одного 403 из-за роли; неизвестная роль — 403 везде.
 func TestModeratorRouteMatrix(t *testing.T) {
 	for _, role := range []string{auth.RoleModerator, auth.RoleAdmin, "intern"} {
 		c, fa := newAdminClientWith(t, false, fullAdminDeps)
@@ -132,8 +137,8 @@ func TestModeratorRouteMatrix(t *testing.T) {
 			} else {
 				rec = c.post(path, url.Values{"_csrf": {csrf}, "code": {"654321"}, "state": {"pending"}}, nil)
 			}
-			// Ожидание задано явно, не через auth.Can: решение владельца O1 (п. 5).
-			want403 := role == "intern" || (role == auth.RoleModerator && cp != auth.CapContent)
+			// Ожидание задано явно, не через auth.Can: решение владельца O1 (п. 5) и 14 ноября 2026 (ADR 0036).
+			want403 := role == "intern" || (role == auth.RoleModerator && cp != auth.CapContent && cp != auth.CapModeration)
 			if (rec.Code == http.StatusForbidden) != want403 {
 				t.Errorf("%s %s (%s): %d", role, key, cp, rec.Code)
 			}

@@ -34,6 +34,7 @@ type AccountHome struct {
 	// RememberProgress / ShowContinue — настройки истории (ADR 0030); по умолчанию включены.
 	RememberProgress bool
 	ShowContinue     bool
+	Sanctions        []SanctionNotice
 }
 
 // AccountSession — строка списка своих сеансов (L3, ADR 0016).
@@ -91,6 +92,19 @@ func WithViewerName(ctx context.Context, name string) context.Context {
 // ViewerName — имя зрителя из контекста запроса; пусто — гость.
 func ViewerName(ctx context.Context) string {
 	n, _ := ctx.Value(viewerNameKey{}).(string)
+	return n
+}
+
+type sanctionsKey struct{}
+
+// WithSanctions — действующие ограничения зрителя для баннера в шаблоне (ставит middleware).
+func WithSanctions(ctx context.Context, n []SanctionNotice) context.Context {
+	return context.WithValue(ctx, sanctionsKey{}, n)
+}
+
+// Sanctions — действующие ограничения из контекста; nil — нет.
+func Sanctions(ctx context.Context) []SanctionNotice {
+	n, _ := ctx.Value(sanctionsKey{}).([]SanctionNotice)
 	return n
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"goanime/internal/comment"
 	"goanime/internal/db"
 	"goanime/web/view"
 )
@@ -47,6 +48,8 @@ const (
 // Service — публичные операции. Пишет только подтверждённый зритель; гость не читает (это решает HTTP).
 type Service struct {
 	DB interface{ db.DBTX }
+	// Muted — активна ли санкция «комментарии» (nil — не проверять).
+	Muted func(ctx context.Context, viewerID int64) (bool, error)
 }
 
 // ListFilter — год публикации (UTC) и слаг связанного тайтла.
@@ -57,6 +60,20 @@ type ListFilter struct {
 }
 
 func (s Service) q() *db.Queries { return db.New(s.DB) }
+
+func (s Service) muted(ctx context.Context, userID int64) error {
+	if s.Muted == nil || userID <= 0 {
+		return nil
+	}
+	ok, err := s.Muted(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return comment.ErrMuted
+	}
+	return nil
+}
 
 func (s Service) List(ctx context.Context, f ListFilter) (view.ArticleList, error) {
 	if f.Page < 1 {
@@ -233,6 +250,9 @@ func (s Service) AddComment(ctx context.Context, slug string, userID int64, ip, 
 	if userID <= 0 {
 		return 0, ErrForbidden
 	}
+	if err := s.muted(ctx, userID); err != nil {
+		return 0, err
+	}
 	body, err := cleanComment(body)
 	if err != nil {
 		return 0, err
@@ -265,6 +285,9 @@ func (s Service) AddComment(ctx context.Context, slug string, userID int64, ip, 
 func (s Service) EditComment(ctx context.Context, slug string, userID, commentID int64, body string) error {
 	if userID <= 0 {
 		return ErrForbidden
+	}
+	if err := s.muted(ctx, userID); err != nil {
+		return err
 	}
 	body, err := cleanComment(body)
 	if err != nil {
@@ -313,7 +336,7 @@ func (s Service) DeleteOwnComment(ctx context.Context, slug string, userID, comm
 	return nil
 }
 
-func (s Service) ReportComment(ctx context.Context, slug string, userID, commentID int64) error {
+func (s Service) ReportComment(ctx context.Context, slug string, userID, commentID int64, reason, details string) error {
 	if userID <= 0 {
 		return ErrForbidden
 	}
@@ -321,15 +344,14 @@ func (s Service) ReportComment(ctx context.Context, slug string, userID, comment
 	if err != nil {
 		return err
 	}
-	if err := s.throttle(ctx, "ar:"+fmt.Sprintf("%d", userID), CommentWindow, CommentLimit); err != nil {
-		return err
-	}
 	c, err := s.q().GetArticleComment(ctx, commentID)
-	if err != nil || c.ArticleID != id {
+	if err != nil || c.ArticleID != id || c.HiddenAt.Valid || c.DeletedAt.Valid {
 		return ErrNotFound
 	}
-	_, err = s.q().ReportArticleComment(ctx, db.ReportArticleCommentParams{ID: commentID, ReportedBy: pgtype.Int8{Int64: userID, Valid: true}})
-	return err
+	if c.ViewerID.Valid && c.ViewerID.Int64 == userID {
+		return ErrForbidden
+	}
+	return comment.FileReport(ctx, s.q(), userID, "article_comment", commentID, reason, details)
 }
 
 func (s Service) ToggleLike(ctx context.Context, slug string, userID int64) error {

@@ -47,7 +47,27 @@ var (
 	ErrNotFound = errors.New("viewer: не найдено")
 	// ErrMail — почта не настроена (открытая регистрация без APP_MAIL).
 	ErrMail = errors.New("viewer: почта не настроена")
+	// ErrRatingRestricted — активная санкция «оценки».
+	ErrRatingRestricted = errors.New("viewer: оценки ограничены")
 )
+
+// LoginBanned — вход запрещён санкцией (только после верного пароля и подтверждения адреса).
+type LoginBanned struct {
+	Reason string
+	Until  time.Time // zero — бессрочно
+}
+
+func (LoginBanned) Error() string { return "viewer: вход ограничен" }
+
+// LoginBlocker — активный запрет входа (реализует moderation.Service).
+type LoginBlocker interface {
+	LoginBlock(ctx context.Context, viewerID int64) (reason string, until time.Time, ok bool, err error)
+}
+
+// SanctionCheck — есть ли активная санкция данного типа.
+type SanctionCheck interface {
+	Has(ctx context.Context, viewerID int64, kind string) (bool, error)
+}
 
 // DB — пул или соединение с транзакциями.
 type DB interface {
@@ -116,6 +136,10 @@ type Service struct {
 	// Verify — проверка пароля (nil — auth.VerifyPassword); подменяется в тестах.
 	Verify func(password, encoded string) (bool, error)
 	Now    func() time.Time
+	// LoginBlocker — санкция «вход»; проверка после верного пароля (не раскрывает наличие адреса).
+	LoginBlocker LoginBlocker
+	// Sanctions — санкции «оценки» и другие проверки по виду.
+	Sanctions SanctionCheck
 }
 
 // Session — действующая сессия зрителя.
@@ -440,6 +464,15 @@ func (s Service) Login(ctx context.Context, email, password, ip string) (string,
 	if err != nil || verr != nil || !match || u.Disabled || !u.EmailConfirmed {
 		return "", ErrInvalid
 	}
+	if s.LoginBlocker != nil {
+		reason, until, blocked, berr := s.LoginBlocker.LoginBlock(ctx, u.ID)
+		if berr != nil {
+			return "", berr
+		}
+		if blocked {
+			return "", LoginBanned{Reason: reason, Until: until}
+		}
+	}
 	tok, err := s.newSession(ctx, q, u.ID)
 	if err != nil {
 		return "", err
@@ -484,6 +517,16 @@ func (s Service) Session(ctx context.Context, tok string) (Session, error) {
 	if !now.Before(r.ExpiresAt.Time) || now.Sub(r.LastSeenAt.Time) >= p.IdleTimeout {
 		_ = q.RevokeViewerSession(ctx, h)
 		return Session{}, ErrNoSession
+	}
+	if s.LoginBlocker != nil {
+		_, _, blocked, berr := s.LoginBlocker.LoginBlock(ctx, r.UserID)
+		if berr != nil {
+			return Session{}, berr
+		}
+		if blocked {
+			_ = q.RevokeViewerSession(ctx, h)
+			return Session{}, ErrNoSession
+		}
 	}
 	if now.Sub(r.LastSeenAt.Time) >= time.Minute {
 		if err := q.TouchViewerSession(ctx, h); err != nil {

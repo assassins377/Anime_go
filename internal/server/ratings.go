@@ -82,7 +82,7 @@ func registerRatings(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareFu
 			return echo.NewHTTPError(http.StatusNotFound, "")
 		case errors.Is(err, viewer.ErrScore):
 			return echo.NewHTTPError(http.StatusBadRequest, "")
-		case errors.Is(err, viewer.ErrUnconfirmed):
+		case errors.Is(err, viewer.ErrUnconfirmed), errors.Is(err, viewer.ErrRatingRestricted):
 			return echo.NewHTTPError(http.StatusForbidden, "")
 		case errors.Is(err, viewer.ErrNoSession):
 			return c.Redirect(http.StatusSeeOther, login)
@@ -125,6 +125,11 @@ func ratingFor(c *echo.Context, d Deps, a *view.AnimePage) {
 		return
 	}
 	b.Mine, b.CSRF = mine, viewerCSRFToken(c)
+	if d.Moderation != nil {
+		if muted, merr := d.Moderation.Has(ctx, s.UserID, "ratings"); merr == nil && muted {
+			allowed = false
+		}
+	}
 	if allowed {
 		b.State = view.RatingCan
 	} else {

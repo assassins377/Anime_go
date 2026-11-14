@@ -54,6 +54,21 @@ templ Layout(p view.Page) {
 			if p.Flags.SiteNotice {
 				<div class="site-notice container">Сайт работает в тестовом режиме.</div>
 			}
+			if ss := view.Sanctions(ctx); len(ss) > 0 {
+				<div class="sanction-banner container" role="status">
+					<p>На аккаунт действуют ограничения:</p>
+					<ul>
+						for _, s := range ss {
+							<li>
+								<strong>{ s.KindLabel }</strong>: { s.Reason }. Срок: { s.UntilText }.
+								if s.CanAppeal && s.AppealURL != "" {
+									<a href={ templ.SafeURL(s.AppealURL) }>Подать апелляцию</a>
+								}
+							</li>
+						}
+					</ul>
+				</div>
+			}
 			<main id="main" class="container">
 				{ children... }
 			</main>

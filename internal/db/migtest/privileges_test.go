@@ -80,6 +80,15 @@ var expectedAppPrivs = map[string]string{
 	"sequence:articles_id_seq":          "",
 	"sequence:article_revisions_id_seq": "",
 	"sequence:article_comments_id_seq":  "",
+	// Модерация (00029, ADR 0036): жалобы и санкции без DELETE/TRUNCATE; комментарии к сериям — мягкое удаление колонками.
+	"table:episode_comments":           "SELECT,INSERT", // + UPDATE (body, hidden_*, deleted_at, updated_at, edited_at)
+	"table:comment_reports":            "SELECT,INSERT", // + UPDATE (status, handled_*, note)
+	"table:viewer_sanctions":           "SELECT,INSERT", // + UPDATE (revoked_*)
+	"table:sanction_appeals":           "SELECT,INSERT", // + UPDATE (status, decided_*, note)
+	"sequence:episode_comments_id_seq": "",
+	"sequence:comment_reports_id_seq":  "",
+	"sequence:viewer_sanctions_id_seq": "",
+	"sequence:sanction_appeals_id_seq": "",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {
@@ -290,7 +299,13 @@ func TestAppRoleRuntime(t *testing.T) {
 		// Статьи (00028): без DELETE/TRUNCATE статей и правок; комментарии не удаляются жёстко.
 		`DELETE FROM articles`, `TRUNCATE articles`, `DELETE FROM article_revisions`, `TRUNCATE article_revisions`,
 		`DELETE FROM article_comments`, `TRUNCATE article_comments`,
-		`UPDATE articles SET created_at = now()`, `UPDATE article_revisions SET title = title`)
+		`UPDATE articles SET created_at = now()`, `UPDATE article_revisions SET title = title`,
+		// Модерация (00029): без DELETE/TRUNCATE.
+		`DELETE FROM episode_comments`, `TRUNCATE episode_comments`,
+		`DELETE FROM comment_reports`, `TRUNCATE comment_reports`,
+		`DELETE FROM viewer_sanctions`, `TRUNCATE viewer_sanctions`,
+		`DELETE FROM sanction_appeals`, `TRUNCATE sanction_appeals`,
+		`UPDATE episode_comments SET created_at = now()`, `UPDATE viewer_sanctions SET reason = reason`)
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {

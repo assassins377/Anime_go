@@ -121,6 +121,23 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<p class="auth-error" role="alert">{ h.Error }</p>
 			}
 			<p class="account-email">Электронная почта: <strong>{ h.Email }</strong></p>
+			if len(h.Sanctions) > 0 {
+				<section class="account-sanctions" aria-labelledby="sanctions-h">
+					<h2 id="sanctions-h">Ограничения</h2>
+					<ul>
+						for _, s := range h.Sanctions {
+							<li>
+								<strong>{ s.KindLabel }</strong>: { s.Reason }. Срок: { s.UntilText }.
+								if s.CanAppeal && s.AppealURL != "" {
+									<a href={ templ.SafeURL(s.AppealURL) }>Подать апелляцию</a>
+								} else {
+									<span class="meta">Апелляция уже подана.</span>
+								}
+							</li>
+						}
+					</ul>
+				</section>
+			}
 			if !h.Confirmed {
 				<div class="admin-notice" role="status">
 					<p>Адрес ещё не подтверждён — смотреть видео нельзя. Проверьте почту или запросите письмо снова.</p>

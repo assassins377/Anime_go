@@ -218,7 +218,17 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			slog.Warn("viewer login failed", "ip", ip(c))
 			f.Error = viewerFailMsg
 			return showLogin(c, http.StatusUnauthorized, f)
-		case err != nil:
+		}
+		var banned viewer.LoginBanned
+		if errors.As(err, &banned) {
+			until := "бессрочно"
+			if !banned.Until.IsZero() {
+				until = banned.Until.UTC().Format("02.01.2006 15:04 UTC")
+			}
+			f.Error = "Вход ограничен: " + banned.Reason + ". Срок: " + until + "."
+			return showLogin(c, http.StatusForbidden, f)
+		}
+		if err != nil {
 			return err
 		}
 		if old := token(c); old != "" {
@@ -497,6 +507,13 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			}
 			h.Sessions = append(h.Sessions, view.AccountSession{ID: r.ID, Device: dev, Created: fmtTime(r.Created), LastSeen: fmtTime(r.LastSeen), Current: r.Current})
 		}
+		if d.Moderation != nil {
+			if notices, nerr := d.Moderation.Active(ctx, s.UserID); nerr != nil {
+				return nerr
+			} else {
+				h.Sanctions = notices
+			}
+		}
 		pg := page("Аккаунт")
 		pg.Viewer = displayName(s)
 		return render(c, code, templates.AccountHomePage(pg, h))
@@ -526,6 +543,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			h.Notice = "Сеанс завершён."
 		case "others":
 			h.Notice = "Остальные сеансы завершены."
+		case "appeal":
+			h.Notice = "Апелляция отправлена. Решение появится здесь."
 		}
 		switch c.QueryParam("e") {
 		case "session":
@@ -648,6 +667,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		setCookie(c, "", -1)
 		return c.Redirect(http.StatusSeeOther, "/account/login?ok=outall")
 	}), mw...)
+	registerViewerAppeals(e, vf, d, mw, csrfTok)
 }
 
 const nicknameRulesMsg = "Никнейм: 3–24 символа — буквы (только латиница или только кириллица), цифры, «_», «-», «.»; начинается с буквы или цифры."
@@ -798,7 +818,16 @@ func headerViewer(d Deps) echo.MiddlewareFunc {
 				if h.Get("Cache-Control") == "" {
 					h.Set("Cache-Control", "private, no-store")
 				}
-				c.SetRequest(c.Request().WithContext(view.WithViewerName(c.Request().Context(), displayName(s))))
+				ctx := view.WithViewerName(c.Request().Context(), displayName(s))
+				if d.Moderation != nil {
+					tctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+					notices, err := d.Moderation.Active(tctx, s.UserID)
+					cancel()
+					if err == nil && len(notices) > 0 {
+						ctx = view.WithSanctions(ctx, notices)
+					}
+				}
+				c.SetRequest(c.Request().WithContext(ctx))
 			}
 			return next(c)
 		}
