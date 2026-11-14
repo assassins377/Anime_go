@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/i18n"
 	"goanime/internal/rating"
 	"goanime/web/view"
 )
@@ -61,16 +62,16 @@ func (s Service) Anime(ctx context.Context, slug string) (view.AnimePage, error)
 	if err != nil {
 		return p, notFound(err)
 	}
-	p = view.AnimePage{ID: a.ID, Slug: a.Slug, Title: a.Title, AltTitles: view.SplitAltTitles(a.AltTitles), Synopsis: a.Synopsis, KindLabel: view.KindLabel(string(a.Kind)),
-		Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)}
+	p = view.AnimePage{ID: a.ID, Slug: a.Slug, Title: i18n.Pick(ctx, a.Title, a.TitleEn), AltTitles: view.SplitAltTitles(a.AltTitles), Synopsis: i18n.Pick(ctx, a.Synopsis, a.SynopsisEn), KindLabel: view.KindLabel(ctx, string(a.Kind)),
+		Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(ctx, string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)}
 	rs, err := s.Q.ListRelatedAnime(ctx, a.ID)
 	if err != nil {
 		return p, fmt.Errorf("related: %w", err)
 	}
 	for _, r := range rs {
-		p.Related = append(p.Related, view.Card{ID: r.ID, Slug: r.Slug, Title: r.Title, KindLabel: view.KindLabel(string(r.Kind)), Year: int(r.Year),
-			AgeRating: r.AgeRating, Status: string(r.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(r.ReleaseStatus)), CoverURL: view.Cover(r.ID, r.Slug),
-			Badge: view.RelationLabel(string(r.Relation))})
+		p.Related = append(p.Related, view.Card{ID: r.ID, Slug: r.Slug, Title: i18n.Pick(ctx, r.Title, r.TitleEn), KindLabel: view.KindLabel(ctx, string(r.Kind)), Year: int(r.Year),
+			AgeRating: r.AgeRating, Status: string(r.ReleaseStatus), StatusLabel: view.ReleaseLabel(ctx, string(r.ReleaseStatus)), CoverURL: view.Cover(r.ID, r.Slug),
+			Badge: view.RelationLabel(ctx, string(r.Relation))})
 	}
 	if s.Ratings {
 		m, err := rating.Summaries(ctx, s.Q, []int64{a.ID})
@@ -123,7 +124,7 @@ func (s Service) Episode(ctx context.Context, slug string, n int) (view.EpisodeP
 	if err != nil {
 		return p, fmt.Errorf("neighbours: %w", err)
 	}
-	p = view.EpisodePage{ID: e.ID, AnimeSlug: a.Slug, AnimeTitle: a.Title, CoverURL: view.Cover(a.ID, a.Slug), Number: int(e.Number),
+	p = view.EpisodePage{ID: e.ID, AnimeSlug: a.Slug, AnimeTitle: i18n.Pick(ctx, a.Title, a.TitleEn), CoverURL: view.Cover(a.ID, a.Slug), Number: int(e.Number),
 		Title: view.EpisodeTitle(e.Title), Date: date(e.PublishedAt),
 		Prev: episodeURL(a.Slug, nb.PrevNumber), Next: episodeURL(a.Slug, nb.NextNumber)}
 	return p, nil

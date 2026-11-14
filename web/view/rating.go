@@ -1,8 +1,8 @@
 package view
 
 import (
-	"fmt"
-	"strconv"
+	"context"
+	"goanime/internal/i18n"
 )
 
 // Оценки тайтлов (L4, флаг ratings; ADR 0031).
@@ -15,8 +15,8 @@ const (
 )
 
 // TopRatedSub — подпись блока «Топ по оценкам».
-func TopRatedSub() string {
-	return fmt.Sprintf("Лучшие тайтлы по мнению зрителей, минимум %d оценок.", RatingMinTop)
+func TopRatedSub(ctx context.Context) string {
+	return i18n.T(ctx, "home.top_sub", RatingMinTop)
 }
 
 // RatingSummary — средняя и число оценок. Score пусто — оценок меньше порога показа.
@@ -26,35 +26,40 @@ type RatingSummary struct {
 }
 
 // VotesText — «128 оценок», «1 оценка», «3 оценки».
-func VotesText(n int) string {
-	w := "оценок"
+func VotesText(ctx context.Context, n int) string {
+	if i18n.LangFrom(ctx) == i18n.EN {
+		if n == 1 {
+			return i18n.T(ctx, "rating.votes_1", n)
+		}
+		return i18n.T(ctx, "rating.votes", n)
+	}
 	switch n10, n100 := n%10, n%100; {
 	case n10 == 1 && n100 != 11:
-		w = "оценка"
+		return i18n.T(ctx, "rating.votes_1", n)
 	case n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14):
-		w = "оценки"
+		return i18n.T(ctx, "rating.votes_2", n)
 	}
-	return strconv.Itoa(n) + " " + w
+	return i18n.T(ctx, "rating.votes", n)
 }
 
 // Text — строка сводки: «4.3», «Оценок пока мало», «Нет оценок».
-func (r RatingSummary) Text() string {
+func (r RatingSummary) Text(ctx context.Context) string {
 	switch {
 	case r.Score != "":
 		return r.Score
 	case r.Votes > 0:
-		return "Оценок пока мало"
+		return i18n.T(ctx, "rating.few")
 	default:
-		return "Нет оценок"
+		return i18n.T(ctx, "rating.none")
 	}
 }
 
 // Label — доступное имя: «Оценка 4.3 из 5, 128 оценок».
-func (r RatingSummary) Label() string {
+func (r RatingSummary) Label(ctx context.Context) string {
 	if r.Score == "" {
-		return r.Text()
+		return r.Text(ctx)
 	}
-	return fmt.Sprintf("Оценка %s из %d, %s", r.Score, RatingMax, VotesText(r.Votes))
+	return i18n.T(ctx, "rating.label", r.Score, RatingMax, VotesText(ctx, r.Votes))
 }
 
 // RatingState — что зритель может сделать с оценкой.
@@ -95,6 +100,6 @@ func (b RatingBlock) Options() []RatingOption {
 }
 
 // OptionLabel — доступное имя кнопки: «Поставить 4 из 5».
-func (o RatingOption) OptionLabel() string {
-	return fmt.Sprintf("Поставить %d из %d", o.Value, RatingMax)
+func (o RatingOption) OptionLabel(ctx context.Context) string {
+	return i18n.T(ctx, "rating.set", o.Value, RatingMax)
 }

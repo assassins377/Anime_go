@@ -47,9 +47,10 @@ a{color:inherit}
 .main-nav a[aria-current]{color:var(--color-text);font-weight:700;border-bottom-color:var(--color-text)}
 .nav-btn{display:none}
 @media (max-width:720px){
- .header-top{grid-template-columns:1fr auto;gap:var(--space-2) var(--space-3);padding-top:var(--space-3)}
+ .header-top{grid-template-columns:1fr auto auto;gap:var(--space-2) var(--space-3);padding-top:var(--space-3);align-items:center}
  .header-top .search{grid-column:1/-1;grid-row:2}
  .header-end{display:none}.search input{font-size:16px}
+ .lang-switch--mobile{display:flex;justify-self:end}
  .nav-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-right:calc(-1*var(--space-2));cursor:pointer;border-radius:var(--radius-md)}
  .burger,.burger::before,.burger::after{display:block;width:22px;height:2px;background:var(--color-text);border-radius:2px;position:relative;transition:transform .2s}
  .burger::before,.burger::after{content:"";position:absolute;left:0}.burger::before{top:-7px}.burger::after{top:7px}
@@ -127,3 +128,20 @@ img{max-width:100%}
 .continue-hide button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:44px;min-width:44px;padding:var(--space-2) var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-bg);color:var(--color-text);font:inherit;font-size:var(--fs-sm);cursor:pointer}
 .continue-hide button:hover{background:var(--color-chip)}
 .continue-hide button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+
+/* Переключатель языка (ADR 0038): на десктопе в конце шапки, на телефоне — в верхней строке. */
+.lang-switch{display:flex;align-items:center;gap:2px;margin:0}
+.lang-switch button,.lang-switch span{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 var(--space-2);border:0;border-radius:var(--radius-md);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.lang-switch span[aria-current]{font-weight:700;cursor:default}
+.lang-switch button:hover{background:var(--color-chip)}
+.lang-switch button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.lang-switch--mobile{display:none}
+@media (max-width:720px){
+ .lang-switch--desktop{display:none}
+ .lang-switch--mobile{display:flex}
+}
+@media (min-width:721px){
+ .lang-switch--mobile{display:none}
+}
+
+.lang-switch--age{display:flex;justify-content:center;margin-top:var(--space-6)}

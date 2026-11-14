@@ -6,6 +6,7 @@ package viewer
 
 import (
 	"goanime/internal/geoip"
+	"goanime/internal/i18n"
 
 	"context"
 	"errors"
@@ -106,7 +107,7 @@ func (s Service) History(ctx context.Context, tok string) ([]HistoryItem, error)
 	}
 	out := make([]HistoryItem, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, HistoryItem{EpisodeID: r.EpisodeID, AnimeSlug: r.AnimeSlug, AnimeTitle: r.AnimeTitle, Number: int(r.EpisodeNumber),
+		out = append(out, HistoryItem{EpisodeID: r.EpisodeID, AnimeSlug: r.AnimeSlug, AnimeTitle: i18n.Pick(ctx, r.AnimeTitle, r.AnimeTitleEn), Number: int(r.EpisodeNumber),
 			Position: int(r.PositionSec), Duration: int(r.DurationSec), Updated: r.UpdatedAt.Time})
 	}
 	return out, nil
@@ -147,7 +148,7 @@ func (s Service) ContinueWatching(ctx context.Context, tok, country string) ([]C
 	}
 	out := make([]ContinueItem, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, ContinueItem{EpisodeID: r.EpisodeID, AnimeID: r.AnimeID, AnimeSlug: r.AnimeSlug, AnimeTitle: r.AnimeTitle,
+		out = append(out, ContinueItem{EpisodeID: r.EpisodeID, AnimeID: r.AnimeID, AnimeSlug: r.AnimeSlug, AnimeTitle: i18n.Pick(ctx, r.AnimeTitle, r.AnimeTitleEn),
 			Number: int(r.EpisodeNumber), Position: int(r.PositionSec), Duration: int(r.DurationSec), Updated: r.UpdatedAt.Time})
 	}
 	return out, nil

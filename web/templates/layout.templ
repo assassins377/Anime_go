@@ -4,7 +4,7 @@ import "goanime/web/view"
 
 templ Layout(p view.Page) {
 	<!DOCTYPE html>
-	<html lang="ru">
+	<html lang={ htmlLang(ctx) }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -12,57 +12,56 @@ templ Layout(p view.Page) {
 				<meta name="robots" content="noindex, nofollow"/>
 			}
 			<title>{ p.Title } — Hentaiplus</title>
-			<meta name="description" content={ p.Desc() }/>
+			<meta name="description" content={ pageDesc(ctx, p) }/>
 			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href={ view.CSSURL() }/>
 		</head>
 		<body>
-			<a class="skip" href="#main">К содержимому</a>
+			<a class="skip" href="#main">{ msg(ctx, "skip") }</a>
 			<header class="site-header">
 				<div class="container header-top">
 					<a class="brand" href="/">Hentaiplus</a>
+					@langSwitch(p, "lang-switch--mobile")
 					<input class="sr nav-toggle" type="checkbox" id="nav-open" aria-controls="main-nav"/>
-					<label class="nav-btn" for="nav-open"><span class="sr">Меню</span><span class="burger" aria-hidden="true"></span></label>
+					<label class="nav-btn" for="nav-open"><span class="sr">{ msg(ctx, "nav.menu") }</span><span class="burger" aria-hidden="true"></span></label>
 					<form class="search" action="/search" method="get" role="search">
-						<label class="sr" for="q">Поиск по названию</label>
+						<label class="sr" for="q">{ msg(ctx, "search.label") }</label>
 						<svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-						<input id="q" name="q" type="search" maxlength="100" placeholder="Поиск..."/>
-						<button type="submit" aria-label="Найти"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+						<input id="q" name="q" type="search" maxlength="100" placeholder={ msg(ctx, "search.placeholder") }/>
+						<button type="submit" aria-label={ msg(ctx, "search.submit") }><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
 					</form>
 					<div class="header-end">
-						if p.Flags.I18nEN {
-							<a class="lang" href="/en">EN</a>
-						}
+						@langSwitch(p, "lang-switch--desktop")
 						if p.Flags.AuthUI {
 							if name := headerViewer(ctx, p); name != "" {
 								<a class="login account-link" href="/account" title={ name }>{ name }</a>
 							} else {
-								<a class="login" href="/account/login">Войти</a>
+								<a class="login" href="/account/login">{ msg(ctx, "nav.login") }</a>
 							}
 						}
 					</div>
 				</div>
-				<nav id="main-nav" class="container main-nav" aria-label="Основная навигация">
-					@navLink("/", "Главная", p.Section == "home")
-					@navLink("/catalog", "Каталог", p.Section == "catalog")
-					@navLink("/genres", "Жанры", p.Section == "genres")
+				<nav id="main-nav" class="container main-nav" aria-label={ msg(ctx, "nav.aria") }>
+					@navLink("/", msg(ctx, "nav.home"), p.Section == "home")
+					@navLink("/catalog", msg(ctx, "nav.catalog"), p.Section == "catalog")
+					@navLink("/genres", msg(ctx, "nav.genres"), p.Section == "genres")
 					if p.Flags.Articles {
-						@navLink("/articles", "Статьи", p.Section == "articles")
+						@navLink("/articles", msg(ctx, "nav.articles"), p.Section == "articles")
 					}
 				</nav>
 			</header>
 			if p.Flags.SiteNotice {
-				<div class="site-notice container">Сайт работает в тестовом режиме.</div>
+				<div class="site-notice container">{ msg(ctx, "notice.test") }</div>
 			}
 			if ss := view.Sanctions(ctx); len(ss) > 0 {
 				<div class="sanction-banner container" role="status">
-					<p>На аккаунт действуют ограничения:</p>
+					<p>{ msg(ctx, "sanction.banner") }</p>
 					<ul>
 						for _, s := range ss {
 							<li>
-								<strong>{ s.KindLabel }</strong>: { s.Reason }. Срок: { s.UntilText }.
+								<strong>{ s.KindLabel }</strong>: { s.Reason }. { msg(ctx, "sanction.until", s.UntilText) }
 								if s.CanAppeal && s.AppealURL != "" {
-									<a href={ templ.SafeURL(s.AppealURL) }>Подать апелляцию</a>
+									<a href={ templ.SafeURL(s.AppealURL) }>{ msg(ctx, "sanction.appeal") }</a>
 								}
 							</li>
 						}
@@ -74,17 +73,32 @@ templ Layout(p view.Page) {
 			</main>
 			<footer class="site-footer">
 				<div class="container footer-row">
-					<a href="/help">Помощь</a>
-					<a href="/privacy">Конфиденциальность</a>
-					<a href="/terms">Пользовательское соглашение</a>
+					<a href="/help">{ msg(ctx, "footer.help") }</a>
+					<a href="/privacy">{ msg(ctx, "footer.privacy") }</a>
+					<a href="/terms">{ msg(ctx, "footer.terms") }</a>
 					if p.Flags.Feedback {
-						<a href="/feedback">Обратная связь</a>
+						<a href="/feedback">{ msg(ctx, "footer.feedback") }</a>
 					}
 					<span class="age-note">18+</span>
 				</div>
 			</footer>
 		</body>
 	</html>
+}
+
+templ langSwitch(p view.Page, class string) {
+	if p.Flags.I18nEN {
+		<form class={ "lang-switch", class } method="post" action="/lang" aria-label={ msg(ctx, "lang.aria") }>
+			<input type="hidden" name="next" value={ returnPath(ctx) }/>
+			if htmlLang(ctx) == "en" {
+				<button type="submit" name="lang" value="ru" lang="ru">{ msg(ctx, "lang.ru") }</button>
+				<span aria-current="true" lang="en">{ msg(ctx, "lang.en") }</span>
+			} else {
+				<span aria-current="true" lang="ru">{ msg(ctx, "lang.ru") }</span>
+				<button type="submit" name="lang" value="en" lang="en">{ msg(ctx, "lang.en") }</button>
+			}
+		</form>
+	}
 }
 
 templ navLink(href, label string, active bool) {

@@ -24,6 +24,7 @@ WHERE a.status = 'published'
   -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
   AND ($5::text IS NULL OR a.title ILIKE $5::text
+       OR a.title_en ILIKE $5::text
        OR (E'\n' || a.alt_titles) ILIKE $6::text)
 `
 
@@ -99,7 +100,7 @@ func (q *Queries) GetGenreBySlug(ctx context.Context, slug string) (GetGenreBySl
 
 const getPublishedAnimeBySlug = `-- name: GetPublishedAnimeBySlug :one
 
-SELECT id, slug, title, alt_titles, synopsis, kind, year, age_rating, release_status, published_at
+SELECT id, slug, title, title_en, alt_titles, synopsis, synopsis_en, kind, year, age_rating, release_status, published_at
 FROM anime
 WHERE slug = $1 AND status = 'published'
 `
@@ -108,8 +109,10 @@ type GetPublishedAnimeBySlugRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	TitleEn       string
 	AltTitles     string
 	Synopsis      string
+	SynopsisEn    string
 	Kind          AnimeKind
 	Year          int16
 	AgeRating     string
@@ -125,8 +128,10 @@ func (q *Queries) GetPublishedAnimeBySlug(ctx context.Context, slug string) (Get
 		&i.ID,
 		&i.Slug,
 		&i.Title,
+		&i.TitleEn,
 		&i.AltTitles,
 		&i.Synopsis,
+		&i.SynopsisEn,
 		&i.Kind,
 		&i.Year,
 		&i.AgeRating,
@@ -137,22 +142,28 @@ func (q *Queries) GetPublishedAnimeBySlug(ctx context.Context, slug string) (Get
 }
 
 const getPublishedAnimeHeader = `-- name: GetPublishedAnimeHeader :one
-SELECT id, slug, title
+SELECT id, slug, title, title_en
 FROM anime
 WHERE slug = $1 AND status = 'published'
 `
 
 type GetPublishedAnimeHeaderRow struct {
-	ID    int64
-	Slug  string
-	Title string
+	ID      int64
+	Slug    string
+	Title   string
+	TitleEn string
 }
 
 // Страница эпизода: только шапка тайтла, сам эпизод и номера соседей (без жанров/студий/связей/списка серий).
 func (q *Queries) GetPublishedAnimeHeader(ctx context.Context, slug string) (GetPublishedAnimeHeaderRow, error) {
 	row := q.db.QueryRow(ctx, getPublishedAnimeHeader, slug)
 	var i GetPublishedAnimeHeaderRow
-	err := row.Scan(&i.ID, &i.Slug, &i.Title)
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Title,
+		&i.TitleEn,
+	)
 	return i, err
 }
 
@@ -217,7 +228,7 @@ func (q *Queries) GetPublishedEpisodeByAnime(ctx context.Context, arg GetPublish
 }
 
 const listCatalog = `-- name: ListCatalog :many
-SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status
+SELECT a.id, a.slug, a.title, a.title_en, a.kind, a.year, a.age_rating, a.release_status
 FROM anime a
 LEFT JOIN LATERAL (
   SELECT count(*)::int AS votes, avg(r.score)::float8 AS avg_score
@@ -235,6 +246,7 @@ WHERE a.status = 'published'
   -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
   AND ($6::text IS NULL OR a.title ILIKE $6::text
+       OR a.title_en ILIKE $6::text
        OR (E'\n' || a.alt_titles) ILIKE $7::text)
 ORDER BY
   CASE WHEN $1::text = 'year'  THEN a.year  END DESC,
@@ -265,6 +277,7 @@ type ListCatalogRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	TitleEn       string
 	Kind          AnimeKind
 	Year          int16
 	AgeRating     string
@@ -300,6 +313,7 @@ func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]Lis
 			&i.ID,
 			&i.Slug,
 			&i.Title,
+			&i.TitleEn,
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,
@@ -316,7 +330,7 @@ func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]Lis
 }
 
 const listFeaturedAnime = `-- name: ListFeaturedAnime :many
-SELECT id, slug, title, kind, year, age_rating, release_status, featured_rank
+SELECT id, slug, title, title_en, kind, year, age_rating, release_status, featured_rank
 FROM anime
 WHERE status = 'published' AND featured_rank IS NOT NULL
 ORDER BY featured_rank
@@ -327,6 +341,7 @@ type ListFeaturedAnimeRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	TitleEn       string
 	Kind          AnimeKind
 	Year          int16
 	AgeRating     string
@@ -347,6 +362,7 @@ func (q *Queries) ListFeaturedAnime(ctx context.Context, limit int32) ([]ListFea
 			&i.ID,
 			&i.Slug,
 			&i.Title,
+			&i.TitleEn,
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,
@@ -464,7 +480,7 @@ func (q *Queries) ListKindsWithCounts(ctx context.Context) ([]ListKindsWithCount
 }
 
 const listLatestAnime = `-- name: ListLatestAnime :many
-SELECT id, slug, title, kind, year, age_rating, release_status
+SELECT id, slug, title, title_en, kind, year, age_rating, release_status
 FROM anime
 WHERE status = 'published'
 ORDER BY published_at DESC, id DESC
@@ -480,6 +496,7 @@ type ListLatestAnimeRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	TitleEn       string
 	Kind          AnimeKind
 	Year          int16
 	AgeRating     string
@@ -499,6 +516,7 @@ func (q *Queries) ListLatestAnime(ctx context.Context, arg ListLatestAnimeParams
 			&i.ID,
 			&i.Slug,
 			&i.Title,
+			&i.TitleEn,
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,
@@ -515,7 +533,7 @@ func (q *Queries) ListLatestAnime(ctx context.Context, arg ListLatestAnimeParams
 }
 
 const listLatestEpisodes = `-- name: ListLatestEpisodes :many
-SELECT e.number, e.title, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
+SELECT e.number, e.title, e.published_at, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en
 FROM episodes e JOIN anime a ON a.id = e.anime_id
 WHERE e.status = 'published' AND a.status = 'published'
 ORDER BY e.published_at DESC, e.id DESC
@@ -523,12 +541,13 @@ LIMIT $1
 `
 
 type ListLatestEpisodesRow struct {
-	Number      int32
-	Title       string
-	PublishedAt pgtype.Timestamptz
-	AnimeID     int64
-	AnimeSlug   string
-	AnimeTitle  string
+	Number       int32
+	Title        string
+	PublishedAt  pgtype.Timestamptz
+	AnimeID      int64
+	AnimeSlug    string
+	AnimeTitle   string
+	AnimeTitleEn string
 }
 
 func (q *Queries) ListLatestEpisodes(ctx context.Context, limit int32) ([]ListLatestEpisodesRow, error) {
@@ -547,6 +566,7 @@ func (q *Queries) ListLatestEpisodes(ctx context.Context, limit int32) ([]ListLa
 			&i.AnimeID,
 			&i.AnimeSlug,
 			&i.AnimeTitle,
+			&i.AnimeTitleEn,
 		); err != nil {
 			return nil, err
 		}
@@ -598,7 +618,7 @@ func (q *Queries) ListPublishedEpisodes(ctx context.Context, animeID int64) ([]L
 }
 
 const listRelatedAnime = `-- name: ListRelatedAnime :many
-SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status, r.kind AS relation
+SELECT a.id, a.slug, a.title, a.title_en, a.kind, a.year, a.age_rating, a.release_status, r.kind AS relation
 FROM anime_relations r JOIN anime a ON a.id = r.related_id
 WHERE r.anime_id = $1 AND a.status = 'published'
 ORDER BY r.kind, a.year, a.id
@@ -608,6 +628,7 @@ type ListRelatedAnimeRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	TitleEn       string
 	Kind          AnimeKind
 	Year          int16
 	AgeRating     string
@@ -629,6 +650,7 @@ func (q *Queries) ListRelatedAnime(ctx context.Context, animeID int64) ([]ListRe
 			&i.ID,
 			&i.Slug,
 			&i.Title,
+			&i.TitleEn,
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,

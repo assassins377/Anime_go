@@ -10,14 +10,14 @@ import (
 templ Articles(p view.Page, l view.ArticleList) {
 	@Layout(p) {
 		<div class="articles-page">
-			<h1>Статьи</h1>
+			<h1>{ msg(ctx, "page.articles") }</h1>
 			if l.Total > 0 || l.Year > 0 || l.AnimeSlug != "" {
 				<form class="articles-filter" method="get" action="/articles">
 					if len(l.YearOptions) > 0 {
 						<label for="ay">
-							Год
+							{ msg(ctx, "articles.year") }
 							<select id="ay" name="year">
-								<option value="">Все</option>
+								<option value="">{ msg(ctx, "articles.all") }</option>
 								for _, o := range l.YearOptions {
 									<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
 								}
@@ -26,20 +26,20 @@ templ Articles(p view.Page, l view.ArticleList) {
 					}
 					if len(l.TitleOptions) > 0 {
 						<label for="at">
-							Тайтл
+							{ msg(ctx, "articles.title_filter") }
 							<select id="at" name="anime">
-								<option value="">Все</option>
+								<option value="">{ msg(ctx, "articles.all") }</option>
 								for _, o := range l.TitleOptions {
 									<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
 								}
 							</select>
 						</label>
 					}
-					<button type="submit">Показать</button>
+					<button type="submit">{ msg(ctx, "articles.show") }</button>
 				</form>
 			}
 			if len(l.Items) == 0 {
-				<p class="articles-empty">Статей пока нет.</p>
+				<p class="articles-empty">{ msg(ctx, "articles.empty") }</p>
 			} else {
 				<ul class="articles-list">
 					for _, it := range l.Items {
@@ -63,12 +63,12 @@ templ Articles(p view.Page, l view.ArticleList) {
 				</ul>
 			}
 			if l.PrevPage > 0 || l.NextPage > 0 {
-				<nav class="pager" aria-label="Страницы">
+				<nav class="pager" aria-label={ msg(ctx, "pager.aria") }>
 					if l.PrevPage > 0 {
-						<a href={ articlesListURL(l, l.PrevPage) }>Назад</a>
+						<a href={ articlesListURL(l, l.PrevPage) }>{ msg(ctx, "pager.prev") }</a>
 					}
 					if l.NextPage > 0 {
-						<a href={ articlesListURL(l, l.NextPage) }>Вперёд</a>
+						<a href={ articlesListURL(l, l.NextPage) }>{ msg(ctx, "pager.next") }</a>
 					}
 				</nav>
 			}
@@ -93,13 +93,13 @@ func articlesListURL(l view.ArticleList, page int) templ.SafeURL {
 templ Article(p view.Page, a view.ArticlePage) {
 	@Layout(p) {
 		<div class="article-page">
-			<p class="crumbs"><a href="/articles">Статьи</a> <span>/</span> <span>{ a.Title }</span></p>
+			<p class="crumbs"><a href="/articles">{ msg(ctx, "page.articles") }</a> <span>/</span> <span>{ a.Title }</span></p>
 			<article class="article-body">
 				<h1>{ a.Title }</h1>
 				<p class="muted">
 					<time datetime={ a.DateISO }>{ a.Date }</time>
 					if a.Edited != "" {
-						· правка от { a.Edited }
+						· { msg(ctx, "articles.edited_on", a.Edited) }
 					}
 				</p>
 				if a.Lead != "" {
@@ -114,9 +114,9 @@ templ Article(p view.Page, a view.ArticlePage) {
 							<input type="hidden" name="_csrf" value={ a.CSRF }/>
 							<button type="submit" aria-pressed={ strconv.FormatBool(a.Liked) }>
 								if a.Liked {
-									Убрать отметку «Нравится»
+									{ msg(ctx, "articles.unlike") }
 								} else {
-									Нравится
+									{ msg(ctx, "articles.like") }
 								}
 								<span class="muted">{ strconv.Itoa(a.Likes) }</span>
 							</button>
@@ -125,9 +125,9 @@ templ Article(p view.Page, a view.ArticlePage) {
 							<input type="hidden" name="_csrf" value={ a.CSRF }/>
 							<button type="submit">
 								if a.Bookmarked {
-									Убрать из закладок
+									{ msg(ctx, "articles.unbookmark") }
 								} else {
-									В закладки
+									{ msg(ctx, "articles.bookmark") }
 								}
 							</button>
 						</form>
@@ -136,7 +136,7 @@ templ Article(p view.Page, a view.ArticlePage) {
 			</article>
 			if a.Anime.Slug != "" {
 				<section class="article-anime" aria-labelledby="article-anime-h">
-					<h2 id="article-anime-h">Связанный тайтл</h2>
+					<h2 id="article-anime-h">{ msg(ctx, "articles.related") }</h2>
 					<a class="card article-anime-card" href={ templ.SafeURL(a.Anime.URL()) }>
 						<img src={ a.Anime.CoverURL } alt="" width="80" height="120"/>
 						<span>
@@ -147,7 +147,7 @@ templ Article(p view.Page, a view.ArticlePage) {
 				</section>
 			}
 			<section class="article-comments" aria-labelledby="comments-h">
-				<h2 id="comments-h">Комментарии</h2>
+				<h2 id="comments-h">{ msg(ctx, "comments.title") }</h2>
 				if a.Notice != "" {
 					<p class="admin-notice" role="status">{ a.Notice }</p>
 				}
@@ -155,7 +155,7 @@ templ Article(p view.Page, a view.ArticlePage) {
 					<p class="auth-error" role="alert">{ a.Error }</p>
 				}
 				if len(a.Comments) == 0 {
-					<p class="muted">Комментариев пока нет.</p>
+					<p class="muted">{ msg(ctx, "comments.empty") }</p>
 				} else {
 					<ol class="comments">
 						for _, c := range a.Comments {
@@ -164,7 +164,7 @@ templ Article(p view.Page, a view.ArticlePage) {
 									<span>{ c.Author }</span>
 									<span class="muted">· { c.Date }</span>
 									if c.Edited {
-										<span class="muted">· правлен</span>
+										<span class="muted">· { msg(ctx, "articles.edited") }</span>
 									}
 								</p>
 								<p class="comment-body">{ c.Body }</p>
@@ -173,29 +173,29 @@ templ Article(p view.Page, a view.ArticlePage) {
 										if c.Editable {
 											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/edit") } class="comment-edit">
 												<input type="hidden" name="_csrf" value={ a.CSRF }/>
-												<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>Правка комментария</label>
+												<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>{ msg(ctx, "comments.edit") }</label>
 												<textarea id={ fmt.Sprintf("e%d", c.ID) } name="body" maxlength="2000" required minlength="3">{ c.Body }</textarea>
-												<button type="submit">Сохранить</button>
+												<button type="submit">{ msg(ctx, "comments.save") }</button>
 											</form>
 											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/delete") }>
 												<input type="hidden" name="_csrf" value={ a.CSRF }/>
-												<button type="submit">Удалить</button>
+												<button type="submit">{ msg(ctx, "comments.delete") }</button>
 											</form>
 										}
 										if !c.Own {
 											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/report") } class="comment-report">
 												<input type="hidden" name="_csrf" value={ a.CSRF }/>
 												@reportReasonFields(strconv.FormatInt(c.ID, 10))
-												<button type="submit">Пожаловаться</button>
+												<button type="submit">{ msg(ctx, "comments.report") }</button>
 											</form>
 										}
 										if c.ParentID == 0 {
 											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments") } class="comment-reply">
 												<input type="hidden" name="_csrf" value={ a.CSRF }/>
 												<input type="hidden" name="parent" value={ strconv.FormatInt(c.ID, 10) }/>
-												<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>Ответ</label>
-												<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder="Ответ"></textarea>
-												<button type="submit">Ответить</button>
+												<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>{ msg(ctx, "comments.reply_label") }</label>
+												<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder={ msg(ctx, "comments.reply_label") }></textarea>
+												<button type="submit">{ msg(ctx, "comments.reply") }</button>
 											</form>
 										}
 									</div>
@@ -207,12 +207,12 @@ templ Article(p view.Page, a view.ArticlePage) {
 				if a.CSRF != "" {
 					<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments") } class="comment-form">
 						<input type="hidden" name="_csrf" value={ a.CSRF }/>
-						<label for="cbody">Комментарий</label>
+						<label for="cbody">{ msg(ctx, "comments.body") }</label>
 						<textarea id="cbody" name="body" rows="5" maxlength="2000" required minlength="3">{ a.FormBody }</textarea>
 						if msg, ok := a.FormErrors["body"]; ok {
 							<p class="field-error">{ msg }</p>
 						}
-						<button type="submit">Отправить</button>
+						<button type="submit">{ msg(ctx, "comments.send") }</button>
 					</form>
 				}
 			</section>
@@ -230,13 +230,13 @@ func commentClass(parent int64) string {
 templ ArticleBookmarks(p view.Page, b view.ArticleBookmarks) {
 	@Layout(p) {
 		<div class="articles-page">
-			<p class="crumbs"><a href="/account">Аккаунт</a> <span>/</span> <span>Закладки</span></p>
-			<h1>Закладки статей</h1>
+			<p class="crumbs"><a href="/account">{ msg(ctx, "account.h1") }</a> <span>/</span> <span>{ msg(ctx, "articles.crumbs_bookmarks") }</span></p>
+			<h1>{ msg(ctx, "articles.bookmarks") }</h1>
 			if b.Notice != "" {
 				<p class="admin-notice" role="status">{ b.Notice }</p>
 			}
 			if len(b.Items) == 0 {
-				<p class="articles-empty">Нет сохранённых статей.</p>
+				<p class="articles-empty">{ msg(ctx, "articles.bookmarks_empty") }</p>
 			} else {
 				<ul class="articles-list">
 					for _, it := range b.Items {

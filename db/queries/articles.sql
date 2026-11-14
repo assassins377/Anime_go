@@ -2,7 +2,7 @@
 
 -- name: ListPublicArticles :many
 SELECT a.id, a.slug, a.title, a.lead, a.published_at, a.anime_id,
-       an.slug AS anime_slug, an.title AS anime_title
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
 WHERE a.status = 'published' AND a.published_at <= now()
@@ -34,7 +34,7 @@ ORDER BY an.title;
 
 -- name: GetPublicArticle :one
 SELECT a.id, a.slug, a.title, a.lead, a.body, a.published_at, a.updated_at, a.anime_id,
-       an.slug AS anime_slug, an.title AS anime_title, an.kind AS anime_kind,
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en, an.kind AS anime_kind,
        an.year AS anime_year, an.age_rating AS anime_age, an.release_status AS anime_release
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
@@ -113,7 +113,7 @@ WHERE id = $1 AND hidden_at IS NULL AND deleted_at IS NULL;
 
 -- name: AdminListArticles :many
 SELECT a.id, a.slug, a.title, a.status, a.published_at, a.updated_at,
-       an.slug AS anime_slug, an.title AS anime_title
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id
 WHERE (sqlc.arg(status)::text = '' OR a.status = sqlc.arg(status)::text)
@@ -130,7 +130,7 @@ WHERE (sqlc.arg(status)::text = '' OR a.status = sqlc.arg(status)::text)
 -- name: AdminGetArticle :one
 SELECT a.id, a.slug, a.title, a.lead, a.body, a.anime_id, a.status, a.published_at,
        a.created_at, a.updated_at, a.created_by,
-       an.slug AS anime_slug, an.title AS anime_title
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id
 WHERE a.id = $1;

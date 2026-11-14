@@ -99,7 +99,7 @@ func (q *Queries) ListAnimeRatingSummaries(ctx context.Context, ids []int64) ([]
 }
 
 const listTopRatedAnime = `-- name: ListTopRatedAnime :many
-SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status, s.votes, s.avg_score
+SELECT a.id, a.slug, a.title, a.title_en, a.kind, a.year, a.age_rating, a.release_status, s.votes, s.avg_score
 FROM (
   SELECT r.anime_id, count(*)::int AS votes, avg(r.score)::float8 AS avg_score
   FROM anime_ratings r
@@ -121,6 +121,7 @@ type ListTopRatedAnimeRow struct {
 	ID            int64
 	Slug          string
 	Title         string
+	TitleEn       string
 	Kind          AnimeKind
 	Year          int16
 	AgeRating     string
@@ -143,6 +144,7 @@ func (q *Queries) ListTopRatedAnime(ctx context.Context, arg ListTopRatedAnimePa
 			&i.ID,
 			&i.Slug,
 			&i.Title,
+			&i.TitleEn,
 			&i.Kind,
 			&i.Year,
 			&i.AgeRating,

@@ -6,28 +6,28 @@ SELECT a.id, a.slug, a.title, a.kind, a.year, a.status, a.updated_at,
        (SELECT count(*) FROM episodes e WHERE e.anime_id = a.id)::int AS episodes
 FROM anime a
 WHERE sqlc.arg(q)::text = '' OR a.title ILIKE '%' || sqlc.arg(q)::text || '%' OR a.slug ILIKE '%' || sqlc.arg(q)::text || '%'
-   OR a.alt_titles ILIKE '%' || sqlc.arg(q)::text || '%'
+   OR a.alt_titles ILIKE '%' || sqlc.arg(q)::text || '%' OR a.title_en ILIKE '%' || sqlc.arg(q)::text || '%'
 ORDER BY a.updated_at DESC, a.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: AdminCountAnime :one
 SELECT count(*)::int FROM anime a
 WHERE sqlc.arg(q)::text = '' OR a.title ILIKE '%' || sqlc.arg(q)::text || '%' OR a.slug ILIKE '%' || sqlc.arg(q)::text || '%'
-   OR a.alt_titles ILIKE '%' || sqlc.arg(q)::text || '%';
+   OR a.alt_titles ILIKE '%' || sqlc.arg(q)::text || '%' OR a.title_en ILIKE '%' || sqlc.arg(q)::text || '%';
 
 -- Прежний ключ постера берётся из этой строки (FOR UPDATE: параллельная замена ждёт).
 -- name: AdminGetAnime :one
-SELECT id, slug, title, alt_titles, synopsis, kind, year, age_rating, release_status, status, published_at, created_at, updated_at,
+SELECT id, slug, title, title_en, alt_titles, synopsis, synopsis_en, kind, year, age_rating, release_status, status, published_at, created_at, updated_at,
        featured_rank, poster_key
 FROM anime WHERE id = $1 FOR UPDATE;
 
 -- name: AdminCreateAnime :one
-INSERT INTO anime (slug, title, synopsis, kind, year, age_rating, release_status, alt_titles)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO anime (slug, title, synopsis, kind, year, age_rating, release_status, alt_titles, title_en, synopsis_en)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id;
 
 -- name: AdminUpdateAnime :execrows
-UPDATE anime SET title = $2, synopsis = $3, kind = $4, year = $5, age_rating = $6, release_status = $7, alt_titles = $8, updated_at = now()
+UPDATE anime SET title = $2, synopsis = $3, kind = $4, year = $5, age_rating = $6, release_status = $7, alt_titles = $8, title_en = $9, synopsis_en = $10, updated_at = now()
 WHERE id = $1;
 
 -- name: AdminSetAnimeStatus :execrows

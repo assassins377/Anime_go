@@ -57,11 +57,13 @@ var samples = map[string][]sample{
 	"GET /sitemap.xml": {{"/sitemap.xml", 200, "static"}},
 	"GET /feedback":    {{"/feedback", 200, "static"}},
 	"POST /feedback":   {}, // CSRF, лимит и приём — internal/server/feedback_test.go
+	"GET /lang":        {{"/lang", http.StatusSeeOther, "static"}, {"/lang?lang=en&next=/catalog", http.StatusSeeOther, "static"}},
+	"POST /lang":       {}, // cookie и SafeNext — internal/server/i18n_test.go
 }
 
 const root = "../../../"
 
-var exempt = map[string]bool{"/livez": true, "/readyz": true, "/age": true, "/help": true, "/privacy": true, "/terms": true, "/robots.txt": true, "/sitemap.xml": true}
+var exempt = map[string]bool{"/livez": true, "/readyz": true, "/age": true, "/lang": true, "/help": true, "/privacy": true, "/terms": true, "/robots.txt": true, "/sitemap.xml": true}
 
 // Элементы выше текущего среза (матрица 1.3) и признаки черновиков, которых не должно быть ни на одной странице.
 // Состав зависит от включённых флагов в config/flags.yaml (исключения ADR 0032/0033).

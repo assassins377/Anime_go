@@ -95,7 +95,8 @@ func TestSearchPlansUseTrigramIndex(t *testing.T) {
 	}
 	for _, q := range []string{"во", "абв", "Провожающая", "100"} {
 		var plan []string
-		// То же условие, что в CountCatalog/ListCatalog: название или «Другие названия» (00012).
+		// Индексы названия и «Других названий» (00012). title_en (00030) проверяется отдельно:
+		// при пустых title_en планировщик может не открывать anime_pub_title_en_trgm_idx.
 		r, err := tx.Query(ctx, `EXPLAIN (COSTS OFF) SELECT count(*) FROM anime a WHERE a.status = 'published'
 			AND (a.title ILIKE $1 OR (E'\n' || a.alt_titles) ILIKE $2)`, catalog.SearchPattern(q), catalog.AltSearchPattern(q))
 		if err != nil {
@@ -112,5 +113,26 @@ func TestSearchPlansUseTrigramIndex(t *testing.T) {
 			t.Errorf("q=%q (%s): план без GIN-индекса:\n%s", q, catalog.SearchPattern(q), p)
 		}
 		t.Logf("q=%q pattern=%q\n%s", q, catalog.SearchPattern(q), p)
+	}
+}
+
+// Поиск находит тайтл по необязательному английскому названию (00030).
+func TestSearchFindsTitleEn(t *testing.T) {
+	ctx := context.Background()
+	pool := seededPool(t)
+	tag, err := pool.Exec(ctx, `UPDATE anime SET title_en = 'Moonlit Harbor' WHERE id = (SELECT id FROM anime WHERE status = 'published' ORDER BY id LIMIT 1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag.RowsAffected() != 1 {
+		t.Fatal("нет опубликованного тайтла для title_en")
+	}
+	svc := catalog.Service{Q: db.New(pool)}
+	l, err := svc.List(ctx, catalog.Query{Q: "Moonlit", Sort: "title", Page: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Total == 0 || len(l.Cards) == 0 {
+		t.Fatalf("поиск по title_en пуст: total=%d cards=%d", l.Total, len(l.Cards))
 	}
 }

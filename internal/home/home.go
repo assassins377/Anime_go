@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"goanime/internal/db"
+	"goanime/internal/i18n"
 	"goanime/internal/rating"
 	"goanime/web/view"
 )
@@ -36,14 +37,14 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 			d = e.PublishedAt.Time.Format("02.01.2006")
 			iso = e.PublishedAt.Time.Format("2006-01-02")
 		}
-		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: e.AnimeTitle, Number: int(e.Number), Date: d, DateISO: iso, CoverURL: view.Cover(e.AnimeID, e.AnimeSlug)})
+		h.LatestEpisodes = append(h.LatestEpisodes, view.EpisodeItem{AnimeSlug: e.AnimeSlug, AnimeTitle: i18n.Pick(ctx, e.AnimeTitle, e.AnimeTitleEn), Number: int(e.Number), Date: d, DateISO: iso, CoverURL: view.Cover(e.AnimeID, e.AnimeSlug)})
 	}
 	fs, err := s.Q.ListFeaturedAnime(ctx, featured)
 	if err != nil {
 		return h, fmt.Errorf("featured: %w", err)
 	}
 	for _, a := range fs {
-		c := card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus))
+		c := card(ctx, a.ID, a.Slug, a.Title, a.TitleEn, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus))
 		if a.FeaturedRank.Valid && a.FeaturedRank.Int16 == 1 {
 			c.Badge = "ТОП-1"
 		}
@@ -54,7 +55,7 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 		return h, fmt.Errorf("new in catalog: %w", err)
 	}
 	for _, a := range ns {
-		h.NewInCatalog = append(h.NewInCatalog, card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus)))
+		h.NewInCatalog = append(h.NewInCatalog, card(ctx, a.ID, a.Slug, a.Title, a.TitleEn, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus)))
 	}
 	if s.Ratings {
 		top, err := s.Q.ListTopRatedAnime(ctx, db.ListTopRatedAnimeParams{MinVotes: rating.MinTop, Lim: rating.TopLimit})
@@ -62,7 +63,7 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 			return h, fmt.Errorf("top rated: %w", err)
 		}
 		for _, a := range top {
-			c := card(a.ID, a.Slug, a.Title, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus))
+			c := card(ctx, a.ID, a.Slug, a.Title, a.TitleEn, string(a.Kind), a.Year, a.AgeRating, string(a.ReleaseStatus))
 			sum := rating.Summary{Votes: int(a.Votes), Avg: a.AvgScore}
 			c.Score, c.Votes = sum.Score(), sum.Votes
 			h.TopRated = append(h.TopRated, c)
@@ -91,12 +92,12 @@ func (s Service) Load(ctx context.Context) (view.Home, error) {
 		return h, fmt.Errorf("kinds: %w", err)
 	}
 	for _, k := range ks {
-		h.Kinds = append(h.Kinds, view.Facet{Label: view.KindLabel(string(k.Kind)), URL: "/catalog?kind=" + string(k.Kind), Count: int(k.AnimeCount)})
+		h.Kinds = append(h.Kinds, view.Facet{Label: view.KindLabel(ctx, string(k.Kind)), URL: "/catalog?kind=" + string(k.Kind), Count: int(k.AnimeCount)})
 	}
 	return h, nil
 }
 
-func card(id int64, slug, title, kind string, year int16, age, release string) view.Card {
-	return view.Card{ID: id, Slug: slug, Title: title, KindLabel: view.KindLabel(kind), Year: int(year), AgeRating: age,
-		Status: release, StatusLabel: view.ReleaseLabel(release), CoverURL: view.Cover(id, slug)}
+func card(ctx context.Context, id int64, slug, title, titleEn, kind string, year int16, age, release string) view.Card {
+	return view.Card{ID: id, Slug: slug, Title: i18n.Pick(ctx, title, titleEn), KindLabel: view.KindLabel(ctx, kind), Year: int(year), AgeRating: age,
+		Status: release, StatusLabel: view.ReleaseLabel(ctx, release), CoverURL: view.Cover(id, slug)}
 }

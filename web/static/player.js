@@ -2,6 +2,33 @@
 // Без автозапуска и без перехода к следующей серии: соседние серии — обычные ссылки на странице.
 (function () {
   'use strict';
+  var lang = (document.documentElement.lang || 'ru').toLowerCase();
+  var L = {
+    off: 'Выкл.',
+    track: 'Дорожка ',
+    resume: 'Продолжаем с ',
+    auto: 'Авто',
+    expired: 'Сессия истекла — войдите снова.',
+    fail: 'Не удалось воспроизвести видео.',
+    unsupported: 'Браузер не поддерживает воспроизведение этого видео.'
+  };
+  if (lang === 'en') {
+    L = {
+      off: 'Off',
+      track: 'Track ',
+      resume: 'Resuming at ',
+      auto: 'Auto',
+      expired: 'Session expired — please sign in again.',
+      fail: 'The video could not be played.',
+      unsupported: 'This browser cannot play this video.'
+    };
+  }
+  var trackEn = { 'Русский': 'Russian', 'Японский': 'Japanese', 'Английский': 'English', 'Китайский': 'Chinese', 'Корейский': 'Korean' };
+  function trackName(n, i) {
+    if (!n) return L.track + (i + 1);
+    if (lang === 'en' && trackEn[n]) return trackEn[n];
+    return n;
+  }
   var box = document.querySelector('[data-hls-player]');
   if (!box) return;
   var video = box.querySelector('video');
@@ -22,8 +49,8 @@
   }
   function fill(wrap, sel, tracks, current, off) {
     sel.textContent = '';
-    if (off) option(-1, 'Выкл.', sel);
-    tracks.forEach(function (t, i) { option(i, t.name || ('Дорожка ' + (i + 1)), sel); });
+    if (off) option(-1, L.off, sel);
+    tracks.forEach(function (t, i) { option(i, trackName(t.name, i), sel); });
     sel.value = String(current);
     wrap.hidden = tracks.length < (off ? 1 : 2);
   }
@@ -41,7 +68,7 @@
       video.removeEventListener('loadedmetadata', once);
       if (!video.duration || resume < video.duration - 5) {
         video.currentTime = resume;
-        say('Продолжаем с ' + clock(resume) + '.');
+        say(L.resume + clock(resume) + '.');
         if (restart) {
           restart.hidden = false;
           restart.addEventListener('click', function () { video.currentTime = 0; restart.hidden = true; say(''); });
@@ -71,7 +98,7 @@
     var retries = 0;
     hls.on(Hls.Events.MANIFEST_PARSED, function () {
       quality.textContent = '';
-      option(-1, 'Авто');
+      option(-1, L.auto);
       hls.levels.forEach(function (l, i) { option(i, l.height + 'p'); });
       quality.disabled = false;
       say('');
@@ -91,10 +118,10 @@
     hls.on(Hls.Events.ERROR, function (_, d) {
       if (!d.fatal) return;
       var code = d.response && d.response.code;
-      if (code === 403) { say('Сессия истекла — войдите снова.'); hls.destroy(); return; }
+      if (code === 403) { say(L.expired); hls.destroy(); return; }
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR && code !== 404 && retries++ < 2) { hls.startLoad(); return; }
       if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries++ < 2) { hls.recoverMediaError(); return; }
-      say('Не удалось воспроизвести видео.');
+      say(L.fail);
       hls.destroy();
     });
     hls.loadSource(src);
@@ -104,6 +131,6 @@
     quality.hidden = true; // дорожки звука и субтитров — в меню самого Safari
     say('');
   } else {
-    say('Браузер не поддерживает воспроизведение этого видео.');
+    say(L.unsupported);
   }
 })();

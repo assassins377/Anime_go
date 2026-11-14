@@ -328,6 +328,8 @@ type Anime struct {
 	ReleaseStatus ReleaseStatus
 	PosterKey     pgtype.Text
 	AltTitles     string
+	TitleEn       string
+	SynopsisEn    string
 }
 
 type AnimeGenre struct {

@@ -135,7 +135,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 				When:    it.Updated.UTC().Format("02.01.2006 15:04"),
 			})
 		}
-		pg := view.Page{Title: "История просмотра", Flags: vf, Viewer: displayName(s)}
+		pg := view.Page{Title: lt(c, "page.history"), Flags: vf, Viewer: displayName(c, s)}
 		return render(c, http.StatusOK, templates.HistoryPage(pg, hp))
 	}
 	e.GET("/account/history", func(c *echo.Context) error {
@@ -145,7 +145,7 @@ func registerProgress(e *echo.Echo, vf view.Flags, d Deps, mw []echo.MiddlewareF
 		}
 		notice := ""
 		if c.QueryParam("ok") == "cleared" {
-			notice = "История очищена."
+			notice = lt(c, "notice.history_cleared")
 		}
 		return show(c, s, notice)
 	}, mw...)

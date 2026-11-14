@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/i18n"
 	"goanime/internal/rating"
 	"goanime/web/view"
 )
@@ -66,8 +67,8 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 		return l, fmt.Errorf("list catalog: %w", err)
 	}
 	for _, a := range rows {
-		l.Cards = append(l.Cards, view.Card{ID: a.ID, Slug: a.Slug, Title: a.Title, KindLabel: view.KindLabel(string(a.Kind)),
-			Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)})
+		l.Cards = append(l.Cards, view.Card{ID: a.ID, Slug: a.Slug, Title: i18n.Pick(ctx, a.Title, a.TitleEn), KindLabel: view.KindLabel(ctx, string(a.Kind)),
+			Year: int(a.Year), AgeRating: a.AgeRating, Status: string(a.ReleaseStatus), StatusLabel: view.ReleaseLabel(ctx, string(a.ReleaseStatus)), CoverURL: view.Cover(a.ID, a.Slug)})
 	}
 	l.Total = int(total)
 	if s.Ratings {

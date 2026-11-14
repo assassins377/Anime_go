@@ -22,7 +22,7 @@ const (
 )
 
 // Пути вне барьера: служебные, статика, сама форма и юридические страницы.
-var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/help", "/privacy", "/terms", "/robots.txt", "/sitemap.xml",
+var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/lang", "/help", "/privacy", "/terms", "/robots.txt", "/sitemap.xml",
 	// Ссылки из писем: только переносят токен в cookie и отправляют на форму (она уже за барьером).
 	"/account/invite", "/account/reset", "/account/confirm"}
 
@@ -88,7 +88,7 @@ func registerAge(e *echo.Echo, vf view.Flags, secure bool) {
 	show := func(c *echo.Context, nextURL string) error {
 		tok, _ := c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
 		c.Response().Header().Set("Cache-Control", "no-store")
-		return render(c, http.StatusOK, templates.Age(view.Page{Title: "Подтверждение возраста", Flags: vf, Description: "Hentaiplus — каталог аниме для взрослых. Вход только для лиц старше 18 лет: подтвердите возраст, чтобы продолжить."}, view.AgePage{Next: nextURL, CSRF: tok}))
+		return render(c, http.StatusOK, templates.Age(view.Page{Title: lt(c, "page.age"), Flags: vf, Description: lt(c, "meta.age")}, view.AgePage{Next: nextURL, CSRF: tok}))
 	}
 	e.GET("/age", func(c *echo.Context) error {
 		return show(c, SafeNext(c.QueryParam("next")))

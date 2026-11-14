@@ -8,17 +8,17 @@ import (
 
 templ Home(p view.Page, h view.Home) {
 	@Layout(p) {
-		<h1 class="sr">Hentaiplus — каталог аниме 18+</h1>
+		<h1 class="sr">{ msg(ctx, "home.h1") }</h1>
 		<div class="home-grid">
 			<div class="home-main">
 				if len(h.Continue) > 0 {
 					<section class="block" id="continue" aria-labelledby="continue-h">
 						<div class="block-head">
 							<div>
-								<h2 id="continue-h">Продолжить просмотр</h2>
-								<p class="block-sub">Серии, на которых вы остановились.</p>
+								<h2 id="continue-h">{ msg(ctx, "home.continue") }</h2>
+								<p class="block-sub">{ msg(ctx, "home.continue_sub") }</p>
 							</div>
-							<a class="all-link" href="/account/history">Вся история</a>
+							<a class="all-link" href="/account/history">{ msg(ctx, "home.continue_all") }</a>
 						</div>
 						<ol class="cards ep-cards continue-cards">
 							for _, e := range h.Continue {
@@ -27,12 +27,12 @@ templ Home(p view.Page, h view.Home) {
 										<img src={ e.CoverURL } alt="" width="200" height="300" loading="lazy"/>
 										<progress class="history-bar continue-bar" max="100" value={ strconv.Itoa(e.Percent) }>{ strconv.Itoa(e.Percent) }%</progress>
 										<strong class="card-title" title={ e.AnimeTitle }>{ e.AnimeTitle }</strong>
-										<small>серия { strconv.Itoa(e.Number) }</small>
+										<small>{ msg(ctx, "home.ep_card_continue", e.Number) }</small>
 									</a>
 									if h.CSRF != "" && e.EpisodeID > 0 {
 										<form method="post" action={ templ.SafeURL(e.HideURL()) } class="continue-hide">
 											<input type="hidden" name="_csrf" value={ h.CSRF }/>
-											<button type="submit" aria-label={ e.HideLabel() }>Убрать</button>
+											<button type="submit" aria-label={ e.HideLabel(ctx) }>{ msg(ctx, "home.hide") }</button>
 										</form>
 									}
 								</li>
@@ -41,9 +41,9 @@ templ Home(p view.Page, h view.Home) {
 					</section>
 				}
 				<section class="block" aria-labelledby="latest-h">
-					@blockHead("latest-h", "Последние серии", "Недавно опубликованные серии.", false)
+					@blockHead("latest-h", msg(ctx, "home.latest"), msg(ctx, "home.latest_sub"), false)
 					if len(h.LatestEpisodes) == 0 {
-						<p class="empty">Пока нет опубликованных серий.</p>
+						<p class="empty">{ msg(ctx, "home.no_episodes") }</p>
 					} else {
 						<ol class="cards ep-cards">
 							for _, e := range h.LatestEpisodes {
@@ -51,7 +51,7 @@ templ Home(p view.Page, h view.Home) {
 									<a href={ templ.SafeURL(e.URL()) }>
 										<img src={ e.CoverURL } alt="" width="200" height="300" loading="lazy"/>
 										<strong class="card-title" title={ e.AnimeTitle }>{ e.AnimeTitle }</strong>
-										<small>{ strconv.Itoa(e.Number) } серия · <time datetime={ e.DateISO }>{ e.Date }</time></small>
+										<small>{ msg(ctx, "home.ep_card", e.Number) } · <time datetime={ e.DateISO }>{ e.Date }</time></small>
 									</a>
 								</li>
 							}
@@ -60,7 +60,7 @@ templ Home(p view.Page, h view.Home) {
 				</section>
 				if len(h.Featured) > 0 {
 					<section class="block" aria-labelledby="featured-h">
-						@blockHead("featured-h", "Подборка", "Тайтлы, выбранные редакцией.", true)
+						@blockHead("featured-h", msg(ctx, "home.featured"), msg(ctx, "home.featured_sub"), true)
 						@cards(h.Featured)
 					</section>
 				}
@@ -68,27 +68,27 @@ templ Home(p view.Page, h view.Home) {
 				// (флаг выключен или нет тайтлов с достаточным числом оценок) — снова «Новые в каталоге».
 				if len(h.TopRated) > 0 {
 					<section class="block" aria-labelledby="top-h">
-						@blockHead("top-h", "Топ по оценкам", view.TopRatedSub(), true)
+						@blockHead("top-h", msg(ctx, "home.top"), view.TopRatedSub(ctx), true)
 						@cards(h.TopRated)
 					</section>
 				} else {
 					<section class="block" aria-labelledby="new-h">
-						@blockHead("new-h", "Новые в каталоге", "Недавно добавленные тайтлы.", true)
+						@blockHead("new-h", msg(ctx, "home.new"), msg(ctx, "home.new_sub"), true)
 						if len(h.NewInCatalog) == 0 {
-							<p class="empty">Каталог пока пуст.</p>
+							<p class="empty">{ msg(ctx, "home.empty_catalog") }</p>
 						} else {
 							@cards(h.NewInCatalog)
 						}
 					</section>
 				}
 			</div>
-			<aside class="sidebar" aria-label="Разделы каталога">
-				@facets("Жанры", h.Genres)
+			<aside class="sidebar" aria-label={ msg(ctx, "home.sidebar") }>
+				@facets(msg(ctx, "home.genres"), h.Genres)
 				if len(h.Years) > 0 {
 					<section class="facet">
-						<h2>Годы</h2>
+						<h2>{ msg(ctx, "home.years") }</h2>
 						// Последнее десятилетие — списком, более ранние свёрнуты (details/summary, без JS).
-						for i, g := range h.YearGroups() {
+						for i, g := range h.YearGroups(ctx) {
 							if i == 0 {
 								<h3>{ g.Label }</h3>
 								@yearList(g.Years)
@@ -101,7 +101,7 @@ templ Home(p view.Page, h view.Home) {
 						}
 					</section>
 				}
-				@facets("Тип", h.Kinds)
+				@facets(msg(ctx, "home.kinds"), h.Kinds)
 			</aside>
 		</div>
 	}
@@ -114,7 +114,7 @@ templ blockHead(id, title, sub string, all bool) {
 			<p class="block-sub">{ sub }</p>
 		</div>
 		if all {
-			<a class="all-link" href="/catalog">Все аниме →</a>
+			<a class="all-link" href="/catalog">{ msg(ctx, "home.all_anime") }</a>
 		}
 	</div>
 }
@@ -137,7 +137,7 @@ templ cards(cs []view.Card) {
 						}
 					</small>
 					if c.Score != "" {
-						<small class="card-score"><span aria-hidden="true"><span class="rating-star">★</span> { c.Score } ({ strconv.Itoa(c.Votes) })</span><span class="sr">{ c.ScoreLabel() }</span></small>
+						<small class="card-score"><span aria-hidden="true"><span class="rating-star">★</span> { c.Score } ({ strconv.Itoa(c.Votes) })</span><span class="sr">{ c.ScoreLabel(ctx) }</span></small>
 					}
 				</a>
 			</li>

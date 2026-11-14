@@ -27,7 +27,7 @@ WHERE user_id = sqlc.arg(user_id) AND episode_id = sqlc.arg(episode_id);
 -- Последние просмотры: только опубликованные серии опубликованных тайтлов (снятое не всплывает).
 -- name: ListWatchHistory :many
 SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
-       e.number AS episode_number, a.slug AS anime_slug, a.title AS anime_title
+       e.number AS episode_number, a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en
 FROM viewer_watch_progress p
 JOIN episodes e ON e.id = p.episode_id
 JOIN anime a ON a.id = e.anime_id
@@ -49,7 +49,7 @@ WHERE user_id = sqlc.arg(user_id) AND episode_id = sqlc.arg(episode_id);
 -- и та же проверка «сейчас можно смотреть», что у UpsertWatchProgress / PlayableHLS.
 -- name: ListContinueWatching :many
 SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
-       e.number AS episode_number, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
+       e.number AS episode_number, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en
 FROM viewer_watch_progress p
 JOIN episodes e ON e.id = p.episode_id
 JOIN anime a ON a.id = e.anime_id

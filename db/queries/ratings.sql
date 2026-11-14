@@ -50,7 +50,7 @@ GROUP BY r.anime_id;
 
 -- «Топ по оценкам» на главной: опубликованные тайтлы с не меньше min_votes оценками.
 -- name: ListTopRatedAnime :many
-SELECT a.id, a.slug, a.title, a.kind, a.year, a.age_rating, a.release_status, s.votes, s.avg_score
+SELECT a.id, a.slug, a.title, a.title_en, a.kind, a.year, a.age_rating, a.release_status, s.votes, s.avg_score
 FROM (
   SELECT r.anime_id, count(*)::int AS votes, avg(r.score)::float8 AS avg_score
   FROM anime_ratings r

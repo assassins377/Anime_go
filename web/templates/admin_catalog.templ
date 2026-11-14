@@ -240,12 +240,18 @@ templ AdminAnimeForm(p view.Page, f view.AdminAnimeForm) {
 			<label for="title">Название</label>
 			<input id="title" name="title" type="text" maxlength="256" required value={ f.Title }/>
 			@fieldErr(f.Errors, "title")
+			<label for="title_en">Название (EN)</label>
+			<input id="title_en" name="title_en" type="text" maxlength="256" lang="en" value={ f.TitleEn }/>
+			@fieldErr(f.Errors, "title_en")
 			<label for="alt_titles">Другие названия (по одному в строке: оригинальное, английское; по ним тоже ищут)</label>
 			<textarea id="alt_titles" name="alt_titles" rows="3" maxlength="2600">{ f.AltTitles }</textarea>
 			@fieldErr(f.Errors, "alt_titles")
 			<label for="synopsis">Описание</label>
 			<textarea id="synopsis" name="synopsis" rows="6" maxlength="5000">{ f.Synopsis }</textarea>
 			@fieldErr(f.Errors, "synopsis")
+			<label for="synopsis_en">Описание (EN)</label>
+			<textarea id="synopsis_en" name="synopsis_en" rows="6" maxlength="5000" lang="en">{ f.SynopsisEn }</textarea>
+			@fieldErr(f.Errors, "synopsis_en")
 			<div class="admin-grid">
 				<div>
 					@selectField("kind", "Тип", f.Kinds, f.Kind, f.Errors)

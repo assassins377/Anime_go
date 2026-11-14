@@ -81,7 +81,7 @@ func commentsFor(c *echo.Context, d Deps, ep *view.EpisodePage) {
 	h.Set("Cache-Control", "private, no-store")
 	h.Add("Vary", "Cookie")
 	if !s.Confirmed {
-		t.Error = "Подтвердите адрес электронной почты, чтобы комментировать."
+		t.Error = lt(c, "notice.confirm_to_comment")
 		ep.Comments = t
 		return
 	}
@@ -95,7 +95,7 @@ func commentsFor(c *echo.Context, d Deps, ep *view.EpisodePage) {
 			return
 		}
 		slog.Error("episode: comments", "err", err)
-		t.Error = "Комментарии сейчас недоступны."
+		t.Error = lt(c, "notice.comments_off")
 		ep.Comments = t
 		return
 	}
@@ -108,22 +108,24 @@ func commentsFor(c *echo.Context, d Deps, ep *view.EpisodePage) {
 		} else if muted {
 			thread.CanPost = false
 			thread.Muted = true
-			thread.MutedText = "Вам временно нельзя оставлять комментарии."
+			thread.MutedText = lt(c, "notice.muted_temp")
 		}
 	}
 	if q := c.QueryParam("ok"); q != "" {
-		thread.Notice = commentNotices[q]
+		if key, ok := commentNotices[q]; ok {
+			thread.Notice = lt(c, key)
+		}
 	}
 	ep.Comments = thread
 }
 
 var commentNotices = map[string]string{
-	"added":    "Комментарий опубликован.",
-	"edited":   "Комментарий изменён.",
-	"deleted":  "Комментарий удалён.",
-	"reported": "Жалоба отправлена.",
-	"dup":      "Вы уже жаловались на этот комментарий.",
-	"muted":    "Вам сейчас нельзя оставлять комментарии.",
+	"added":    "notice.comment_added",
+	"edited":   "notice.comment_edited",
+	"deleted":  "notice.comment_deleted",
+	"reported": "notice.report_ok",
+	"dup":      "notice.report_dup",
+	"muted":    "notice.muted",
 }
 
 func registerEpisodeComments(e *echo.Echo, vf view.Flags, d Deps) {
@@ -314,9 +316,9 @@ func registerViewerAppeals(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middle
 		}
 		f := view.AppealForm{CSRF: csrfTok(c), Sanction: n, Notice: c.QueryParam("ok")}
 		if !n.CanAppeal {
-			f.Error = "Апелляция по этому ограничению уже подана."
+			f.Error = lt(c, "error.appeal_exists")
 		}
-		return render(c, http.StatusOK, templates.AccountAppeal(page("Апелляция"), f))
+		return render(c, http.StatusOK, templates.AccountAppeal(page(lt(c, "page.appeal")), f))
 	}, mw...)
 	e.POST("/account/appeals/:id", func(c *echo.Context) error {
 		s, ok := viewerSession(c, d)
@@ -350,7 +352,7 @@ func registerViewerAppeals(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middle
 				}
 			}
 			f := view.AppealForm{CSRF: csrfTok(c), Sanction: n, Body: c.FormValue("body"), FormErrors: inv}
-			return render(c, http.StatusUnprocessableEntity, templates.AccountAppeal(page("Апелляция"), f))
+			return render(c, http.StatusUnprocessableEntity, templates.AccountAppeal(page(lt(c, "page.appeal")), f))
 		}
 		if err != nil {
 			return err

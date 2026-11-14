@@ -230,7 +230,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		if err != nil {
 			return view.AdminAnimeForm{}, notFound(err)
 		}
-		f := view.AdminAnimeForm{ID: a.ID, Slug: a.Slug, Title: a.Title, AltTitles: a.AltTitles, Synopsis: a.Synopsis, Kind: string(a.Kind), Year: strconv.Itoa(int(a.Year)),
+		f := view.AdminAnimeForm{ID: a.ID, Slug: a.Slug, Title: a.Title, TitleEn: a.TitleEn, AltTitles: a.AltTitles, Synopsis: a.Synopsis, SynopsisEn: a.SynopsisEn, Kind: string(a.Kind), Year: strconv.Itoa(int(a.Year)),
 			AgeRating: a.AgeRating, Release: string(a.ReleaseStatus), Published: a.Status == db.ContentStatusPublished, PublicURL: "/anime/" + a.Slug, NewNumber: "1"}
 		maxN := 0
 		for _, e := range eps {
@@ -270,11 +270,11 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return f, nil
 	}
 	input := func(c *echo.Context) manage.AnimeInput {
-		return manage.AnimeInput{Slug: c.FormValue("slug"), Title: c.FormValue("title"), AltTitles: c.FormValue("alt_titles"), Synopsis: c.FormValue("synopsis"),
+		return manage.AnimeInput{Slug: c.FormValue("slug"), Title: c.FormValue("title"), TitleEn: c.FormValue("title_en"), AltTitles: c.FormValue("alt_titles"), Synopsis: c.FormValue("synopsis"), SynopsisEn: c.FormValue("synopsis_en"),
 			Kind: c.FormValue("kind"), Year: c.FormValue("year"), AgeRating: c.FormValue("age_rating"), ReleaseStatus: c.FormValue("release_status")}
 	}
 	withInput := func(f view.AdminAnimeForm, in manage.AnimeInput) view.AdminAnimeForm {
-		f.Title, f.AltTitles, f.Synopsis, f.Kind, f.Year, f.AgeRating, f.Release = in.Title, in.AltTitles, in.Synopsis, in.Kind, in.Year, in.AgeRating, in.ReleaseStatus
+		f.Title, f.TitleEn, f.AltTitles, f.Synopsis, f.SynopsisEn, f.Kind, f.Year, f.AgeRating, f.Release = in.Title, in.TitleEn, in.AltTitles, in.Synopsis, in.SynopsisEn, in.Kind, in.Year, in.AgeRating, in.ReleaseStatus
 		if f.ID == 0 {
 			f.Slug = in.Slug
 		}

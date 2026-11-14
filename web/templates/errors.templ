@@ -7,7 +7,7 @@ templ Error(p view.Page, code int, message string) {
 		<section class="error-page">
 			<h1>{ p.Title }</h1>
 			<p>{ message }</p>
-			<p><a href="/">На главную</a></p>
+			<p><a href="/">{ msg(ctx, "err.home") }</a></p>
 		</section>
 	}
 }

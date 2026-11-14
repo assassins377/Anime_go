@@ -24,8 +24,11 @@ flags:
     exception_until: "2027-02-11"
   i18n_en:
     level: L4
-    default: false
-    element: "Выбор языка"
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0039.
+    default: true
+    element: "Выбор языка (переключатель RU/EN, cookie, без префикса /en/)"
+    exception: docs/adr/0039-i18n-en-flag-exception.md
+    exception_until: "2027-02-11"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

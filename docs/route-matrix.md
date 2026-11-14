@@ -185,7 +185,8 @@
 | `/admin/appeals/{id}/approve` | POST | сессия с MFA; `CapModeration`; CSRF; удовлетворить и снять санкцию; модератор не решает свою; журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
 | `/admin/appeals/{id}/reject` | POST | сессия с MFA; `CapModeration`; CSRF; отклонить с заметкой; журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
 | `/top` | GET | все | — | `ratings` | L4 | скрыт |
-| `/en*` | GET | все | — | `i18n_en` | L4 | скрыт |
+| `/lang` | GET | все (в т.ч. без возрастного cookie): ставит cookie `lang` (`ru`/`en`) и перенаправляет на локальный `next` (ADR 0038). Без флага `i18n_en` cookie не ставится, ответ всегда ведёт себя как русский. `noindex`, `no-store`, `Vary: Cookie`. Префикса `/en/` нет. | — | `i18n_en` | L4 | есть |
+| `/lang` | POST | то же, что GET `/lang` (форма переключателя языка). | — | `i18n_en` | L4 | есть |
 
 Статусы: `есть` — зарегистрирован; `staging` — L2, регистрируется только при `APP_ADMIN=true` (закрытый staging, ADR 0005; при включённом флаге `auth_ui` в шапке кнопка «Войти», иначе вход по прямой ссылке `/account/login`); `план` — L1, ещё не реализован; `скрыт` — уровень выше текущего или флаг выключен, регистрировать нельзя.
 

@@ -15,6 +15,7 @@ import (
 
 	"goanime/internal/comment"
 	"goanime/internal/db"
+	"goanime/internal/i18n"
 	"goanime/internal/manage"
 	"goanime/web/view"
 )
@@ -82,7 +83,7 @@ func (s Service) Active(ctx context.Context, viewerID int64) ([]view.SanctionNot
 	}
 	var out []view.SanctionNotice
 	for _, r := range rows {
-		n := noticeFrom(r.ID, r.Kind, r.Reason, r.StartsAt.Time, r.EndsAt)
+		n := noticeFrom(ctx, r.ID, r.Kind, r.Reason, r.StartsAt.Time, r.EndsAt)
 		n.AppealURL = fmt.Sprintf("/account/appeals/%d", r.ID)
 		if _, err := s.q().GetSanctionAppealBySanction(ctx, r.ID); err == nil {
 			n.CanAppeal = false
@@ -438,13 +439,16 @@ func (s Service) ListEpisodeComments(ctx context.Context, filter string, before 
 	return s.q().AdminListEpisodeComments(ctx, db.AdminListEpisodeCommentsParams{Filter: filter, Before: before, Lim: int32(manage.PageSize)})
 }
 
-func noticeFrom(id int64, kind, reason string, start time.Time, ends pgtype.Timestamptz) view.SanctionNotice {
-	n := view.SanctionNotice{ID: id, Kind: kind, KindLabel: KindLabel(kind), Reason: reason, Since: comment.FormatDate(start)}
+func noticeFrom(ctx context.Context, id int64, kind, reason string, start time.Time, ends pgtype.Timestamptz) view.SanctionNotice {
+	n := view.SanctionNotice{ID: id, Kind: kind, KindLabel: i18n.T(ctx, "sanction.kind."+kind), Reason: reason, Since: comment.FormatDate(start)}
+	if n.KindLabel == "sanction.kind."+kind {
+		n.KindLabel = KindLabel(kind)
+	}
 	if ends.Valid {
 		n.Until = ends.Time
 		n.UntilText = FormatUntil(ends.Time)
 	} else {
-		n.UntilText = "бессрочно"
+		n.UntilText = i18n.T(ctx, "sanction.indefinite")
 	}
 	return n
 }

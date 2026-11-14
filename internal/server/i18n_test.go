@@ -1,0 +1,167 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"goanime/internal/flags"
+	"goanime/internal/i18n"
+)
+
+var i18nOnFlags = flags.File{CurrentLevel: "L1", Flags: map[string]flags.Flag{
+	"i18n_en": {Level: "L4", Default: true, Exception: "docs/adr/0039-i18n-en-flag-exception.md", ExceptionUntil: "2027-02-11"},
+}}
+
+func reqLang(t *testing.T, d Deps, method, path, lang string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := Adult(httptest.NewRequest(method, path, nil))
+	if lang != "" {
+		r.AddCookie(&http.Cookie{Name: i18n.CookieName, Value: lang})
+	}
+	rec := httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	return rec
+}
+
+func TestI18nDefaultRussian(t *testing.T) {
+	d := deps()
+	d.Flags = i18nOnFlags
+	rec := reqLang(t, d, http.MethodGet, "/", "")
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, `<html lang="ru">`) {
+		t.Fatalf("default lang: %d %s", rec.Code, b[:min(400, len(b))])
+	}
+	if !strings.Contains(strings.Join(rec.Header().Values("Vary"), ","), "Cookie") {
+		t.Errorf("нет Vary: Cookie: %v", rec.Header().Values("Vary"))
+	}
+	if !strings.Contains(b, "Каталог") {
+		t.Error("нет русской навигации")
+	}
+}
+
+func TestI18nEnglishCookie(t *testing.T) {
+	d := deps()
+	d.Flags = i18nOnFlags
+	rec := reqLang(t, d, http.MethodGet, "/", "en")
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, `<html lang="en">`) {
+		t.Fatalf("en lang: %d", rec.Code)
+	}
+	if strings.Contains(b, `<html lang="ru">`) {
+		t.Error("остался lang=ru")
+	}
+	for _, w := range []string{"Catalog", "Genres", "Help", "Privacy"} {
+		if !strings.Contains(b, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	if !strings.Contains(strings.Join(rec.Header().Values("Vary"), ","), "Cookie") {
+		t.Errorf("нет Vary: Cookie: %v", rec.Header().Values("Vary"))
+	}
+}
+
+func TestI18nFlagOffIgnoresCookieAndHidesSwitcher(t *testing.T) {
+	d := deps()
+	d.Flags = flags.File{CurrentLevel: "L1"}
+	rec := reqLang(t, d, http.MethodGet, "/", "en")
+	b := rec.Body.String()
+	if strings.Contains(b, `<html lang="en">`) || strings.Contains(b, `action="/lang"`) {
+		t.Fatal("при выключенном флаге язык или переключатель видны")
+	}
+	if !strings.Contains(b, `<html lang="ru">`) {
+		t.Fatal("ожидался lang=ru")
+	}
+}
+
+func TestLangPostSetsCookieAndSafeNext(t *testing.T) {
+	d := deps()
+	d.Flags = i18nOnFlags
+	form := url.Values{"lang": {"en"}, "next": {"/catalog?year=2020"}}
+	r := Adult(httptest.NewRequest(http.MethodPost, "/lang", strings.NewReader(form.Encode())))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/catalog?year=2020" {
+		t.Fatalf("redirect: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Robots-Tag") != "noindex" {
+		t.Errorf("заголовки /lang: %v", rec.Header())
+	}
+	var got *http.Cookie
+	for _, ck := range rec.Result().Cookies() {
+		if ck.Name == i18n.CookieName {
+			got = ck
+		}
+	}
+	if got == nil || got.Value != "en" || got.Path != "/" || !got.HttpOnly {
+		t.Fatalf("cookie: %+v", got)
+	}
+
+	bad := url.Values{"lang": {"en"}, "next": {"https://evil.example/"}}
+	r = Adult(httptest.NewRequest(http.MethodPost, "/lang", strings.NewReader(bad.Encode())))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	if rec.Header().Get("Location") != "/" {
+		t.Errorf("open redirect: %s", rec.Header().Get("Location"))
+	}
+
+	age := url.Values{"lang": {"en"}, "next": {"/age?next=/catalog"}}
+	r = Adult(httptest.NewRequest(http.MethodPost, "/lang", strings.NewReader(age.Encode())))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	if rec.Header().Get("Location") != "/age?next=/catalog" {
+		t.Errorf("age next: %s", rec.Header().Get("Location"))
+	}
+}
+
+func TestI18nNoindexUnchanged(t *testing.T) {
+	d := deps()
+	d.Flags = i18nOnFlags
+	rec := reqLang(t, d, http.MethodGet, "/", "en")
+	if !strings.Contains(rec.Body.String(), `content="noindex, nofollow"`) {
+		t.Fatal("главная без noindex на en")
+	}
+	help := reqLang(t, d, http.MethodGet, "/help", "en")
+	if strings.Contains(help.Body.String(), `content="noindex, nofollow"`) {
+		t.Fatal("help стал noindex на en")
+	}
+}
+
+func TestI18nAgeSwitcherAndLang(t *testing.T) {
+	d := deps()
+	d.Flags = i18nOnFlags
+	r := httptest.NewRequest(http.MethodGet, "/age", nil)
+	r.AddCookie(&http.Cookie{Name: i18n.CookieName, Value: "en"})
+	rec := httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, `<html lang="en">`) || !strings.Contains(b, `action="/lang"`) {
+		t.Fatalf("age en: %d", rec.Code)
+	}
+}
+
+func TestAdminStaysRussianWithEnglishCookie(t *testing.T) {
+	c, _ := newAdminClientWith(t, true, func(d *Deps) { d.Flags = i18nOnFlags })
+	r := httptest.NewRequest(http.MethodGet, "/login", nil)
+	r.AddCookie(&http.Cookie{Name: i18n.CookieName, Value: "en"})
+	rec := c.do(r)
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, `<html lang="ru">`) {
+		t.Fatalf("admin login lang: %d", rec.Code)
+	}
+	if strings.Contains(b, `<html lang="en">`) {
+		t.Error("админка переключилась на en")
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

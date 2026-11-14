@@ -16,45 +16,45 @@ templ fieldError(errs map[string]string, name string) {
 templ Feedback(p view.Page, f view.FeedbackForm) {
 	@Layout(p) {
 		<div class="auth-box feedback-box">
-			<h1>Обратная связь</h1>
+			<h1>{ msg(ctx, "page.feedback") }</h1>
 			if f.Ref != "" {
 				<div class="admin-notice" role="status">
-					<p>Обращение принято. Номер обращения:</p>
+					<p>{ msg(ctx, "feedback.accepted") }</p>
 					<p class="feedback-ref"><strong>{ f.Ref }</strong></p>
-					<p class="meta">Сохраните номер и укажите его, если будете писать ещё раз по этому вопросу.</p>
+					<p class="meta">{ msg(ctx, "feedback.ref") }</p>
 				</div>
-				<p class="account-links"><a href="/">На главную</a></p>
+				<p class="account-links"><a href="/">{ msg(ctx, "err.home") }</a></p>
 			} else {
-				<p class="meta">Вопрос, предложение или сообщение об ошибке.</p>
+				<p class="meta">{ msg(ctx, "feedback.lead_short") }</p>
 				if f.Error != "" {
 					<p class="auth-error" role="alert">{ f.Error }</p>
 				}
 				<form method="post" action="/feedback" class="auth-form" novalidate>
 					<input type="hidden" name="_csrf" value={ f.CSRF }/>
-					<label for="category">Категория</label>
+					<label for="category">{ msg(ctx, "feedback.category") }</label>
 					<select id="category" name="category" required>
 						for _, o := range f.Categories {
 							<option value={ o.Value } selected?={ o.Value == f.Category }>{ o.Label }</option>
 						}
 					</select>
 					@fieldError(f.Errors, "category")
-					<label for="subject">Тема</label>
+					<label for="subject">{ msg(ctx, "feedback.subject") }</label>
 					<input id="subject" name="subject" type="text" minlength="3" maxlength="120" required value={ f.Subject }/>
 					@fieldError(f.Errors, "subject")
-					<label for="body">Сообщение</label>
+					<label for="body">{ msg(ctx, "feedback.message") }</label>
 					<textarea id="body" name="body" rows="8" minlength="10" maxlength="5000" required>{ f.Body }</textarea>
 					@fieldError(f.Errors, "body")
-					<label for="email">Почта для ответа, необязательно</label>
+					<label for="email">{ msg(ctx, "feedback.email_reply") }</label>
 					<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value={ f.Email } aria-describedby="email-hint"/>
 					<p class="meta" id="email-hint">
 						if f.SignedIn {
-							Обращение будет связано с вашим аккаунтом. Адрес нигде не публикуется.
+							{ msg(ctx, "feedback.email_hint_user") }
 						} else {
-							Оставьте почту, только если ждёте ответ. Адрес нигде не публикуется.
+							{ msg(ctx, "feedback.email_hint_guest") }
 						}
 					</p>
 					@fieldError(f.Errors, "email")
-					<button type="submit">Отправить</button>
+					<button type="submit">{ msg(ctx, "feedback.send") }</button>
 				</form>
 			}
 		</div>

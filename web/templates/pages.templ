@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"context"
 	"strconv"
 	"strings"
 
@@ -9,31 +10,31 @@ import (
 
 templ Anime(p view.Page, a view.AnimePage) {
 	@Layout(p) {
-		<nav class="crumbs" aria-label="Навигационная цепочка"><a href="/">Главная</a> / <a href="/catalog">Каталог</a> / <span aria-current="page">{ a.Title }</span></nav>
+		<nav class="crumbs" aria-label={ msg(ctx, "crumbs.aria") }><a href="/">{ msg(ctx, "nav.home") }</a> / <a href="/catalog">{ msg(ctx, "nav.catalog") }</a> / <span aria-current="page">{ a.Title }</span></nav>
 		<article class="title-page">
-			<img class="title-cover" src={ a.CoverURL } alt={ "Постер «" + a.Title + "»" } width="240" height="360"/>
+			<img class="title-cover" src={ a.CoverURL } alt={ msg(ctx, "title.poster", a.Title) } width="240" height="360"/>
 			<div class="title-body">
 				<h1>{ a.Title }</h1>
 				if len(a.AltTitles) > 0 {
-					<p class="alt-titles"><span>Другие названия:</span> { strings.Join(a.AltTitles, " · ") }</p>
+					<p class="alt-titles"><span>{ msg(ctx, "title.alt") }</span> { strings.Join(a.AltTitles, " · ") }</p>
 				}
 				<dl class="facts">
-					<dt>Тип</dt>
+					<dt>{ msg(ctx, "title.type") }</dt>
 					<dd>{ a.KindLabel }</dd>
-					<dt>Год</dt>
+					<dt>{ msg(ctx, "title.year") }</dt>
 					<dd><a href={ templ.SafeURL("/years/" + strconv.Itoa(a.Year)) }>{ strconv.Itoa(a.Year) }</a></dd>
 					if a.StatusLabel != "" {
-						<dt>Статус</dt>
+						<dt>{ msg(ctx, "title.status") }</dt>
 						<dd class="release-status"><span class={ view.StatusClass(a.Status) }>{ a.StatusLabel }</span></dd>
 					}
-					<dt>Возраст</dt>
+					<dt>{ msg(ctx, "title.age") }</dt>
 					<dd><span class="age-inline" data-age={ a.AgeRating }>{ a.AgeRating }</span></dd>
 					if a.Rating.On {
-						<dt>Оценка</dt>
-						<dd><a href="#rating" class="rating-fact"><span class="rating-star" aria-hidden="true">★</span> { a.Rating.Summary.Text() }</a></dd>
+						<dt>{ msg(ctx, "title.rating") }</dt>
+						<dd><a href="#rating" class="rating-fact"><span class="rating-star" aria-hidden="true">★</span> { a.Rating.Summary.Text(ctx) }</a></dd>
 					}
 					if len(a.Studios) > 0 {
-						<dt>Студия</dt>
+						<dt>{ msg(ctx, "title.studio") }</dt>
 						<dd>
 							for i, s := range a.Studios {
 								if i > 0 {
@@ -51,25 +52,25 @@ templ Anime(p view.Page, a view.AnimePage) {
 						}
 					</p>
 				}
-				<h2>Описание</h2>
+				<h2>{ msg(ctx, "title.synopsis") }</h2>
 				if a.Synopsis != "" {
 					<p class="synopsis">{ a.Synopsis }</p>
 				} else {
-					<p class="empty">Описание пока не добавлено.</p>
+					<p class="empty">{ msg(ctx, "title.no_synopsis") }</p>
 				}
 				if a.Rating.On {
 					@ratingBlock(a.Rating)
 				}
-				<h2 id="episodes">Эпизоды</h2>
+				<h2 id="episodes">{ msg(ctx, "title.episodes") }</h2>
 				if len(a.Episodes) == 0 {
-					<p class="empty">Эпизоды пока не опубликованы.</p>
+					<p class="empty">{ msg(ctx, "title.no_episodes") }</p>
 				} else {
-					<p class="block-sub">Опубликовано серий: { strconv.Itoa(len(a.Episodes)) }</p>
+					<p class="block-sub">{ msg(ctx, "title.ep_count", len(a.Episodes)) }</p>
 					@episodeGrid(a.Episodes)
 				}
 				if len(a.Related) > 0 {
 					<section class="related" aria-labelledby="related-title">
-						<h2 id="related-title">Связанное</h2>
+						<h2 id="related-title">{ msg(ctx, "title.related") }</h2>
 						@cards(a.Related)
 					</section>
 				}
@@ -80,24 +81,24 @@ templ Anime(p view.Page, a view.AnimePage) {
 
 templ Episode(p view.Page, e view.EpisodePage) {
 	@Layout(p) {
-		<nav class="crumbs" aria-label="Навигационная цепочка"><a href="/">Главная</a> / <a href="/catalog">Каталог</a> / <a href={ templ.SafeURL("/anime/" + e.AnimeSlug) }>{ e.AnimeTitle }</a> / <span aria-current="page">{ strconv.Itoa(e.Number) } серия</span></nav>
+		<nav class="crumbs" aria-label={ msg(ctx, "crumbs.aria") }><a href="/">{ msg(ctx, "nav.home") }</a> / <a href="/catalog">{ msg(ctx, "nav.catalog") }</a> / <a href={ templ.SafeURL("/anime/" + e.AnimeSlug) }>{ e.AnimeTitle }</a> / <span aria-current="page">{ msg(ctx, "ep.n", e.Number) }</span></nav>
 		<article class="episode-page">
 			<a class="episode-cover" href={ templ.SafeURL("/anime/" + e.AnimeSlug) } tabindex="-1" aria-hidden="true"><img src={ e.CoverURL } alt="" width="160" height="240"/></a>
 			<div class="episode-body">
-				<h1>{ e.AnimeTitle }: { strconv.Itoa(e.Number) } серия</h1>
+				<h1>{ msg(ctx, "ep.heading", e.AnimeTitle, e.Number) }</h1>
 				if e.Title != "" {
 					<p class="episode-title">{ e.Title }</p>
 				}
 				if e.Date != "" {
-					<p class="meta">Опубликовано: <time>{ e.Date }</time></p>
+					<p class="meta">{ msg(ctx, "ep.published") } <time>{ e.Date }</time></p>
 				}
-				<nav class="pager" aria-label="Эпизоды">
+				<nav class="pager" aria-label={ msg(ctx, "title.episodes") }>
 					if e.Prev != "" {
-						<a href={ templ.SafeURL(e.Prev) } rel="prev">← Предыдущая</a>
+						<a href={ templ.SafeURL(e.Prev) } rel="prev">{ msg(ctx, "ep.prev") }</a>
 					}
-					<a href={ templ.SafeURL("/anime/" + e.AnimeSlug + "#episodes") }>Все серии</a>
+					<a href={ templ.SafeURL("/anime/" + e.AnimeSlug + "#episodes") }>{ msg(ctx, "ep.all") }</a>
 					if e.Next != "" {
-						<a href={ templ.SafeURL(e.Next) } rel="next">Следующая →</a>
+						<a href={ templ.SafeURL(e.Next) } rel="next">{ msg(ctx, "ep.next") }</a>
 					}
 				</nav>
 			</div>
@@ -119,25 +120,25 @@ templ player(pl view.Player) {
 					data-save={ pl.SaveURL }
 					data-resume={ strconv.Itoa(pl.Resume) }
 				}
-				aria-label="Видео"
+				aria-label={ msg(ctx, "player.video") }
 			>
 				<video controls playsinline preload="metadata" width="1280" height="720"></video>
 				<div class="player-bar">
-					<label for="player-q">Качество</label>
+					<label for="player-q">{ msg(ctx, "player.quality") }</label>
 					<select id="player-q" disabled>
-						<option>Авто</option>
+						<option>{ msg(ctx, "player.quality_auto") }</option>
 					</select>
 					<span class="player-track" data-audio hidden>
-						<label for="player-a">Звук</label>
+						<label for="player-a">{ msg(ctx, "player.audio") }</label>
 						<select id="player-a"></select>
 					</span>
 					<span class="player-track" data-subs hidden>
-						<label for="player-s">Субтитры</label>
+						<label for="player-s">{ msg(ctx, "player.subs") }</label>
 						<select id="player-s"></select>
 					</span>
-					<p class="player-status" data-status role="status">Для просмотра нужен JavaScript.</p>
+					<p class="player-status" data-status role="status">{ msg(ctx, "player.js_required") }</p>
 					if pl.Resume > 0 {
-						<button type="button" class="player-restart" data-restart hidden>С начала</button>
+						<button type="button" class="player-restart" data-restart hidden>{ msg(ctx, "player.restart") }</button>
 					}
 				</div>
 			</section>
@@ -145,15 +146,15 @@ templ player(pl view.Player) {
 			<script src={ view.PlayerJS() } defer></script>
 		case view.PlayerGuest:
 			<p class="player-note">
-				Просмотр доступен только приглашённым тестировщикам после входа.
+				{ msg(ctx, "player.guest") }
 				if pl.Login != "" {
-					<a href={ templ.SafeURL(pl.Login) }>Войти</a>
+					<a href={ templ.SafeURL(pl.Login) }>{ msg(ctx, "player.login") }</a>
 				}
 			</p>
 		case view.PlayerNotReady:
-			<p class="player-note">Видео этой серии сейчас недоступно.</p>
+			<p class="player-note">{ msg(ctx, "player.not_ready") }</p>
 		case view.PlayerOff:
-			<p class="player-note">Просмотр временно выключен.</p>
+			<p class="player-note">{ msg(ctx, "player.off_msg") }</p>
 	}
 	if pl.GeoCredit {
 		<p class="player-note meta"><a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a></p>
@@ -164,12 +165,12 @@ templ player(pl view.Player) {
 // кнопка шкалы — отправка обычной формы; «Снять оценку» — та же форма со score=0.
 templ ratingBlock(r view.RatingBlock) {
 	<section class="rating" id="rating" aria-labelledby="rating-h">
-		<h2 id="rating-h">Оценка</h2>
+		<h2 id="rating-h">{ msg(ctx, "rating.title") }</h2>
 		<p class="rating-line">
 			<span class="rating-star" aria-hidden="true">★</span>
-			<strong>{ r.Summary.Text() }</strong>
+			<strong>{ r.Summary.Text(ctx) }</strong>
 			if r.Summary.Score != "" {
-				<span class="count">из { strconv.Itoa(view.RatingMax) } · { view.VotesText(r.Summary.Votes) }</span>
+				<span class="count">{ msg(ctx, "rating.of", view.RatingMax, view.VotesText(ctx, r.Summary.Votes)) }</span>
 			}
 		</p>
 		switch r.State {
@@ -177,10 +178,10 @@ templ ratingBlock(r view.RatingBlock) {
 				<form method="post" action={ templ.SafeURL(r.Action) } class="rating-form">
 					<input type="hidden" name="_csrf" value={ r.CSRF }/>
 					<fieldset>
-						<legend>Ваша оценка</legend>
+						<legend>{ msg(ctx, "rating.yours") }</legend>
 						<div class="rating-scale">
 							for _, o := range r.Options() {
-								<button type="submit" name="score" value={ strconv.Itoa(o.Value) } class={ "rating-btn", templ.KV("on", o.On) } aria-label={ o.OptionLabel() } aria-pressed={ strconv.FormatBool(o.Mine) }>
+								<button type="submit" name="score" value={ strconv.Itoa(o.Value) } class={ "rating-btn", templ.KV("on", o.On) } aria-label={ o.OptionLabel(ctx) } aria-pressed={ strconv.FormatBool(o.Mine) }>
 									<span class="rating-btn-star" aria-hidden="true">★</span>
 									<span class="rating-btn-n">{ strconv.Itoa(o.Value) }</span>
 								</button>
@@ -188,27 +189,27 @@ templ ratingBlock(r view.RatingBlock) {
 						</div>
 					</fieldset>
 					if r.Mine > 0 {
-						<p class="rating-mine">Ваша оценка: <strong>{ strconv.Itoa(r.Mine) }</strong> из { strconv.Itoa(view.RatingMax) }.</p>
-						<button type="submit" name="score" value="0" class="rating-remove">Снять оценку</button>
+						<p class="rating-mine">{ msg(ctx, "rating.yours") }: <strong>{ strconv.Itoa(r.Mine) }</strong> { msg(ctx, "rating.out_of", view.RatingMax) }</p>
+						<button type="submit" name="score" value="0" class="rating-remove">{ msg(ctx, "rating.clear") }</button>
 					}
 				</form>
-				<p class="meta">Оценку можно изменить или снять в любой момент.</p>
+				<p class="meta">{ msg(ctx, "rating.hint") }</p>
 			case view.RatingUnavailable:
-				<p class="meta">Оценить тайтл можно, когда он доступен для просмотра.</p>
+				<p class="meta">{ msg(ctx, "rating.unavailable") }</p>
 				if r.Mine > 0 && r.CSRF != "" {
 					<form method="post" action={ templ.SafeURL(r.Action) } class="rating-form">
 						<input type="hidden" name="_csrf" value={ r.CSRF }/>
-						<p class="rating-mine">Ваша оценка: <strong>{ strconv.Itoa(r.Mine) }</strong> из { strconv.Itoa(view.RatingMax) }.</p>
-						<button type="submit" name="score" value="0" class="rating-remove">Снять оценку</button>
+						<p class="rating-mine">{ msg(ctx, "rating.yours") }: <strong>{ strconv.Itoa(r.Mine) }</strong> { msg(ctx, "rating.out_of", view.RatingMax) }</p>
+						<button type="submit" name="score" value="0" class="rating-remove">{ msg(ctx, "rating.clear") }</button>
 					</form>
 				}
 			case view.RatingUnconfirmed:
-				<p class="meta">Подтвердите адрес почты, чтобы ставить оценки.</p>
+				<p class="meta">{ msg(ctx, "rating.unconfirmed") }</p>
 			default:
 				<p class="meta">
-					Гость оценку не сохраняет.
+					{ msg(ctx, "rating.guest") }
 					if r.Login != "" {
-						<a href={ templ.SafeURL(r.Login) }>Войдите</a>, чтобы поставить, изменить или снять оценку.
+						<a href={ templ.SafeURL(r.Login) }>{ msg(ctx, "rating.login") }</a>{ msg(ctx, "rating.login_hint") }
 					}
 				</p>
 		}
@@ -219,17 +220,17 @@ templ ratingBlock(r view.RatingBlock) {
 templ episodeGrid(eps []view.EpisodeRef) {
 	<ol class="ep-grid">
 		for _, e := range eps {
-			<li><a href={ templ.SafeURL(e.URL) } aria-label={ episodeLabel(e) } title={ episodeHint(e) }>{ strconv.Itoa(e.Number) }</a></li>
+			<li><a href={ templ.SafeURL(e.URL) } aria-label={ episodeLabel(ctx, e) } title={ episodeHint(ctx, e) }>{ strconv.Itoa(e.Number) }</a></li>
 		}
 	</ol>
 }
 
 templ Genres(p view.Page, gs []view.Facet) {
 	@Layout(p) {
-		<h1>Жанры</h1>
-		<p class="block-sub">Выберите жанр, чтобы открыть подборку тайтлов.</p>
+		<h1>{ msg(ctx, "page.genres") }</h1>
+		<p class="block-sub">{ msg(ctx, "genres.lead") }</p>
 		if len(gs) == 0 {
-			<p class="empty">Жанров пока нет.</p>
+			<p class="empty">{ msg(ctx, "genres.empty") }</p>
 		} else {
 			<ul class="genre-grid">
 				for i, g := range gs {
@@ -237,7 +238,7 @@ templ Genres(p view.Page, gs []view.Facet) {
 						<a href={ templ.SafeURL(g.URL) }>
 							<img src={ view.FrameURL(i) } alt="" width="320" height="180" loading="lazy"/>
 							<strong>{ g.Label }</strong>
-							<small>Тайтлов: { strconv.Itoa(g.Count) }</small>
+							<small>{ msg(ctx, "genres.count", g.Count) }</small>
 						</a>
 					</li>
 				}
@@ -248,27 +249,28 @@ templ Genres(p view.Page, gs []view.Facet) {
 
 templ Age(p view.Page, a view.AgePage) {
 	<!DOCTYPE html>
-	<html lang="ru">
+	<html lang={ htmlLang(ctx) }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="robots" content="noindex, nofollow"/>
-			<title>Подтверждение возраста — Hentaiplus</title>
-			<meta name="description" content={ p.Desc() }/>
+			<title>{ msg(ctx, "page.age") } — Hentaiplus</title>
+			<meta name="description" content={ pageDesc(ctx, p) }/>
 			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href={ view.CSSURL() }/>
 		</head>
 		<body class="age-gate">
 			<main id="main" class="container age-box">
-				<h1>Только для совершеннолетних</h1>
-				<p>Сайт содержит материалы для лиц старше 18 лет. Подтвердите, что вам исполнилось 18 лет.</p>
+				<h1>{ msg(ctx, "age.h1") }</h1>
+				<p>{ msg(ctx, "age.body") }</p>
 				<form method="post" action="/age">
 					<input type="hidden" name="_csrf" value={ a.CSRF }/>
 					<input type="hidden" name="next" value={ a.Next }/>
-					<button type="submit" name="confirm" value="yes">Мне есть 18 лет</button>
+					<button type="submit" name="confirm" value="yes">{ msg(ctx, "age.confirm") }</button>
 				</form>
-				<p class="meta">Если вам нет 18 лет, закройте эту страницу.</p>
-				<p class="meta"><a href="/help">Помощь</a> · <a href="/privacy">Конфиденциальность</a> · <a href="/terms">Соглашение</a></p>
+				<p class="meta">{ msg(ctx, "age.leave") }</p>
+				<p class="meta"><a href="/help">{ msg(ctx, "footer.help") }</a> · <a href="/privacy">{ msg(ctx, "footer.privacy") }</a> · <a href="/terms">{ msg(ctx, "age.terms_short") }</a></p>
+				@langSwitch(p, "lang-switch--age")
 			</main>
 		</body>
 	</html>
@@ -278,37 +280,36 @@ templ Legal(p view.Page, kind string, contact string) {
 	@Layout(p) {
 		<article class="legal">
 			<h1>{ p.Title }</h1>
-			<p class="draft-banner"><strong>Черновик.</strong> Текст-заглушка, не является юридическим документом и требует юридической проверки до L3 (ADR 0001, launch gates).</p>
+			<p class="draft-banner"><strong>{ msg(ctx, "legal.draft") }</strong> { msg(ctx, "legal.draft_body") }</p>
 			switch kind {
 				case "help":
-					<p>Каталог аниме для совершеннолетних. Поиск и фильтры работают без JavaScript.</p>
-					<p>Страна для проверки территорий прав определяется по локальной базе. Определение страны: <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a>.</p>
+					<p>{ msg(ctx, "legal.help_1") }</p>
+					<p>{ msg(ctx, "legal.help_2") } <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a>.</p>
 				case "privacy":
-					<p>Сайт хранит cookie подтверждения возраста (около 30 дней) и технический cookie защиты формы. Учётных записей посетителей нет.</p>
-					<p>Веб-сервер и приложение записывают в технические журналы IP-адрес, время, запрошенную страницу и данные браузера (User-Agent) — для защиты от злоупотреблений, ограничения попыток входа и диагностики. Журналы хранятся не дольше 15 дней.</p>
-					<p>Страна зрителя для проверки территорий прав определяется по локальной базе DB-IP «IP to Country Lite» на сервере. Адрес зрителя третьим сторонам не передаётся. Источник базы: <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a> (лицензия CC BY 4.0).</p>
+					<p>{ msg(ctx, "legal.privacy_1") }</p>
+					<p>{ msg(ctx, "legal.privacy_2") }</p>
+					<p>{ msg(ctx, "legal.privacy_3") } <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a> { msg(ctx, "legal.privacy_license") }</p>
 				case "terms":
-					<p>Используя сайт, вы подтверждаете, что вам исполнилось 18 лет. Материалы размещаются владельцем сайта на основании собственных прав (ADR 0002).</p>
+					<p>{ msg(ctx, "legal.terms_1") }</p>
 			}
 			if contact != "" {
-				<p class="legal-contact">Контакт владельца сайта: <a href={ templ.SafeURL("mailto:" + contact) }>{ contact }</a></p>
+				<p class="legal-contact">{ msg(ctx, "legal.contact") } <a href={ templ.SafeURL("mailto:" + contact) }>{ contact }</a></p>
 			}
 		</article>
 	}
 }
 
 // episodeLabel — имя ссылки для экранного диктора: «3 серия: Название».
-func episodeLabel(e view.EpisodeRef) string {
-	l := strconv.Itoa(e.Number) + " серия"
+func episodeLabel(ctx context.Context, e view.EpisodeRef) string {
 	if e.Title != "" {
-		l += ": " + e.Title
+		return msg(ctx, "ep.label_named", e.Number, e.Title)
 	}
-	return l
+	return msg(ctx, "ep.label", e.Number)
 }
 
 // episodeHint — всплывающая подсказка: название и дата публикации.
-func episodeHint(e view.EpisodeRef) string {
-	h := episodeLabel(e)
+func episodeHint(ctx context.Context, e view.EpisodeRef) string {
+	h := episodeLabel(ctx, e)
 	if e.Date != "" {
 		h += " · " + e.Date
 	}

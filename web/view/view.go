@@ -2,7 +2,9 @@
 package view
 
 import (
+	"context"
 	"fmt"
+	"goanime/internal/i18n"
 	"os"
 	"regexp"
 	"strconv"
@@ -47,8 +49,8 @@ type Card struct {
 func (c Card) URL() string { return "/anime/" + c.Slug }
 
 // ScoreLabel — доступное имя оценки на карточке: «Оценка 4.3 из 5, 128 оценок».
-func (c Card) ScoreLabel() string {
-	return RatingSummary{Votes: c.Votes, Score: c.Score}.Label()
+func (c Card) ScoreLabel(ctx context.Context) string {
+	return RatingSummary{Votes: c.Votes, Score: c.Score}.Label(ctx)
 }
 
 // EpisodeItem — строка «Последние серии».
@@ -88,8 +90,8 @@ func (e ContinueItem) HideURL() string {
 }
 
 // HideLabel — доступное имя кнопки «Убрать» (название экранирует шаблон).
-func (e ContinueItem) HideLabel() string {
-	return fmt.Sprintf("Убрать «%s», серия %d", e.AnimeTitle, e.Number)
+func (e ContinueItem) HideLabel(ctx context.Context) string {
+	return i18n.T(ctx, "home.hide_label", e.AnimeTitle, e.Number)
 }
 
 type Home struct {
@@ -141,14 +143,14 @@ type YearGroup struct {
 }
 
 // YearGroups группирует h.Years (по убыванию) по десятилетиям.
-func (h Home) YearGroups() []YearGroup {
+func (h Home) YearGroups(ctx context.Context) []YearGroup {
 	var gs []YearGroup
 	for _, y := range h.Years {
 		n, err := strconv.Atoi(y.Label)
 		if err != nil {
 			continue
 		}
-		l := strconv.Itoa(n/10*10) + "-е"
+		l := i18n.T(ctx, "year.decade", n/10*10)
 		if len(gs) == 0 || gs[len(gs)-1].Label != l {
 			gs = append(gs, YearGroup{Label: l})
 		}
@@ -165,59 +167,45 @@ func FrameURL(i int) string {
 
 // StatusClass — CSS-класс статуса выхода; неизвестный код → только базовый класс.
 func StatusClass(s string) string {
-	if ReleaseLabel(s) == "" {
+	if releaseKey(s) == "" {
 		return "status"
 	}
 	return "status status--" + s
 }
 
-// ReleaseLabel переводит статус выхода (enum release_status).
-func ReleaseLabel(s string) string {
+func releaseKey(s string) string {
 	switch s {
-	case "announced":
-		return "Анонсировано"
-	case "ongoing":
-		return "Выходит"
-	case "completed":
-		return "Вышел"
-	case "paused":
-		return "Пауза"
-	case "cancelled":
-		return "Отменён"
+	case "announced", "ongoing", "completed", "paused", "cancelled":
+		return "status." + s
+	}
+	return ""
+}
+
+// ReleaseLabel переводит статус выхода (enum release_status).
+func ReleaseLabel(ctx context.Context, s string) string {
+	if k := releaseKey(s); k != "" {
+		return i18n.T(ctx, k)
 	}
 	return ""
 }
 
 // RelationLabel переводит вид связи тайтлов (enum relation_kind).
-func RelationLabel(s string) string {
+func RelationLabel(ctx context.Context, s string) string {
 	switch s {
-	case "sequel":
-		return "Сиквел"
-	case "prequel":
-		return "Приквел"
-	case "side_story":
-		return "Побочная история"
-	case "spin_off":
-		return "Спин-офф"
-	case "movie":
-		return "Фильм"
-	case "alternative":
-		return "Альтернативная версия"
+	case "sequel", "prequel", "side_story", "spin_off", "movie", "alternative":
+		return i18n.T(ctx, "rel."+s)
 	}
-	return "Другое"
+	if s == "" {
+		return i18n.T(ctx, "rel.other")
+	}
+	return i18n.T(ctx, "rel.other")
 }
 
 // KindLabel переводит тип тайтла.
-func KindLabel(kind string) string {
+func KindLabel(ctx context.Context, kind string) string {
 	switch kind {
-	case "tv":
-		return "ТВ-сериал"
-	case "movie":
-		return "Фильм"
-	case "ova":
-		return "OVA"
-	case "ona":
-		return "ONA"
+	case "tv", "movie", "ova", "ona":
+		return i18n.T(ctx, "kind."+kind)
 	}
 	return kind
 }

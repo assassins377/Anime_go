@@ -180,7 +180,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	showLogin := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
 		f.OpenReg = vf.OpenRegistration
-		return render(c, code, templates.AccountLogin(page("Вход"), f))
+		return render(c, code, templates.AccountLogin(page(lt(c, "page.login")), f))
 	}
 	e.GET("/account/login", func(c *echo.Context) error {
 		if _, ok := viewerSession(c, d); ok {
@@ -189,13 +189,13 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		f := view.AccountForm{Next: nextOf(c), OpenReg: vf.OpenRegistration}
 		switch c.QueryParam("ok") {
 		case "reset":
-			f.Notice = "Пароль изменён. Войдите с новым паролем."
+			f.Notice = lt(c, "notice.password_changed_login")
 		case "out":
-			f.Notice = "Вы вышли."
+			f.Notice = lt(c, "notice.logged_out")
 		case "outall":
-			f.Notice = "Вы вышли на всех устройствах."
+			f.Notice = lt(c, "notice.logged_out_all")
 		case "checkmail":
-			f.Notice = "Если этот адрес ещё не занят, мы отправили письмо со ссылкой подтверждения."
+			f.Notice = lt(c, "notice.confirm_mail_sent")
 		}
 		return showLogin(c, http.StatusOK, f)
 	}, mw...)
@@ -216,16 +216,16 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			return showLogin(c, http.StatusTooManyRequests, f)
 		case errors.Is(err, viewer.ErrInvalid):
 			slog.Warn("viewer login failed", "ip", ip(c))
-			f.Error = viewerFailMsg
+			f.Error = lt(c, "error.bad_login")
 			return showLogin(c, http.StatusUnauthorized, f)
 		}
 		var banned viewer.LoginBanned
 		if errors.As(err, &banned) {
-			until := "бессрочно"
+			until := lt(c, "sanction.indefinite")
 			if !banned.Until.IsZero() {
 				until = banned.Until.UTC().Format("02.01.2006 15:04 UTC")
 			}
-			f.Error = "Вход ограничен: " + banned.Reason + ". Срок: " + until + "."
+			f.Error = lt(c, "error.login_banned", banned.Reason, until)
 			return showLogin(c, http.StatusForbidden, f)
 		}
 		if err != nil {
@@ -268,7 +268,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 
 	showRegister := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
-		return render(c, code, templates.AccountRegister(page("Регистрация"), f))
+		return render(c, code, templates.AccountRegister(page(lt(c, "page.register")), f))
 	}
 	e.GET("/account/register", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
@@ -300,17 +300,17 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		if inviteOK {
 			f := view.AccountForm{Email: email}
 			if c.FormValue("adult") != "1" {
-				f.Error = "Подтвердите возраст и согласие с условиями."
+				f.Error = lt(c, "error.age_accept")
 				return showRegister(c, http.StatusUnprocessableEntity, f)
 			}
 			stok, err := v.Register(ctx, tok, c.FormValue("password"), ip(c))
 			switch {
 			case errors.Is(err, viewer.ErrThrottled):
 				throttled(c)
-				f.Error = "Слишком много попыток. Попробуйте позже."
+				f.Error = lt(c, "notice.too_many")
 				return showRegister(c, http.StatusTooManyRequests, f)
 			case errors.Is(err, viewer.ErrPassword):
-				f.Error = passwordLenMsg
+				f.Error = lt(c, "error.password_len")
 				return showRegister(c, http.StatusUnprocessableEntity, f)
 			case errors.Is(err, viewer.ErrToken):
 				return showRegister(c, http.StatusNotFound, view.AccountForm{Invalid: true})
@@ -331,23 +331,23 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			f.Email = f.Email[:254]
 		}
 		if c.FormValue("adult") != "1" {
-			f.Error = "Подтвердите возраст и согласие с условиями."
+			f.Error = lt(c, "error.age_accept")
 			return showRegister(c, http.StatusUnprocessableEntity, f)
 		}
 		stok, err := v.RegisterOpen(ctx, f.Email, c.FormValue("password"), ip(c))
 		switch {
 		case errors.Is(err, viewer.ErrThrottled):
 			throttled(c)
-			f.Error = "Слишком много попыток. Попробуйте позже."
+			f.Error = lt(c, "notice.too_many")
 			return showRegister(c, http.StatusTooManyRequests, f)
 		case errors.Is(err, viewer.ErrPassword):
-			f.Error = passwordLenMsg
+			f.Error = lt(c, "error.password_len")
 			return showRegister(c, http.StatusUnprocessableEntity, f)
 		case errors.Is(err, viewer.ErrEmail):
-			f.Error = "Неверный адрес электронной почты."
+			f.Error = lt(c, "error.bad_email")
 			return showRegister(c, http.StatusUnprocessableEntity, f)
 		case errors.Is(err, viewer.ErrMail):
-			f.Error = "Регистрация временно недоступна. Попробуйте позже или попросите приглашение."
+			f.Error = lt(c, "error.register_unavailable")
 			return showRegister(c, http.StatusServiceUnavailable, f)
 		case err != nil:
 			return err
@@ -370,11 +370,11 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		defer cancel()
 		if err := v.CheckConfirm(ctx, link(c, "c")); errors.Is(err, viewer.ErrToken) {
 			setLink(c, "", "", -1)
-			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
+			return render(c, http.StatusNotFound, templates.AccountConfirm(page(lt(c, "page.confirm")), view.AccountForm{Invalid: true}))
 		} else if err != nil {
 			return err
 		}
-		return render(c, http.StatusOK, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{CSRF: csrfTok(c)}))
+		return render(c, http.StatusOK, templates.AccountConfirm(page(lt(c, "page.confirm")), view.AccountForm{CSRF: csrfTok(c)}))
 	}, mw...)
 	e.POST("/account/email/confirm", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
@@ -383,7 +383,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		stok, err := v.ConfirmEmail(ctx, tok)
 		setLink(c, "", "", -1)
 		if errors.Is(err, viewer.ErrToken) {
-			return render(c, http.StatusNotFound, templates.AccountConfirm(page("Подтверждение"), view.AccountForm{Invalid: true}))
+			return render(c, http.StatusNotFound, templates.AccountConfirm(page(lt(c, "page.confirm")), view.AccountForm{Invalid: true}))
 		}
 		if err != nil {
 			return err
@@ -396,12 +396,12 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	}, mw...)
 	showResend := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
-		return render(c, code, templates.AccountConfirmResend(page("Подтверждение почты"), f))
+		return render(c, code, templates.AccountConfirmResend(page(lt(c, "page.confirm")), f))
 	}
 	e.GET("/account/confirm/resend", func(c *echo.Context) error {
 		f := view.AccountForm{}
 		if c.QueryParam("ok") == "sent" {
-			f.Notice = "Если аккаунт ждёт подтверждения, мы отправили письмо со ссылкой."
+			f.Notice = lt(c, "notice.reset_mail_sent")
 		}
 		return showResend(c, http.StatusOK, f)
 	}, mw...)
@@ -423,7 +423,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		err := v.RequestConfirm(ctx, c.FormValue("email"), ip(c))
 		if errors.Is(err, viewer.ErrThrottled) {
 			throttled(c)
-			return showResend(c, http.StatusTooManyRequests, view.AccountForm{Error: "Слишком много попыток. Попробуйте позже."})
+			return showResend(c, http.StatusTooManyRequests, view.AccountForm{Error: lt(c, "notice.too_many")})
 		}
 		if err != nil {
 			return err
@@ -433,7 +433,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 
 	showForgot := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
-		return render(c, code, templates.AccountForgot(page("Сброс пароля"), f))
+		return render(c, code, templates.AccountForgot(page(lt(c, "page.forgot")), f))
 	}
 	e.GET("/account/password/forgot", func(c *echo.Context) error {
 		return showForgot(c, http.StatusOK, view.AccountForm{})
@@ -444,18 +444,18 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		err := v.RequestReset(ctx, c.FormValue("email"), ip(c))
 		if errors.Is(err, viewer.ErrThrottled) {
 			throttled(c)
-			return showForgot(c, http.StatusTooManyRequests, view.AccountForm{Error: "Слишком много запросов. Попробуйте позже."})
+			return showForgot(c, http.StatusTooManyRequests, view.AccountForm{Error: lt(c, "error.too_many_requests")})
 		}
 		if err != nil {
 			return err
 		}
 		// Один ответ для любого адреса: наличие аккаунта не раскрывается.
-		return showForgot(c, http.StatusOK, view.AccountForm{Notice: "Если такой аккаунт есть, на почту придёт письмо со ссылкой. Ссылка действует час."})
+		return showForgot(c, http.StatusOK, view.AccountForm{Notice: lt(c, "notice.forgot_sent")})
 	}, mw...)
 
 	showReset := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
-		return render(c, code, templates.AccountReset(page("Новый пароль"), f))
+		return render(c, code, templates.AccountReset(page(lt(c, "page.reset")), f))
 	}
 	e.GET("/account/password/reset", func(c *echo.Context) error {
 		ctx, cancel := timeout(c)
@@ -474,9 +474,9 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		switch {
 		case errors.Is(err, viewer.ErrThrottled):
 			throttled(c)
-			return showReset(c, http.StatusTooManyRequests, view.AccountForm{Error: "Слишком много попыток. Попробуйте позже."})
+			return showReset(c, http.StatusTooManyRequests, view.AccountForm{Error: lt(c, "notice.too_many")})
 		case errors.Is(err, viewer.ErrPassword):
-			return showReset(c, http.StatusUnprocessableEntity, view.AccountForm{Error: passwordLenMsg})
+			return showReset(c, http.StatusUnprocessableEntity, view.AccountForm{Error: lt(c, "error.password_len")})
 		case errors.Is(err, viewer.ErrToken):
 			return showReset(c, http.StatusNotFound, view.AccountForm{Invalid: true})
 		case err != nil:
@@ -503,7 +503,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		for _, r := range list {
 			dev := r.Device
 			if dev == "" {
-				dev = "Неизвестное устройство"
+				dev = lt(c, "account.unknown_device")
 			}
 			h.Sessions = append(h.Sessions, view.AccountSession{ID: r.ID, Device: dev, Created: fmtTime(r.Created), LastSeen: fmtTime(r.LastSeen), Current: r.Current})
 		}
@@ -514,8 +514,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 				h.Sanctions = notices
 			}
 		}
-		pg := page("Аккаунт")
-		pg.Viewer = displayName(s)
+		pg := page(lt(c, "page.account"))
+		pg.Viewer = displayName(c, s)
 		return render(c, code, templates.AccountHomePage(pg, h))
 	}
 	e.GET("/account", func(c *echo.Context) error {
@@ -526,31 +526,31 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		h := view.AccountHome{}
 		switch c.QueryParam("ok") {
 		case "welcome":
-			h.Notice = "Аккаунт создан. Можно смотреть видео."
+			h.Notice = lt(c, "notice.created_ok")
 		case "checkmail":
-			h.Notice = "Аккаунт создан. Подтвердите адрес по ссылке из письма — без этого видео недоступно."
+			h.Notice = lt(c, "notice.created_confirm")
 		case "confirmed":
-			h.Notice = "Адрес подтверждён. Можно смотреть видео."
+			h.Notice = lt(c, "notice.confirmed")
 		case "resent":
-			h.Notice = "Если нужно, мы отправили письмо со ссылкой подтверждения ещё раз."
+			h.Notice = lt(c, "notice.confirm_resent")
 		case "password":
-			h.Notice = "Пароль изменён. Другие входы завершены."
+			h.Notice = lt(c, "notice.password_changed")
 		case "nick":
-			h.Notice = "Никнейм сохранён."
+			h.Notice = lt(c, "notice.nick_saved")
 		case "prefs":
-			h.Notice = "Настройки просмотра сохранены."
+			h.Notice = lt(c, "notice.prefs_saved")
 		case "session":
-			h.Notice = "Сеанс завершён."
+			h.Notice = lt(c, "notice.session_ended")
 		case "others":
-			h.Notice = "Остальные сеансы завершены."
+			h.Notice = lt(c, "notice.other_sessions_ended")
 		case "appeal":
-			h.Notice = "Апелляция отправлена. Решение появится здесь."
+			h.Notice = lt(c, "notice.appeal_sent")
 		}
 		switch c.QueryParam("e") {
 		case "session":
-			h.Error = "Такого сеанса нет или он уже завершён."
+			h.Error = lt(c, "error.no_session")
 		case "throttle":
-			h.Error = "Слишком много попыток. Попробуйте позже."
+			h.Error = lt(c, "notice.too_many")
 		}
 		return showHome(c, http.StatusOK, s, h)
 	}, mw...)
@@ -565,11 +565,11 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		switch {
 		case errors.Is(err, viewer.ErrThrottled):
 			throttled(c)
-			return showHome(c, http.StatusTooManyRequests, s, view.AccountHome{Error: "Слишком много попыток. Попробуйте позже."})
+			return showHome(c, http.StatusTooManyRequests, s, view.AccountHome{Error: lt(c, "notice.too_many")})
 		case errors.Is(err, viewer.ErrInvalid):
-			return showHome(c, http.StatusUnauthorized, s, view.AccountHome{Error: "Текущий пароль неверный."})
+			return showHome(c, http.StatusUnauthorized, s, view.AccountHome{Error: lt(c, "error.current_password")})
 		case errors.Is(err, viewer.ErrPassword):
-			return showHome(c, http.StatusUnprocessableEntity, s, view.AccountHome{Error: passwordLenMsg})
+			return showHome(c, http.StatusUnprocessableEntity, s, view.AccountHome{Error: lt(c, "error.password_len")})
 		case errors.Is(err, viewer.ErrNoSession):
 			setCookie(c, "", -1)
 			return c.Redirect(http.StatusSeeOther, "/account/login")
@@ -616,9 +616,9 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		_, err := v.SetNickname(ctx, token(c), in)
 		switch {
 		case errors.Is(err, viewer.ErrNickname):
-			return showHome(c, http.StatusUnprocessableEntity, s, view.AccountHome{NickInput: in, NickError: nicknameRulesMsg})
+			return showHome(c, http.StatusUnprocessableEntity, s, view.AccountHome{NickInput: in, NickError: lt(c, "error.nickname_rules")})
 		case errors.Is(err, viewer.ErrNicknameTaken):
-			return showHome(c, http.StatusConflict, s, view.AccountHome{NickInput: in, NickError: "Этот никнейм уже занят."})
+			return showHome(c, http.StatusConflict, s, view.AccountHome{NickInput: in, NickError: lt(c, "error.nick_taken")})
 		case errors.Is(err, viewer.ErrNoSession):
 			setCookie(c, "", -1)
 			return c.Redirect(http.StatusSeeOther, "/account/login")
@@ -670,14 +670,19 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	registerViewerAppeals(e, vf, d, mw, csrfTok)
 }
 
-const nicknameRulesMsg = "Никнейм: 3–24 символа — буквы (только латиница или только кириллица), цифры, «_», «-», «.»; начинается с буквы или цифры."
-
 // displayName — как показать зрителя в шапке: никнейм или «Аккаунт».
-func displayName(s viewer.Session) string {
+func adminDisplayName(s viewer.Session) string {
 	if s.Nickname != "" {
 		return s.Nickname
 	}
 	return "Аккаунт"
+}
+
+func displayName(c *echo.Context, s viewer.Session) string {
+	if s.Nickname != "" {
+		return s.Nickname
+	}
+	return lt(c, "page.account")
 }
 
 var inviteStates = map[string]string{"open": "ждёт регистрации", "used": "использовано", "revoked": "отозвано", "expired": "истекло"}
@@ -818,7 +823,7 @@ func headerViewer(d Deps) echo.MiddlewareFunc {
 				if h.Get("Cache-Control") == "" {
 					h.Set("Cache-Control", "private, no-store")
 				}
-				ctx := view.WithViewerName(c.Request().Context(), displayName(s))
+				ctx := view.WithViewerName(c.Request().Context(), adminDisplayName(s))
 				if d.Moderation != nil {
 					tctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
 					notices, err := d.Moderation.Active(tctx, s.UserID)
