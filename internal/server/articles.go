@@ -130,7 +130,7 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 			}
 			return err
 		}
-		return render(c, http.StatusOK, templates.Articles(page("Статьи", "articles"), l))
+		return render(c, http.StatusOK, templates.Articles(page(lt(c, "page.articles"), "articles"), l))
 	}, mw...)
 
 	show := func(c *echo.Context, uid int64, notice, errMsg, formBody string, formErrs map[string]string, code int) error {
@@ -160,21 +160,21 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 		notice := ""
 		switch c.QueryParam("ok") {
 		case "comment":
-			notice = "Комментарий опубликован."
+			notice = lt(c, "notice.comment_added")
 		case "edited":
-			notice = "Комментарий изменён."
+			notice = lt(c, "notice.comment_edited")
 		case "deleted":
-			notice = "Комментарий удалён."
+			notice = lt(c, "notice.comment_deleted")
 		case "reported":
-			notice = "Жалоба принята."
+			notice = lt(c, "notice.report_accepted")
 		case "dup":
-			notice = "Вы уже жаловались на этот комментарий."
+			notice = lt(c, "notice.report_dup")
 		case "muted":
-			notice = "Вам сейчас нельзя оставлять комментарии."
+			notice = lt(c, "notice.muted")
 		case "like":
-			notice = "Отметка сохранена."
+			notice = lt(c, "notice.liked")
 		case "bookmark":
-			notice = "Закладка сохранена."
+			notice = lt(c, "notice.bookmarked")
 		}
 		return show(c, uid, notice, "", "", nil, http.StatusOK)
 	}, mw...)
@@ -193,7 +193,7 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 			return show(c, uid, "", "", body, article.Invalid(cbad), http.StatusUnprocessableEntity)
 		case errors.Is(err, comment.ErrThrottled), errors.Is(err, article.ErrThrottled):
 			c.Response().Header().Set("Retry-After", "900")
-			return show(c, uid, "", "Слишком много попыток. Попробуйте позже.", body, nil, http.StatusTooManyRequests)
+			return show(c, uid, "", lt(c, "notice.too_many"), body, nil, http.StatusTooManyRequests)
 		case errors.Is(err, comment.ErrMuted):
 			return c.Redirect(http.StatusSeeOther, back(c)+"?ok=muted")
 		case errors.Is(err, comment.ErrDuplicate):
@@ -201,7 +201,7 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 		case errors.Is(err, article.ErrNotFound), errors.Is(err, comment.ErrNotFound):
 			return echo.NewHTTPError(http.StatusNotFound, "")
 		case errors.Is(err, article.ErrForbidden), errors.Is(err, article.ErrEditExpired), errors.Is(err, article.ErrParent), errors.Is(err, comment.ErrForbidden), errors.Is(err, comment.ErrEditExpired), errors.Is(err, comment.ErrParent):
-			return show(c, uid, "", articlePostMsg(err), body, nil, http.StatusForbidden)
+			return show(c, uid, "", articlePostMsg(c, err), body, nil, http.StatusForbidden)
 		case err != nil:
 			return err
 		}
@@ -217,7 +217,7 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 		if v := strings.TrimSpace(c.FormValue("parent")); v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
 			if err != nil || n < 1 {
-				return show(c, uid, "", "Нельзя ответить на этот комментарий.", c.FormValue("body"), nil, http.StatusUnprocessableEntity)
+				return show(c, uid, "", lt(c, "notice.cannot_reply"), c.FormValue("body"), nil, http.StatusUnprocessableEntity)
 			}
 			parent = n
 		}
@@ -338,9 +338,9 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		notice := ""
 		if c.QueryParam("ok") == "removed" {
-			notice = "Закладка убрана."
+			notice = lt(c, "notice.unbookmarked")
 		}
-		return render(c, http.StatusOK, templates.ArticleBookmarks(page("Закладки статей", ""), view.ArticleBookmarks{
+		return render(c, http.StatusOK, templates.ArticleBookmarks(page(lt(c, "page.bookmarks"), ""), view.ArticleBookmarks{
 			Items: items, Notice: notice, CSRF: viewerCSRFToken(c),
 		}))
 	}, acctMW...)
@@ -357,15 +357,15 @@ func articleConfirmErr(err error) error {
 	return err
 }
 
-func articlePostMsg(err error) string {
+func articlePostMsg(c *echo.Context, err error) string {
 	switch {
 	case errors.Is(err, article.ErrEditExpired):
-		return "Срок правки комментария истёк."
+		return lt(c, "notice.edit_expired")
 	case errors.Is(err, article.ErrParent):
-		return "Нельзя ответить на этот комментарий."
+		return lt(c, "notice.cannot_reply")
 	case errors.Is(err, article.ErrForbidden):
-		return "Это действие недоступно."
+		return lt(c, "notice.action_unavailable")
 	default:
-		return "Не удалось выполнить действие."
+		return lt(c, "notice.action_failed")
 	}
 }

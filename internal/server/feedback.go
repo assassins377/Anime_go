@@ -62,15 +62,22 @@ func registerFeedback(e *echo.Echo, vf view.Flags, d Deps) {
 		},
 	})
 	mw := []echo.MiddlewareFunc{noStore, sameOrigin(d.BaseURL), csrf}
-	page := view.Page{Title: "Обратная связь", Flags: vf, Description: "Вопрос, предложение или сообщение об ошибке."}
+	feedbackPage := func(c *echo.Context) view.Page {
+		return view.Page{Title: lt(c, "page.feedback"), Flags: vf, Description: lt(c, "feedback.lead_short")}
+	}
 	form := func(c *echo.Context, f view.FeedbackForm) view.FeedbackForm {
 		f.CSRF, _ = c.Get(middleware.DefaultCSRFConfig.ContextKey).(string)
-		f.Categories = optionList(feedback.Categories, feedbackCategoryLabels)
+		f.Categories = optionList(feedback.Categories, map[string]string{
+			"question":   lt(c, "feedback.cat.question"),
+			"suggestion": lt(c, "feedback.cat.suggestion"),
+			"bug":        lt(c, "feedback.cat.bug"),
+			"other":      lt(c, "feedback.cat.other"),
+		})
 		_, f.SignedIn = viewerSession(c, d)
 		return f
 	}
 	e.GET("/feedback", func(c *echo.Context) error {
-		return render(c, http.StatusOK, templates.Feedback(page, form(c, view.FeedbackForm{Category: "question"})))
+		return render(c, http.StatusOK, templates.Feedback(feedbackPage(c), form(c, view.FeedbackForm{Category: "question"})))
 	}, mw...)
 	e.POST("/feedback", func(c *echo.Context) error {
 		in := feedback.Input{Category: c.FormValue("category"), Subject: c.FormValue("subject"), Body: c.FormValue("body"), Email: c.FormValue("email")}
@@ -87,19 +94,19 @@ func registerFeedback(e *echo.Echo, vf view.Flags, d Deps) {
 		var bad feedback.Invalid
 		switch {
 		case err == nil:
-			return render(c, http.StatusOK, templates.Feedback(page, form(c, view.FeedbackForm{Ref: ref})))
+			return render(c, http.StatusOK, templates.Feedback(feedbackPage(c), form(c, view.FeedbackForm{Ref: ref})))
 		case errors.As(err, &bad):
 			f.Errors = bad
-			return render(c, http.StatusUnprocessableEntity, templates.Feedback(page, form(c, f)))
+			return render(c, http.StatusUnprocessableEntity, templates.Feedback(feedbackPage(c), form(c, f)))
 		case errors.Is(err, feedback.ErrThrottled):
 			slog.Warn("feedback throttled", "ip", ip)
 			c.Response().Header().Set("Retry-After", "900")
-			f.Error = feedbackThrottledMsg
-			return render(c, http.StatusTooManyRequests, templates.Feedback(page, form(c, f)))
+			f.Error = lt(c, "feedback.throttled")
+			return render(c, http.StatusTooManyRequests, templates.Feedback(feedbackPage(c), form(c, f)))
 		}
 		slog.Error("feedback submit", "err", err)
-		f.Error = feedbackFailMsg
-		return render(c, http.StatusServiceUnavailable, templates.Feedback(page, form(c, f)))
+		f.Error = lt(c, "feedback.fail")
+		return render(c, http.StatusServiceUnavailable, templates.Feedback(feedbackPage(c), form(c, f)))
 	}, mw...)
 }
 

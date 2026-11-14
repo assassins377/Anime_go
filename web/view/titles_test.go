@@ -1,6 +1,7 @@
 package view
 
 import (
+	"context"
 	"slices"
 	"testing"
 )
@@ -27,7 +28,7 @@ func TestSplitAltTitles(t *testing.T) {
 
 func TestYearGroupsCount(t *testing.T) {
 	h := Home{Years: []Facet{{Label: "2026", Count: 2}, {Label: "2021", Count: 1}, {Label: "2019", Count: 4}, {Label: "2011", Count: 3}, {Label: "1998", Count: 1}}}
-	gs := h.YearGroups()
+	gs := h.YearGroups(context.Background())
 	if len(gs) != 3 || gs[0].Label != "2020-е" || gs[0].Count != 3 || gs[1].Count != 7 || len(gs[1].Years) != 2 || gs[2].Label != "1990-е" {
 		t.Fatalf("YearGroups = %+v", gs)
 	}

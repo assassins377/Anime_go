@@ -84,28 +84,30 @@ type AdminEpisodeRow struct {
 
 // AdminAnimeForm — /admin/anime/new и /admin/anime/{id}.
 type AdminAnimeForm struct {
-	Bar       AdminBar
-	Notice    string
-	Error     string // общая ошибка (конфликт, неверный код подтверждения)
-	ID        int64  // 0 — новый тайтл
-	Slug      string
-	Title     string
-	AltTitles string // по одному в строке
-	Synopsis  string
-	Kind      string
-	Year      string
-	AgeRating string
-	Release   string
-	Errors    map[string]string
-	Published bool
-	PublicURL string // адрес на сайте (для опубликованного)
-	Kinds     []Option
-	Ratings   []Option
-	Releases  []Option
-	Episodes  []AdminEpisodeRow
-	NewNumber string // предлагаемый номер следующего эпизода
-	EpErrors  map[string]string
-	EpTitle   string
+	Bar        AdminBar
+	Notice     string
+	Error      string // общая ошибка (конфликт, неверный код подтверждения)
+	ID         int64  // 0 — новый тайтл
+	Slug       string
+	Title      string
+	TitleEn    string
+	AltTitles  string // по одному в строке
+	Synopsis   string
+	SynopsisEn string
+	Kind       string
+	Year       string
+	AgeRating  string
+	Release    string
+	Errors     map[string]string
+	Published  bool
+	PublicURL  string // адрес на сайте (для опубликованного)
+	Kinds      []Option
+	Ratings    []Option
+	Releases   []Option
+	Episodes   []AdminEpisodeRow
+	NewNumber  string // предлагаемый номер следующего эпизода
+	EpErrors   map[string]string
+	EpTitle    string
 
 	// Этап 4 (ADR 0008).
 	PostersEnabled bool

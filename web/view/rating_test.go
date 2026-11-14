@@ -1,11 +1,14 @@
 package view
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestVotesText(t *testing.T) {
 	for n, want := range map[int]string{0: "0 оценок", 1: "1 оценка", 2: "2 оценки", 4: "4 оценки", 5: "5 оценок", 11: "11 оценок",
 		12: "12 оценок", 14: "14 оценок", 21: "21 оценка", 22: "22 оценки", 111: "111 оценок", 128: "128 оценок", 1001: "1001 оценка"} {
-		if got := VotesText(n); got != want {
+		if got := VotesText(context.Background(), n); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
 	}
@@ -21,8 +24,8 @@ func TestRatingSummaryText(t *testing.T) {
 		{RatingSummary{Votes: 128, Score: "4.3"}, "4.3", "Оценка 4.3 из 5, 128 оценок"},
 	}
 	for _, c := range cases {
-		if c.r.Text() != c.text || c.r.Label() != c.label {
-			t.Errorf("%+v: %q / %q", c.r, c.r.Text(), c.r.Label())
+		if c.r.Text(context.Background()) != c.text || c.r.Label(context.Background()) != c.label {
+			t.Errorf("%+v: %q / %q", c.r, c.r.Text(context.Background()), c.r.Label(context.Background()))
 		}
 	}
 }
@@ -42,7 +45,7 @@ func TestRatingOptions(t *testing.T) {
 			t.Fatalf("без своей оценки: %+v", x)
 		}
 	}
-	if o[3].OptionLabel() != "Поставить 4 из 5" {
-		t.Fatal(o[3].OptionLabel())
+	if o[3].OptionLabel(context.Background()) != "Поставить 4 из 5" {
+		t.Fatal(o[3].OptionLabel(context.Background()))
 	}
 }

@@ -20,22 +20,22 @@ templ accountMsg(f view.AccountForm) {
 templ AccountLogin(p view.Page, f view.AccountForm) {
 	@Layout(p) {
 		<div class="auth-box account-box">
-			<h1>Вход</h1>
+			<h1>{ msg(ctx, "account.login_h1") }</h1>
 			@accountMsg(f)
 			<form method="post" action="/account/login" class="auth-form">
 				<input type="hidden" name="_csrf" value={ f.CSRF }/>
 				<input type="hidden" name="next" value={ f.Next }/>
-				<label for="email">Электронная почта</label>
+				<label for="email">{ msg(ctx, "account.email") }</label>
 				<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required value={ f.Email }/>
-				<label for="password">Пароль</label>
+				<label for="password">{ msg(ctx, "account.password") }</label>
 				<input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
-				<button type="submit">Войти</button>
+				<button type="submit">{ msg(ctx, "account.submit_login") }</button>
 			</form>
-			<p class="account-links"><a href="/account/password/forgot">Забыли пароль?</a></p>
+			<p class="account-links"><a href="/account/password/forgot">{ msg(ctx, "account.forgot") }</a></p>
 			if f.OpenReg {
-				<p class="account-links"><a href="/account/register">Создать аккаунт</a></p>
+				<p class="account-links"><a href="/account/register">{ msg(ctx, "account.create") }</a></p>
 			} else {
-				<p class="meta">Регистрация — только по приглашению.</p>
+				<p class="meta">{ msg(ctx, "account.invite_only") }</p>
 			}
 		</div>
 	}
@@ -44,30 +44,30 @@ templ AccountLogin(p view.Page, f view.AccountForm) {
 templ AccountRegister(p view.Page, f view.AccountForm) {
 	@Layout(p) {
 		<div class="auth-box account-box">
-			<h1>Регистрация</h1>
+			<h1>{ msg(ctx, "account.register_h1") }</h1>
 			if f.Invalid {
-				<p class="auth-error" role="alert">Ссылка приглашения недействительна, истекла или уже использована. Попросите новое приглашение.</p>
-				<p class="account-links"><a href="/account/login">Войти</a></p>
+				<p class="auth-error" role="alert">{ msg(ctx, "account.invite_invalid") }</p>
+				<p class="account-links"><a href="/account/login">{ msg(ctx, "nav.login") }</a></p>
 			} else {
 				@accountMsg(f)
 				<form method="post" action="/account/register" class="auth-form">
 					<input type="hidden" name="_csrf" value={ f.CSRF }/>
-					<label for="email">Электронная почта</label>
+					<label for="email">{ msg(ctx, "account.email") }</label>
 					if f.Open {
 						<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required value={ f.Email }/>
 					} else {
 						<input id="email" type="email" autocomplete="username" value={ f.Email } readonly/>
 					}
-					<label for="password">Пароль</label>
+					<label for="password">{ msg(ctx, "account.password") }</label>
 					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="pw-hint"/>
-					<p class="meta" id="pw-hint">Не короче 12 символов.</p>
+					<p class="meta" id="pw-hint">{ msg(ctx, "account.password_hint") }</p>
 					if f.Open {
-						<p class="meta">На адрес придёт письмо со ссылкой. Пока адрес не подтверждён, смотреть видео нельзя.</p>
+						<p class="meta">{ msg(ctx, "account.forgot_lead") }</p>
 					}
-					<label class="account-check"><input type="checkbox" name="adult" value="1" required/> <span>Мне есть 18 лет, я принимаю <a href="/terms">пользовательское соглашение</a> и <a href="/privacy">политику конфиденциальности</a>.</span></label>
-					<button type="submit">Создать аккаунт</button>
+					<label class="account-check"><input type="checkbox" name="adult" value="1" required/> <span>{ msg(ctx, "account.age_accept") } <a href="/terms">{ msg(ctx, "account.terms_link") }</a> { msg(ctx, "account.and") } <a href="/privacy">{ msg(ctx, "account.privacy_link") }</a>.</span></label>
+					<button type="submit">{ msg(ctx, "account.create") }</button>
 				</form>
-				<p class="account-links"><a href="/account/login">Уже есть аккаунт? Войти</a></p>
+				<p class="account-links"><a href="/account/login">{ msg(ctx, "account.have_account") }</a></p>
 			}
 		</div>
 	}
@@ -76,15 +76,15 @@ templ AccountRegister(p view.Page, f view.AccountForm) {
 templ AccountForgot(p view.Page, f view.AccountForm) {
 	@Layout(p) {
 		<div class="auth-box account-box">
-			<h1>Сброс пароля</h1>
+			<h1>{ msg(ctx, "page.forgot") }</h1>
 			@accountMsg(f)
 			<form method="post" action="/account/password/forgot" class="auth-form">
 				<input type="hidden" name="_csrf" value={ f.CSRF }/>
-				<label for="email">Электронная почта аккаунта</label>
+				<label for="email">{ msg(ctx, "account.email_of") }</label>
 				<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required/>
-				<button type="submit">Отправить ссылку</button>
+				<button type="submit">{ msg(ctx, "account.send_link") }</button>
 			</form>
-			<p class="account-links"><a href="/account/login">Вход</a></p>
+			<p class="account-links"><a href="/account/login">{ msg(ctx, "account.login_h1") }</a></p>
 		</div>
 	}
 }
@@ -92,18 +92,18 @@ templ AccountForgot(p view.Page, f view.AccountForm) {
 templ AccountReset(p view.Page, f view.AccountForm) {
 	@Layout(p) {
 		<div class="auth-box account-box">
-			<h1>Новый пароль</h1>
+			<h1>{ msg(ctx, "page.reset") }</h1>
 			if f.Invalid {
-				<p class="auth-error" role="alert">Ссылка сброса недействительна, истекла или уже использована.</p>
-				<p class="account-links"><a href="/account/password/forgot">Запросить новую ссылку</a></p>
+				<p class="auth-error" role="alert">{ msg(ctx, "account.reset_invalid") }</p>
+				<p class="account-links"><a href="/account/password/forgot">{ msg(ctx, "account.resend") }</a></p>
 			} else {
 				@accountMsg(f)
 				<form method="post" action="/account/password/reset" class="auth-form">
 					<input type="hidden" name="_csrf" value={ f.CSRF }/>
-					<label for="password">Новый пароль</label>
+					<label for="password">{ msg(ctx, "account.password_new") }</label>
 					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="pw-hint"/>
-					<p class="meta" id="pw-hint">Не короче 12 символов. После смены все входы на других устройствах завершатся.</p>
-					<button type="submit">Сохранить пароль</button>
+					<p class="meta" id="pw-hint">{ msg(ctx, "account.password_hint_change") }</p>
+					<button type="submit">{ msg(ctx, "account.save_password") }</button>
 				</form>
 			}
 		</div>
@@ -113,25 +113,25 @@ templ AccountReset(p view.Page, f view.AccountForm) {
 templ AccountHomePage(p view.Page, h view.AccountHome) {
 	@Layout(p) {
 		<div class="auth-box account-box">
-			<h1>Аккаунт</h1>
+			<h1>{ msg(ctx, "account.h1") }</h1>
 			if h.Notice != "" {
 				<p class="admin-notice" role="status">{ h.Notice }</p>
 			}
 			if h.Error != "" {
 				<p class="auth-error" role="alert">{ h.Error }</p>
 			}
-			<p class="account-email">Электронная почта: <strong>{ h.Email }</strong></p>
+			<p class="account-email">{ msg(ctx, "account.email_is") } <strong>{ h.Email }</strong></p>
 			if len(h.Sanctions) > 0 {
 				<section class="account-sanctions" aria-labelledby="sanctions-h">
-					<h2 id="sanctions-h">Ограничения</h2>
+					<h2 id="sanctions-h">{ msg(ctx, "account.restrictions") }</h2>
 					<ul>
 						for _, s := range h.Sanctions {
 							<li>
-								<strong>{ s.KindLabel }</strong>: { s.Reason }. Срок: { s.UntilText }.
+								<strong>{ s.KindLabel }</strong>: { s.Reason }. { msg(ctx, "sanction.until", s.UntilText) }
 								if s.CanAppeal && s.AppealURL != "" {
-									<a href={ templ.SafeURL(s.AppealURL) }>Подать апелляцию</a>
+									<a href={ templ.SafeURL(s.AppealURL) }>{ msg(ctx, "sanction.appeal") }</a>
 								} else {
-									<span class="meta">Апелляция уже подана.</span>
+									<span class="meta">{ msg(ctx, "sanction.appealed") }</span>
 								}
 							</li>
 						}
@@ -140,64 +140,64 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 			}
 			if !h.Confirmed {
 				<div class="admin-notice" role="status">
-					<p>Адрес ещё не подтверждён — смотреть видео нельзя. Проверьте почту или запросите письмо снова.</p>
+					<p>{ msg(ctx, "account.unconfirmed") }</p>
 					<form method="post" action="/account/confirm/resend" class="auth-form">
 						<input type="hidden" name="_csrf" value={ h.CSRF }/>
-						<button type="submit" class="auth-secondary">Отправить письмо снова</button>
+						<button type="submit" class="auth-secondary">{ msg(ctx, "account.resend_btn") }</button>
 					</form>
 				</div>
 			}
-			<h2>Никнейм</h2>
+			<h2>{ msg(ctx, "account.nickname") }</h2>
 			<form method="post" action="/account/nickname" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
 				if h.NickError != "" {
 					<p class="auth-error" role="alert" id="nick-error">{ h.NickError }</p>
 				}
-				<label for="nickname">Как вас называть на сайте</label>
+				<label for="nickname">{ msg(ctx, "account.nickname_label") }</label>
 				<input id="nickname" name="nickname" type="text" autocomplete="nickname" autocapitalize="none" spellcheck="false" maxlength="24" value={ h.NickInput } aria-describedby="nick-hint"/>
-				<p class="meta" id="nick-hint">3–24 символа: буквы, цифры, «_», «-», «.». Виден только вам. Пустое поле — убрать никнейм.</p>
-				<button type="submit">Сохранить никнейм</button>
+				<p class="meta" id="nick-hint">{ msg(ctx, "account.nickname_hint") }</p>
+				<button type="submit">{ msg(ctx, "account.save_nick") }</button>
 			</form>
-			<h2>Смена пароля</h2>
+			<h2>{ msg(ctx, "account.change_password") }</h2>
 			<form method="post" action="/account/password" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
-				<label for="current">Текущий пароль</label>
+				<label for="current">{ msg(ctx, "account.password_current") }</label>
 				<input id="current" name="current" type="password" autocomplete="current-password" maxlength="256" required/>
-				<label for="password">Новый пароль</label>
+				<label for="password">{ msg(ctx, "account.password_new") }</label>
 				<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required/>
-				<button type="submit">Сменить пароль</button>
+				<button type="submit">{ msg(ctx, "account.change_password_btn") }</button>
 			</form>
-			<h2>Главная страница</h2>
+			<h2>{ msg(ctx, "account.home_prefs") }</h2>
 			<form method="post" action="/account/watch-prefs" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
-				<label class="account-check"><input type="checkbox" name="show_continue" value="1" checked?={ h.ShowContinue }/> <span>Показывать «Продолжить просмотр»</span></label>
-				<label class="account-check"><input type="checkbox" name="remember" value="1" checked?={ h.RememberProgress }/> <span>Запоминать, на чём остановился просмотр</span></label>
-				<button type="submit">Сохранить</button>
+				<label class="account-check"><input type="checkbox" name="show_continue" value="1" checked?={ h.ShowContinue }/> <span>{ msg(ctx, "account.show_continue") }</span></label>
+				<label class="account-check"><input type="checkbox" name="remember" value="1" checked?={ h.RememberProgress }/> <span>{ msg(ctx, "account.remember_progress") }</span></label>
+				<button type="submit">{ msg(ctx, "account.save") }</button>
 			</form>
-			<h2>История просмотра</h2>
-			<p><a href="/account/history">Открыть историю</a> — серии, которые вы смотрели, и где остановились. Видна только вам.</p>
+			<h2>{ msg(ctx, "account.history") }</h2>
+			<p><a href="/account/history">{ msg(ctx, "account.open_history") }</a> { msg(ctx, "account.history_hint") }</p>
 			if p.Flags.Articles {
-				<h2>Закладки статей</h2>
-				<p><a href="/account/bookmarks">Открыть закладки</a> — сохранённые статьи. Видны только вам.</p>
+				<h2>{ msg(ctx, "articles.bookmarks") }</h2>
+				<p><a href="/account/bookmarks">{ msg(ctx, "account.bookmarks_link") }</a> { msg(ctx, "account.bookmarks_hint") }</p>
 			}
 			if !h.RememberProgress {
-				<p class="meta">Сохранение прогресса выключено. Уже записанную историю можно <a href="/account/history">очистить</a>.</p>
+				<p class="meta">{ msg(ctx, "account.progress_off") } <a href="/account/history">{ msg(ctx, "account.clear_link") }</a>.</p>
 			}
-			<h2>Где выполнен вход</h2>
+			<h2>{ msg(ctx, "account.sessions") }</h2>
 			<ul class="account-sessions">
 				for _, s := range h.Sessions {
 					<li class="account-session">
 						<div class="account-session-main">
 							<strong>{ s.Device }</strong>
 							if s.Current {
-								<span class="account-current">это устройство</span>
+								<span class="account-current">{ msg(ctx, "account.this_device") }</span>
 							}
-							<div class="meta">вход <time>{ s.Created }</time> UTC · активность <time>{ s.LastSeen }</time> UTC</div>
+							<div class="meta">{ msg(ctx, "account.session_in") } <time>{ s.Created }</time> UTC · { msg(ctx, "account.session_active") } <time>{ s.LastSeen }</time> UTC</div>
 						</div>
 						if !s.Current {
 							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/account/sessions/%d/revoke", s.ID)) } class="inline-form">
 								<input type="hidden" name="_csrf" value={ h.CSRF }/>
-								<button type="submit" class="auth-secondary">Завершить</button>
+								<button type="submit" class="auth-secondary">{ msg(ctx, "account.end_session") }</button>
 							</form>
 						}
 					</li>
@@ -206,16 +206,16 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 			if len(h.Sessions) > 1 {
 				<form method="post" action="/account/sessions/revoke-others" class="auth-form">
 					<input type="hidden" name="_csrf" value={ h.CSRF }/>
-					<button type="submit" class="auth-secondary">Завершить все другие сеансы</button>
+					<button type="submit" class="auth-secondary">{ msg(ctx, "account.end_others") }</button>
 				</form>
 			}
 			<form method="post" action="/account/logout" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
-				<button type="submit" class="auth-secondary">Выйти</button>
+				<button type="submit" class="auth-secondary">{ msg(ctx, "account.logout") }</button>
 			</form>
 			<form method="post" action="/account/logout-all" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
-				<button type="submit" class="auth-secondary">Выйти на всех устройствах</button>
+				<button type="submit" class="auth-secondary">{ msg(ctx, "account.logout_all") }</button>
 			</form>
 		</div>
 	}
@@ -225,20 +225,20 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 templ HistoryPage(p view.Page, h view.HistoryPage) {
 	@Layout(p) {
 		<div class="auth-box account-box history-box">
-			<h1>История просмотра</h1>
+			<h1>{ msg(ctx, "account.history") }</h1>
 			if h.Notice != "" {
 				<p class="admin-notice" role="status">{ h.Notice }</p>
 			}
 			if len(h.Items) == 0 {
-				<p class="meta">История пуста.</p>
+				<p class="meta">{ msg(ctx, "account.history_empty") }</p>
 			} else {
 				<ul class="notes history-list">
 					for _, it := range h.Items {
 						<li class="history-item">
-							<a href={ templ.SafeURL(it.URL) }>{ it.Title } · серия { strconv.Itoa(it.Number) }</a>
+							<a href={ templ.SafeURL(it.URL) }>{ msg(ctx, "account.ep_line", it.Title, it.Number) }</a>
 							<span class="history-meta">
 								if it.Done {
-									просмотрено
+									{ msg(ctx, "account.watched") }
 								} else {
 									{ it.At } · { strconv.Itoa(it.Percent) }%
 								}
@@ -250,11 +250,11 @@ templ HistoryPage(p view.Page, h view.HistoryPage) {
 				</ul>
 				<form method="post" action="/account/history/clear" class="auth-form">
 					<input type="hidden" name="_csrf" value={ h.CSRF }/>
-					<button type="submit" class="auth-secondary">Очистить всю историю</button>
+					<button type="submit" class="auth-secondary">{ msg(ctx, "account.clear_all") }</button>
 				</form>
 			}
-			<p class="fine">История приватна: её видите только вы.</p>
-			<p><a href="/account">← Аккаунт</a></p>
+			<p class="fine">{ msg(ctx, "account.history_private") }</p>
+			<p><a href="/account">{ msg(ctx, "account.back") }</a></p>
 		</div>
 	}
 }
@@ -262,15 +262,15 @@ templ HistoryPage(p view.Page, h view.HistoryPage) {
 templ AccountConfirm(p view.Page, f view.AccountForm) {
 	@Layout(p) {
 		<div class="auth-box account-box">
-			<h1>Подтверждение почты</h1>
+			<h1>{ msg(ctx, "page.confirm") }</h1>
 			if f.Invalid {
-				<p class="auth-error" role="alert">Ссылка подтверждения недействительна, истекла или уже использована.</p>
-				<p class="account-links"><a href="/account/confirm/resend">Запросить новую ссылку</a> · <a href="/account/login">Войти</a></p>
+				<p class="auth-error" role="alert">{ msg(ctx, "account.confirm_invalid") }</p>
+				<p class="account-links"><a href="/account/confirm/resend">{ msg(ctx, "account.resend") }</a> · <a href="/account/login">{ msg(ctx, "nav.login") }</a></p>
 			} else {
-				<p>Нажмите кнопку, чтобы подтвердить адрес и войти в аккаунт.</p>
+				<p>{ msg(ctx, "account.confirm_cta") }</p>
 				<form method="post" action="/account/email/confirm" class="auth-form">
 					<input type="hidden" name="_csrf" value={ f.CSRF }/>
-					<button type="submit">Подтвердить адрес</button>
+					<button type="submit">{ msg(ctx, "account.confirm_btn") }</button>
 				</form>
 			}
 		</div>
@@ -280,15 +280,15 @@ templ AccountConfirm(p view.Page, f view.AccountForm) {
 templ AccountConfirmResend(p view.Page, f view.AccountForm) {
 	@Layout(p) {
 		<div class="auth-box account-box">
-			<h1>Подтверждение почты</h1>
+			<h1>{ msg(ctx, "page.confirm") }</h1>
 			@accountMsg(f)
 			<form method="post" action="/account/confirm/resend" class="auth-form">
 				<input type="hidden" name="_csrf" value={ f.CSRF }/>
-				<label for="email">Электронная почта аккаунта</label>
+				<label for="email">{ msg(ctx, "account.email_of") }</label>
 				<input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required/>
-				<button type="submit">Отправить ссылку</button>
+				<button type="submit">{ msg(ctx, "account.send_link") }</button>
 			</form>
-			<p class="account-links"><a href="/account/login">Вход</a></p>
+			<p class="account-links"><a href="/account/login">{ msg(ctx, "account.login_h1") }</a></p>
 		</div>
 	}
 }

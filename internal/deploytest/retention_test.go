@@ -87,7 +87,9 @@ func TestLogRetentionConsistent(t *testing.T) {
 	}
 
 	// Обещание на /privacy совпадает со сроком.
-	if !strings.Contains(read(t, "../../web/templates/pages.templ"), "не дольше "+strconv.Itoa(retentionDays)+" дней") {
-		t.Errorf("/privacy: нет срока «не дольше %d дней»", retentionDays)
+	phrase := "не дольше " + strconv.Itoa(retentionDays) + " дней"
+	if !strings.Contains(read(t, "../../web/templates/pages.templ"), phrase) &&
+		!strings.Contains(read(t, "../../internal/i18n/catalog.go"), phrase) {
+		t.Errorf("/privacy: нет срока «%s»", phrase)
 	}
 }

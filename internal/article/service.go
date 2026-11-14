@@ -14,6 +14,7 @@ import (
 
 	"goanime/internal/comment"
 	"goanime/internal/db"
+	"goanime/internal/i18n"
 	"goanime/web/view"
 )
 
@@ -104,7 +105,7 @@ func (s Service) List(ctx context.Context, f ListFilter) (view.ArticleList, erro
 	for _, r := range rows {
 		it := view.ArticleItem{Slug: r.Slug, Title: r.Title, Lead: r.Lead, Date: FormatDate(r.PublishedAt.Time), DateISO: r.PublishedAt.Time.UTC().Format("2006-01-02")}
 		if r.AnimeSlug.Valid && r.AnimeSlug.String != "" {
-			it.AnimeSlug, it.AnimeTitle = r.AnimeSlug.String, r.AnimeTitle.String
+			it.AnimeSlug, it.AnimeTitle = r.AnimeSlug.String, i18n.Pick(ctx, r.AnimeTitle.String, r.AnimeTitleEn.String)
 		}
 		out.Items = append(out.Items, it)
 	}
@@ -150,11 +151,11 @@ func (s Service) Get(ctx context.Context, slug string, userID int64) (view.Artic
 	}
 	if r.AnimeSlug.Valid && r.AnimeSlug.String != "" {
 		card := view.Card{
-			ID: r.AnimeID.Int64, Slug: r.AnimeSlug.String, Title: r.AnimeTitle.String,
+			ID: r.AnimeID.Int64, Slug: r.AnimeSlug.String, Title: i18n.Pick(ctx, r.AnimeTitle.String, r.AnimeTitleEn.String),
 			CoverURL: view.Cover(r.AnimeID.Int64, r.AnimeSlug.String),
 		}
 		if r.AnimeKind.Valid {
-			card.KindLabel = view.KindLabel(string(r.AnimeKind.AnimeKind))
+			card.KindLabel = view.KindLabel(ctx, string(r.AnimeKind.AnimeKind))
 		}
 		if r.AnimeYear.Valid {
 			card.Year = int(r.AnimeYear.Int16)
@@ -164,7 +165,7 @@ func (s Service) Get(ctx context.Context, slug string, userID int64) (view.Artic
 		}
 		if r.AnimeRelease.Valid {
 			card.Status = string(r.AnimeRelease.ReleaseStatus)
-			card.StatusLabel = view.ReleaseLabel(string(r.AnimeRelease.ReleaseStatus))
+			card.StatusLabel = view.ReleaseLabel(ctx, string(r.AnimeRelease.ReleaseStatus))
 		}
 		p.Anime = card
 	}

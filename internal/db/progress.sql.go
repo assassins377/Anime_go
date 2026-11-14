@@ -67,7 +67,7 @@ func (q *Queries) HideContinueWatching(ctx context.Context, arg HideContinueWatc
 
 const listContinueWatching = `-- name: ListContinueWatching :many
 SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
-       e.number AS episode_number, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title
+       e.number AS episode_number, a.id AS anime_id, a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en
 FROM viewer_watch_progress p
 JOIN episodes e ON e.id = p.episode_id
 JOIN anime a ON a.id = e.anime_id
@@ -105,6 +105,7 @@ type ListContinueWatchingRow struct {
 	AnimeID       int64
 	AnimeSlug     string
 	AnimeTitle    string
+	AnimeTitleEn  string
 }
 
 // Незавершённые серии для блока «Продолжить просмотр» (ADR 0030): те же пороги, что ResumeAt,
@@ -127,6 +128,7 @@ func (q *Queries) ListContinueWatching(ctx context.Context, arg ListContinueWatc
 			&i.AnimeID,
 			&i.AnimeSlug,
 			&i.AnimeTitle,
+			&i.AnimeTitleEn,
 		); err != nil {
 			return nil, err
 		}
@@ -140,7 +142,7 @@ func (q *Queries) ListContinueWatching(ctx context.Context, arg ListContinueWatc
 
 const listWatchHistory = `-- name: ListWatchHistory :many
 SELECT p.episode_id, p.position_sec, p.duration_sec, p.updated_at,
-       e.number AS episode_number, a.slug AS anime_slug, a.title AS anime_title
+       e.number AS episode_number, a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en
 FROM viewer_watch_progress p
 JOIN episodes e ON e.id = p.episode_id
 JOIN anime a ON a.id = e.anime_id
@@ -162,6 +164,7 @@ type ListWatchHistoryRow struct {
 	EpisodeNumber int32
 	AnimeSlug     string
 	AnimeTitle    string
+	AnimeTitleEn  string
 }
 
 // Последние просмотры: только опубликованные серии опубликованных тайтлов (снятое не всплывает).
@@ -182,6 +185,7 @@ func (q *Queries) ListWatchHistory(ctx context.Context, arg ListWatchHistoryPara
 			&i.EpisodeNumber,
 			&i.AnimeSlug,
 			&i.AnimeTitle,
+			&i.AnimeTitleEn,
 		); err != nil {
 			return nil, err
 		}

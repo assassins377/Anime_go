@@ -22,13 +22,13 @@ func render(t *testing.T, f view.Flags) string {
 
 func TestLayoutHidesFlaggedElements(t *testing.T) {
 	off := render(t, view.Flags{})
-	for _, s := range []string{"/articles", "/login", "/feedback", "/en\"", "★"} {
+	for _, s := range []string{"/articles", "/login", "/feedback", "/lang", "/en", "★"} {
 		if strings.Contains(off, s) {
 			t.Errorf("при выключенных флагах в HTML есть %q", s)
 		}
 	}
 	on := render(t, view.Flags{Articles: true, AuthUI: true, Feedback: true, I18nEN: true})
-	for _, s := range []string{"/articles", "/login", "/feedback"} {
+	for _, s := range []string{"/articles", "/login", "/feedback", "/lang"} {
 		if !strings.Contains(on, s) {
 			t.Errorf("при включённом флаге нет %q", s)
 		}

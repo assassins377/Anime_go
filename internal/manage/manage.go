@@ -69,7 +69,7 @@ const PageSize = 50
 
 // AnimeInput — поля формы тайтла (строки как пришли из формы).
 type AnimeInput struct {
-	Slug, Title, Synopsis, Kind, Year, AgeRating, ReleaseStatus string
+	Slug, Title, TitleEn, Synopsis, SynopsisEn, Kind, Year, AgeRating, ReleaseStatus string
 	// AltTitles — «Другие названия», по одному в строке.
 	AltTitles string
 }
@@ -153,6 +153,12 @@ func (in_ AnimeInput) validate(create bool) (db.AdminCreateAnimeParams, error) {
 	}
 	if p.Synopsis, ok = clean(in_.Synopsis, true); !ok || runes(p.Synopsis) > 5000 {
 		bad["synopsis"] = "Описание: до 5000 символов."
+	}
+	if p.TitleEn, ok = clean(in_.TitleEn, false); !ok || runes(p.TitleEn) > 256 {
+		bad["title_en"] = "Название (EN): до 256 символов."
+	}
+	if p.SynopsisEn, ok = clean(in_.SynopsisEn, true); !ok || runes(p.SynopsisEn) > 5000 {
+		bad["synopsis_en"] = "Описание (EN): до 5000 символов."
 	}
 	if p.AltTitles, ok = altTitles(in_.AltTitles, p.Title); !ok {
 		bad["alt_titles"] = "Другие названия: по одному в строке, до 10 названий по 256 символов."
@@ -318,7 +324,7 @@ func (s Service) UpdateAnime(ctx context.Context, a Actor, id int64, in_ AnimeIn
 			return err
 		}
 		changed := []string{}
-		for f, d := range map[string]bool{"title": old.Title != p.Title, "alt_titles": old.AltTitles != p.AltTitles, "synopsis": old.Synopsis != p.Synopsis, "kind": old.Kind != p.Kind,
+		for f, d := range map[string]bool{"title": old.Title != p.Title, "title_en": old.TitleEn != p.TitleEn, "alt_titles": old.AltTitles != p.AltTitles, "synopsis": old.Synopsis != p.Synopsis, "synopsis_en": old.SynopsisEn != p.SynopsisEn, "kind": old.Kind != p.Kind,
 			"year": old.Year != p.Year, "age_rating": old.AgeRating != p.AgeRating, "release_status": old.ReleaseStatus != p.ReleaseStatus} {
 			if d {
 				changed = append(changed, f)
@@ -329,7 +335,7 @@ func (s Service) UpdateAnime(ctx context.Context, a Actor, id int64, in_ AnimeIn
 		}
 		sort.Strings(changed)
 		if _, err := q.AdminUpdateAnime(ctx, db.AdminUpdateAnimeParams{ID: id, Title: p.Title, Synopsis: p.Synopsis, Kind: p.Kind, Year: p.Year,
-			AgeRating: p.AgeRating, ReleaseStatus: p.ReleaseStatus, AltTitles: p.AltTitles}); err != nil {
+			AgeRating: p.AgeRating, ReleaseStatus: p.ReleaseStatus, AltTitles: p.AltTitles, TitleEn: p.TitleEn, SynopsisEn: p.SynopsisEn}); err != nil {
 			return err
 		}
 		det := map[string]any{"fields": changed}

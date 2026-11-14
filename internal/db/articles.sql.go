@@ -47,26 +47,27 @@ func (q *Queries) AdminDeleteComment(ctx context.Context, id int64) (int64, erro
 const adminGetArticle = `-- name: AdminGetArticle :one
 SELECT a.id, a.slug, a.title, a.lead, a.body, a.anime_id, a.status, a.published_at,
        a.created_at, a.updated_at, a.created_by,
-       an.slug AS anime_slug, an.title AS anime_title
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id
 WHERE a.id = $1
 `
 
 type AdminGetArticleRow struct {
-	ID          int64
-	Slug        string
-	Title       string
-	Lead        string
-	Body        string
-	AnimeID     pgtype.Int8
-	Status      string
-	PublishedAt pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	CreatedBy   pgtype.Int8
-	AnimeSlug   pgtype.Text
-	AnimeTitle  pgtype.Text
+	ID           int64
+	Slug         string
+	Title        string
+	Lead         string
+	Body         string
+	AnimeID      pgtype.Int8
+	Status       string
+	PublishedAt  pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	CreatedBy    pgtype.Int8
+	AnimeSlug    pgtype.Text
+	AnimeTitle   pgtype.Text
+	AnimeTitleEn pgtype.Text
 }
 
 func (q *Queries) AdminGetArticle(ctx context.Context, id int64) (AdminGetArticleRow, error) {
@@ -86,6 +87,7 @@ func (q *Queries) AdminGetArticle(ctx context.Context, id int64) (AdminGetArticl
 		&i.CreatedBy,
 		&i.AnimeSlug,
 		&i.AnimeTitle,
+		&i.AnimeTitleEn,
 	)
 	return i, err
 }
@@ -185,7 +187,7 @@ func (q *Queries) AdminListArticleComments(ctx context.Context, arg AdminListArt
 const adminListArticles = `-- name: AdminListArticles :many
 
 SELECT a.id, a.slug, a.title, a.status, a.published_at, a.updated_at,
-       an.slug AS anime_slug, an.title AS anime_title
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id
 WHERE ($1::text = '' OR a.status = $1::text)
@@ -202,14 +204,15 @@ type AdminListArticlesParams struct {
 }
 
 type AdminListArticlesRow struct {
-	ID          int64
-	Slug        string
-	Title       string
-	Status      string
-	PublishedAt pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	AnimeSlug   pgtype.Text
-	AnimeTitle  pgtype.Text
+	ID           int64
+	Slug         string
+	Title        string
+	Status       string
+	PublishedAt  pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	AnimeSlug    pgtype.Text
+	AnimeTitle   pgtype.Text
+	AnimeTitleEn pgtype.Text
 }
 
 // Админка.
@@ -236,6 +239,7 @@ func (q *Queries) AdminListArticles(ctx context.Context, arg AdminListArticlesPa
 			&i.UpdatedAt,
 			&i.AnimeSlug,
 			&i.AnimeTitle,
+			&i.AnimeTitleEn,
 		); err != nil {
 			return nil, err
 		}
@@ -456,7 +460,7 @@ func (q *Queries) GetArticleRevision(ctx context.Context, arg GetArticleRevision
 
 const getPublicArticle = `-- name: GetPublicArticle :one
 SELECT a.id, a.slug, a.title, a.lead, a.body, a.published_at, a.updated_at, a.anime_id,
-       an.slug AS anime_slug, an.title AS anime_title, an.kind AS anime_kind,
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en, an.kind AS anime_kind,
        an.year AS anime_year, an.age_rating AS anime_age, an.release_status AS anime_release
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
@@ -474,6 +478,7 @@ type GetPublicArticleRow struct {
 	AnimeID      pgtype.Int8
 	AnimeSlug    pgtype.Text
 	AnimeTitle   pgtype.Text
+	AnimeTitleEn pgtype.Text
 	AnimeKind    NullAnimeKind
 	AnimeYear    pgtype.Int2
 	AnimeAge     pgtype.Text
@@ -494,6 +499,7 @@ func (q *Queries) GetPublicArticle(ctx context.Context, slug string) (GetPublicA
 		&i.AnimeID,
 		&i.AnimeSlug,
 		&i.AnimeTitle,
+		&i.AnimeTitleEn,
 		&i.AnimeKind,
 		&i.AnimeYear,
 		&i.AnimeAge,
@@ -790,7 +796,7 @@ func (q *Queries) ListPublicArticleYears(ctx context.Context) ([]int32, error) {
 const listPublicArticles = `-- name: ListPublicArticles :many
 
 SELECT a.id, a.slug, a.title, a.lead, a.published_at, a.anime_id,
-       an.slug AS anime_slug, an.title AS anime_title
+       an.slug AS anime_slug, an.title AS anime_title, an.title_en AS anime_title_en
 FROM articles a
 LEFT JOIN anime an ON an.id = a.anime_id AND an.status = 'published'
 WHERE a.status = 'published' AND a.published_at <= now()
@@ -808,14 +814,15 @@ type ListPublicArticlesParams struct {
 }
 
 type ListPublicArticlesRow struct {
-	ID          int64
-	Slug        string
-	Title       string
-	Lead        string
-	PublishedAt pgtype.Timestamptz
-	AnimeID     pgtype.Int8
-	AnimeSlug   pgtype.Text
-	AnimeTitle  pgtype.Text
+	ID           int64
+	Slug         string
+	Title        string
+	Lead         string
+	PublishedAt  pgtype.Timestamptz
+	AnimeID      pgtype.Int8
+	AnimeSlug    pgtype.Text
+	AnimeTitle   pgtype.Text
+	AnimeTitleEn pgtype.Text
 }
 
 // Статьи (L4, ADR 0034). Публичные выборки: published и published_at <= now().
@@ -842,6 +849,7 @@ func (q *Queries) ListPublicArticles(ctx context.Context, arg ListPublicArticles
 			&i.AnimeID,
 			&i.AnimeSlug,
 			&i.AnimeTitle,
+			&i.AnimeTitleEn,
 		); err != nil {
 			return nil, err
 		}

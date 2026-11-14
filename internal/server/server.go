@@ -22,6 +22,7 @@ import (
 	"goanime/internal/config"
 	"goanime/internal/flags"
 	"goanime/internal/geoip"
+	"goanime/internal/i18n"
 	"goanime/internal/logsafe"
 	"goanime/internal/metrics"
 	"goanime/internal/ratelimit"
@@ -197,6 +198,7 @@ func New(d Deps) *echo.Echo {
 		panic(err)
 	}
 	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{LimitBytes: limit, Skipper: isPosterUpload}))
+	e.Use(langAware(vf.I18nEN))
 	e.Use(ageGate)
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
 		e.Use(headerViewer(d))
@@ -240,7 +242,7 @@ func New(d Deps) *echo.Echo {
 		if personalized {
 			h.CSRF = viewerCSRFToken(c)
 		}
-		return render(c, http.StatusOK, templates.Home(view.Page{Title: "Главная", Flags: vf, Section: "home"}, h))
+		return render(c, http.StatusOK, templates.Home(view.Page{Title: lt(c, "page.home"), Flags: vf, Section: "home"}, h))
 	}
 	// CSRF на главной только для вошедшего: гостевой ответ кэшируется публично и не должен нести Set-Cookie.
 	if d.Viewers != nil && d.Admin != nil {
@@ -267,9 +269,9 @@ func New(d Deps) *echo.Echo {
 			catalog.ApplySortFlag(&q, vf.Ratings)
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
-			title := "Каталог"
+			title := lt(c, "page.catalog")
 			if action == "/search" {
-				title = "Поиск"
+				title = lt(c, "page.search")
 			}
 			act := action
 			if fix != nil {
@@ -284,12 +286,12 @@ func New(d Deps) *echo.Echo {
 					return err // → 500 без деталей
 				}
 			}
-			cp := catalog.BuildPage(act, q, l, vf.Ratings)
+			cp := catalog.BuildPage(ctx, act, q, l, vf.Ratings)
 			cp.Heading = title
 			section := "catalog"
 			if action == "/search" && fix == nil {
 				section = "search" // в меню нет пункта «Поиск»: ничего не подсвечиваем
-				cp.Lead = "Ищет тайтлы по названию и другим названиям (оригинальному, английскому)."
+				cp.Lead = lt(c, "search.lead")
 			}
 			return render(c, http.StatusOK, templates.Catalog(view.Page{Title: title, Flags: vf, Section: section}, cp))
 		}
@@ -318,7 +320,7 @@ func New(d Deps) *echo.Echo {
 		if err != nil {
 			return err
 		}
-		return render(c, http.StatusOK, templates.Genres(view.Page{Title: "Жанры", Flags: vf, Section: "genres"}, gs))
+		return render(c, http.StatusOK, templates.Genres(view.Page{Title: lt(c, "page.genres"), Flags: vf, Section: "genres"}, gs))
 	}))
 	e.GET("/genres/:slug", listing("/catalog", func(c *echo.Context, q *catalog.Query) (string, error) {
 		slug := c.Param("slug")
@@ -332,7 +334,7 @@ func New(d Deps) *echo.Echo {
 			return "", pageErr(err)
 		}
 		q.Genre = slug
-		return "Жанр: " + name, nil
+		return lt(c, "page.genre", name), nil
 	}))
 	e.GET("/years/:year", listing("/catalog", func(c *echo.Context, q *catalog.Query) (string, error) {
 		y, ok := catalog.ParseIntStrict(c.Param("year"), catalog.MinYear, catalog.MaxYear)
@@ -340,7 +342,7 @@ func New(d Deps) *echo.Echo {
 			return "", notFound
 		}
 		q.Year = y
-		return "Аниме " + c.Param("year") + " года", nil
+		return lt(c, "page.year", c.Param("year")), nil
 	}))
 	animePage := withPages(func(c *echo.Context, ctx context.Context, p PagesLoader) error {
 		slug := c.Param("slug")
@@ -390,13 +392,14 @@ func New(d Deps) *echo.Echo {
 	} else {
 		e.GET("/anime/:slug/episodes/:n", episodePage)
 	}
-	for path, title := range map[string]string{"/help": "Помощь", "/privacy": "Конфиденциальность", "/terms": "Пользовательское соглашение"} {
-		kind, t := path[1:], title
+	for path, titleKey := range map[string]string{"/help": "page.help", "/privacy": "page.privacy", "/terms": "page.terms"} {
+		kind, key, descKey := path[1:], titleKey, "meta."+path[1:]
 		e.GET(path, func(c *echo.Context) error {
-			return render(c, http.StatusOK, templates.Legal(view.Page{Title: t, Flags: vf, Indexable: true, Description: legalDesc[path]}, kind, d.ContactEmail))
+			return render(c, http.StatusOK, templates.Legal(view.Page{Title: lt(c, key), Flags: vf, Indexable: true, Description: lt(c, descKey)}, kind, d.ContactEmail))
 		})
 	}
 	registerAge(e, vf, d.SecureCookies)
+	registerLang(e, vf, d.SecureCookies)
 	registerAdmin(e, vf, d)
 	registerViewer(e, vf, d)
 	registerFeedback(e, vf, d)
@@ -463,26 +466,30 @@ func errorHandler(vf view.Flags) echo.HTTPErrorHandler {
 				code = http.StatusInternalServerError
 			}
 		}
-		title, msg := "Ошибка сервера", "Что-то пошло не так. Попробуйте позже."
+		title, msg := lt(c, "err.500.title"), lt(c, "err.500.body")
 		switch code {
 		case http.StatusNotFound:
-			title, msg = "Страница не найдена", "Такой страницы нет или она недоступна."
+			title, msg = lt(c, "err.404.title"), lt(c, "err.404.body")
 		case http.StatusMethodNotAllowed:
-			title, msg = "Метод не разрешён", "Этот запрос не поддерживается."
+			title, msg = lt(c, "err.405.title"), lt(c, "err.405.body")
 		case http.StatusServiceUnavailable:
-			title, msg = "Сервис временно недоступен", "Попробуйте обновить страницу через минуту."
+			title, msg = lt(c, "err.503.title"), lt(c, "err.503.body")
 		case http.StatusForbidden:
-			title, msg = "Доступ запрещён", "У вас нет доступа к этой странице."
+			title, msg = lt(c, "err.403.title"), lt(c, "err.403.body")
 		case http.StatusBadRequest:
-			title, msg = "Неверный запрос", "Проверьте параметры запроса."
+			title, msg = lt(c, "err.400.title"), lt(c, "err.400.body")
 		case http.StatusTooManyRequests:
-			title, msg = "Слишком много запросов", "Подождите немного и повторите."
+			title, msg = lt(c, "err.429.title"), lt(c, "err.429.body")
 		case http.StatusRequestEntityTooLarge:
-			title, msg = "Слишком большой запрос", "Размер запроса превышает лимит."
+			title, msg = lt(c, "err.413.title"), lt(c, "err.413.body")
 		}
 		if code >= 500 {
 			slog.Error("request failed", "path", c.Path(), "err", err)
 		}
+		// Не включаем запрашиваемый путь в переключатель языка: иначе 404 черновика
+		// отличался бы от 404 несуществующего тайтла (next=.../draft-...).
+		req := c.Request()
+		c.SetRequest(req.WithContext(i18n.With(req.Context(), i18n.LangFrom(req.Context()), "/")))
 		if err := render(c, code, templates.Error(view.Page{Title: title, Flags: vf}, code, msg)); err != nil {
 			slog.Error("error page render failed", "err", err)
 			_ = c.String(code, title)
@@ -532,11 +539,4 @@ func staticCacheControl(next echo.HandlerFunc) echo.HandlerFunc {
 		}
 		return next(c)
 	}
-}
-
-// legalDesc — meta description индексируемых страниц.
-var legalDesc = map[string]string{
-	"/help":    "Помощь Hentaiplus: как пользоваться каталогом, возрастное ограничение 18+, поиск и фильтры, ответы на частые вопросы.",
-	"/privacy": "Политика конфиденциальности Hentaiplus: какие данные обрабатываются, cookie подтверждения возраста, сроки хранения и ваши права.",
-	"/terms":   "Пользовательское соглашение Hentaiplus: условия использования сайта для совершеннолетних, правила и ответственность.",
 }
