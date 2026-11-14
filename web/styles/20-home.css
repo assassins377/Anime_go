@@ -31,6 +31,15 @@ a{color:inherit}
 .meta{color:var(--color-muted)}.age-inline{color:var(--color-age);font-weight:600}
 .age[data-age="16+"]{background:var(--age-16)}.age[data-age="18+"]{background:var(--age-18)}
 .age-inline[data-age="16+"]{color:var(--age-16)}.age-inline[data-age="18+"]{color:var(--age-18)}
+/* Плашка 18+ (карточка, возраст на странице тайтла, подвал): при наведении — синий. */
+.age-note{display:inline-block;padding:2px 6px;border-radius:var(--radius-sm);font-size:.75rem;font-weight:600;line-height:1.4;color:#fff;background:var(--age-18);border:0}
+.age-inline[data-age="18+"]{padding:2px 6px;border-radius:var(--radius-sm);border:0}
+.age[data-age="18+"],.age-inline[data-age="18+"],.age-note{transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+@media (prefers-reduced-motion: reduce){.age[data-age="18+"],.age-inline[data-age="18+"],.age-note{transition:none}}
+@media (hover: hover){
+.card a:hover .age[data-age="18+"],.card a:focus-visible .age[data-age="18+"],
+.age-inline[data-age="18+"]:hover,.age-note:hover{background:var(--age-18-hover);color:#fff;border-color:var(--age-18-hover)}
+}
 .chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}.chips a{padding:2px var(--space-3);border-radius:var(--radius-pill);background:var(--color-chip);text-decoration:none}
 .draft-banner{padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);background:var(--color-chip)}
 .age-box{max-width:520px;padding-top:var(--space-10);text-align:center}
