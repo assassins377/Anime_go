@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -31,7 +32,7 @@ type AdminArticles interface {
 	ArticleRevisions(ctx context.Context, id int64) ([]db.ListArticleRevisionsRow, error)
 	ArticleRevision(ctx context.Context, articleID, revID int64) (db.GetArticleRevisionRow, error)
 	RestoreArticleRevision(ctx context.Context, a manage.Actor, articleID, revID int64) error
-	ListArticleComments(ctx context.Context, filter string, before int64) ([]db.AdminListArticleCommentsRow, error)
+	ListArticleComments(ctx context.Context, filter string, before, after int64) ([]db.AdminListArticleCommentsRow, error)
 	HideArticleComment(ctx context.Context, a manage.Actor, id int64) error
 	UnhideArticleComment(ctx context.Context, a manage.Actor, id int64) error
 	DeleteArticleComment(ctx context.Context, a manage.Actor, id int64) error
@@ -399,17 +400,13 @@ func registerAdminArticles(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 
 	e.GET("/admin/article-comments", h(func(c *echo.Context, s auth.Session) error {
 		filter := c.QueryParam("filter")
-		var before int64
-		if v := c.QueryParam("before"); v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || n < 1 {
-				return echo.NewHTTPError(http.StatusBadRequest, "")
-			}
-			before = n
+		before, after, err := parseQueueCursor(c.QueryParam("before"), c.QueryParam("after"))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		}
 		ctx, cancel := k.timeout(c)
 		defer cancel()
-		rows, err := aa.ListArticleComments(ctx, filter, before)
+		rows, err := aa.ListArticleComments(ctx, filter, before, after)
 		if err != nil {
 			return err
 		}
@@ -421,8 +418,12 @@ func registerAdminArticles(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 				Hidden: r.HiddenAt.Valid, Deleted: r.DeletedAt.Valid, Reported: r.ReportedAt.Valid,
 			})
 		}
-		if len(rows) == manage.PageSize {
-			m.Next = rows[len(rows)-1].ID
+		if len(rows) > 0 {
+			q := url.Values{}
+			if filter != "" {
+				q.Set("filter", filter)
+			}
+			m.Prev, m.Next = queuePager("/admin/article-comments", q, len(rows), rows[0].ID, rows[len(rows)-1].ID, before, after)
 		}
 		return render(c, http.StatusOK, templates.AdminArticleCommentsPage(page("Комментарии к статьям"), m))
 	}), k.mw...)

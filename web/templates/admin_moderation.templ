@@ -63,6 +63,7 @@ templ AdminEpisodeComments(p view.Page, m view.AdminComments) {
 				}
 			</ol>
 		}
+		@adminQueuePager(m.Prev, m.Next)
 	}
 }
 
@@ -74,7 +75,7 @@ templ AdminReports(p view.Page, m view.AdminReports) {
 			<a href="/admin/reports?status=open">Открытые</a>
 			· <a href="/admin/reports?status=resolved">Разобранные</a>
 			· <a href="/admin/reports?status=rejected">Отклонённые</a>
-			· <a href="/admin/reports?status=">Все</a>
+			· <a href="/admin/reports?status=all">Все</a>
 		</p>
 		if len(m.Items) == 0 {
 			<p class="muted">Жалоб нет.</p>
@@ -97,6 +98,7 @@ templ AdminReports(p view.Page, m view.AdminReports) {
 				}
 			</ol>
 		}
+		@adminQueuePager(m.Prev, m.Next)
 	}
 }
 
@@ -174,6 +176,7 @@ templ AdminSanctions(p view.Page, m view.AdminSanctions) {
 				}
 			</ol>
 		}
+		@adminQueuePager(m.Prev, m.Next)
 	}
 }
 
@@ -247,7 +250,7 @@ templ AdminAppeals(p view.Page, m view.AdminAppeals) {
 			<a href="/admin/appeals?status=open">Открытые</a>
 			· <a href="/admin/appeals?status=approved">Удовлетворённые</a>
 			· <a href="/admin/appeals?status=rejected">Отклонённые</a>
-			· <a href="/admin/appeals?status=">Все</a>
+			· <a href="/admin/appeals?status=all">Все</a>
 		</p>
 		if len(m.Items) == 0 {
 			<p class="muted">Апелляций нет.</p>
@@ -266,6 +269,7 @@ templ AdminAppeals(p view.Page, m view.AdminAppeals) {
 				}
 			</ol>
 		}
+		@adminQueuePager(m.Prev, m.Next)
 	}
 }
 
@@ -296,5 +300,18 @@ templ AdminAppeal(p view.Page, m view.AdminAppeal) {
 				<button type="submit" class="btn">Отклонить</button>
 			</form>
 		}
+	}
+}
+
+templ adminQueuePager(prev, next string) {
+	if prev != "" || next != "" {
+		<nav class="admin-pager" aria-label="Страницы">
+			if prev != "" {
+				<a href={ templ.SafeURL(prev) } rel="prev">← Назад</a>
+			}
+			if next != "" {
+				<a href={ templ.SafeURL(next) } rel="next">Дальше →</a>
+			}
+		</nav>
 	}
 }

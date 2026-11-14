@@ -172,6 +172,7 @@ ORDER BY title, id;
 SELECT id FROM anime WHERE slug = $1 AND status = 'published';
 
 -- name: AdminListArticleComments :many
+-- before: старше (id <), after: новее (id >), 0 — без границы. При after сортировка ASC, вызывающий разворачивает.
 SELECT c.id, c.article_id, a.slug AS article_slug, a.title AS article_title,
        c.viewer_id, COALESCE(v.email, '') AS viewer_email, COALESCE(v.nickname, '') AS nickname,
        c.parent_id, c.body, c.hidden_at, c.deleted_at, c.reported_at, c.created_at
@@ -184,7 +185,9 @@ WHERE (sqlc.arg(filter)::text = '' OR
        (sqlc.arg(filter)::text = 'deleted' AND c.deleted_at IS NOT NULL) OR
        (sqlc.arg(filter)::text = 'visible' AND c.hidden_at IS NULL AND c.deleted_at IS NULL))
   AND (sqlc.arg(before)::bigint = 0 OR c.id < sqlc.arg(before)::bigint)
-ORDER BY c.id DESC
+  AND (sqlc.arg(after)::bigint = 0 OR c.id > sqlc.arg(after)::bigint)
+ORDER BY CASE WHEN sqlc.arg(after)::bigint <> 0 THEN c.id END ASC,
+         CASE WHEN sqlc.arg(after)::bigint = 0 THEN c.id END DESC
 LIMIT sqlc.arg(lim);
 
 -- name: AdminHideComment :execrows

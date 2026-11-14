@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -194,13 +195,15 @@ func (s Service) Revoke(ctx context.Context, a manage.Actor, id int64, why strin
 }
 
 // ListSanctions — очередь/список санкций без почты зрителя.
-func (s Service) ListSanctions(ctx context.Context, viewerID int64, onlyActive bool, before int64) ([]db.ListViewerSanctionsRow, error) {
-	if before < 0 {
-		before = 0
-	}
-	return s.q().ListViewerSanctions(ctx, db.ListViewerSanctionsParams{
-		ViewerID: viewerID, OnlyActive: onlyActive, Before: before, Lim: int32(manage.PageSize),
+func (s Service) ListSanctions(ctx context.Context, viewerID int64, onlyActive bool, before, after int64) ([]db.ListViewerSanctionsRow, error) {
+	before, after = clampCursor(before, after)
+	rows, err := s.q().ListViewerSanctions(ctx, db.ListViewerSanctionsParams{
+		ViewerID: viewerID, OnlyActive: onlyActive, Before: before, After: after, Lim: int32(manage.PageSize),
 	})
+	if after > 0 {
+		slices.Reverse(rows)
+	}
+	return rows, err
 }
 
 // Sanction — карточка санкции без почты.
@@ -263,16 +266,18 @@ func (s Service) Appeal(ctx context.Context, viewerID, sanctionID int64, body st
 }
 
 // ListAppeals — очередь апелляций.
-func (s Service) ListAppeals(ctx context.Context, status string, before int64) ([]db.ListSanctionAppealsRow, error) {
+func (s Service) ListAppeals(ctx context.Context, status string, before, after int64) ([]db.ListSanctionAppealsRow, error) {
 	switch status {
 	case "", "open", "approved", "rejected":
 	default:
 		status = ""
 	}
-	if before < 0 {
-		before = 0
+	before, after = clampCursor(before, after)
+	rows, err := s.q().ListSanctionAppeals(ctx, db.ListSanctionAppealsParams{Status: status, Before: before, After: after, Lim: int32(manage.PageSize)})
+	if after > 0 {
+		slices.Reverse(rows)
 	}
-	return s.q().ListSanctionAppeals(ctx, db.ListSanctionAppealsParams{Status: status, Before: before, Lim: int32(manage.PageSize)})
+	return rows, err
 }
 
 // AppealByID — карточка апелляции.
@@ -338,16 +343,18 @@ func (s Service) DecideAppeal(ctx context.Context, a manage.Actor, role string, 
 }
 
 // ListReports — очередь жалоб.
-func (s Service) ListReports(ctx context.Context, status string, before int64) ([]db.ListCommentReportsRow, error) {
+func (s Service) ListReports(ctx context.Context, status string, before, after int64) ([]db.ListCommentReportsRow, error) {
 	switch status {
 	case "", "open", "resolved", "rejected":
 	default:
 		status = ""
 	}
-	if before < 0 {
-		before = 0
+	before, after = clampCursor(before, after)
+	rows, err := s.q().ListCommentReports(ctx, db.ListCommentReportsParams{Status: status, Before: before, After: after, Lim: int32(manage.PageSize)})
+	if after > 0 {
+		slices.Reverse(rows)
 	}
-	return s.q().ListCommentReports(ctx, db.ListCommentReportsParams{Status: status, Before: before, Lim: int32(manage.PageSize)})
+	return rows, err
 }
 
 // Report — карточка жалобы.
@@ -427,16 +434,31 @@ func (s Service) DeleteEpisodeComment(ctx context.Context, a manage.Actor, id in
 }
 
 // ListEpisodeComments — очередь комментариев к сериям.
-func (s Service) ListEpisodeComments(ctx context.Context, filter string, before int64) ([]db.AdminListEpisodeCommentsRow, error) {
+func (s Service) ListEpisodeComments(ctx context.Context, filter string, before, after int64) ([]db.AdminListEpisodeCommentsRow, error) {
 	switch filter {
 	case "", "reported", "hidden", "deleted", "visible":
 	default:
 		filter = ""
 	}
+	before, after = clampCursor(before, after)
+	rows, err := s.q().AdminListEpisodeComments(ctx, db.AdminListEpisodeCommentsParams{Filter: filter, Before: before, After: after, Lim: int32(manage.PageSize)})
+	if after > 0 {
+		slices.Reverse(rows)
+	}
+	return rows, err
+}
+
+func clampCursor(before, after int64) (int64, int64) {
 	if before < 0 {
 		before = 0
 	}
-	return s.q().AdminListEpisodeComments(ctx, db.AdminListEpisodeCommentsParams{Filter: filter, Before: before, Lim: int32(manage.PageSize)})
+	if after < 0 {
+		after = 0
+	}
+	if after > 0 {
+		before = 0
+	}
+	return before, after
 }
 
 func noticeFrom(ctx context.Context, id int64, kind, reason string, start time.Time, ends pgtype.Timestamptz) view.SanctionNotice {

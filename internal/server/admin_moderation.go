@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -30,20 +31,20 @@ type Moderator interface {
 	LoginBlock(ctx context.Context, viewerID int64) (reason string, until time.Time, ok bool, err error)
 	Issue(ctx context.Context, a manage.Actor, viewerID int64, kind, reason string, until *time.Time) (int64, error)
 	Revoke(ctx context.Context, a manage.Actor, id int64, why string) error
-	ListSanctions(ctx context.Context, viewerID int64, onlyActive bool, before int64) ([]db.ListViewerSanctionsRow, error)
+	ListSanctions(ctx context.Context, viewerID int64, onlyActive bool, before, after int64) ([]db.ListViewerSanctionsRow, error)
 	Sanction(ctx context.Context, id int64) (db.GetViewerSanctionRow, error)
 	ViewerCard(ctx context.Context, id int64) (db.GetViewerModerationCardRow, error)
 	Appeal(ctx context.Context, viewerID, sanctionID int64, body string) (int64, error)
-	ListAppeals(ctx context.Context, status string, before int64) ([]db.ListSanctionAppealsRow, error)
+	ListAppeals(ctx context.Context, status string, before, after int64) ([]db.ListSanctionAppealsRow, error)
 	AppealByID(ctx context.Context, id int64) (db.GetSanctionAppealRow, error)
 	DecideAppeal(ctx context.Context, a manage.Actor, role string, appealID int64, approve bool, note string) error
-	ListReports(ctx context.Context, status string, before int64) ([]db.ListCommentReportsRow, error)
+	ListReports(ctx context.Context, status string, before, after int64) ([]db.ListCommentReportsRow, error)
 	Report(ctx context.Context, id int64) (db.GetCommentReportRow, error)
 	HandleReport(ctx context.Context, a manage.Actor, id int64, resolve bool, note string) error
 	HideEpisodeComment(ctx context.Context, a manage.Actor, id int64) error
 	UnhideEpisodeComment(ctx context.Context, a manage.Actor, id int64) error
 	DeleteEpisodeComment(ctx context.Context, a manage.Actor, id int64) error
-	ListEpisodeComments(ctx context.Context, filter string, before int64) ([]db.AdminListEpisodeCommentsRow, error)
+	ListEpisodeComments(ctx context.Context, filter string, before, after int64) ([]db.AdminListEpisodeCommentsRow, error)
 }
 
 func registerAdminModeration(e *echo.Echo, k *adminKit, h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc,
@@ -63,7 +64,11 @@ func registerAdminModeration(e *echo.Echo, k *adminKit, h func(func(*echo.Contex
 			ctx, cancel := k.timeout(c)
 			defer cancel()
 			filter := c.QueryParam("filter")
-			rows, err := m.ListEpisodeComments(ctx, filter, 0)
+			before, after, err := parseQueueCursor(c.QueryParam("before"), c.QueryParam("after"))
+			if err != nil {
+				return echo.NewHTTPError(http.StatusBadRequest, "")
+			}
+			rows, err := m.ListEpisodeComments(ctx, filter, before, after)
 			if err != nil {
 				return err
 			}
@@ -76,6 +81,13 @@ func registerAdminModeration(e *echo.Echo, k *adminKit, h func(func(*echo.Contex
 					URL:   fmt.Sprintf("/anime/%s/episodes/%d", r.AnimeSlug, r.EpisodeNumber),
 					Title: fmt.Sprintf("%s, серия %d", r.AnimeTitle, r.EpisodeNumber),
 				})
+			}
+			if len(rows) > 0 {
+				q := url.Values{}
+				if filter != "" {
+					q.Set("filter", filter)
+				}
+				pg.Prev, pg.Next = queuePager("/admin/episode-comments", q, len(rows), rows[0].ID, rows[len(rows)-1].ID, before, after)
 			}
 			return render(c, http.StatusOK, templates.AdminEpisodeComments(page("Комментарии к сериям"), pg))
 		}), k.mw...)
@@ -109,17 +121,27 @@ func registerAdminModeration(e *echo.Echo, k *adminKit, h func(func(*echo.Contex
 	e.GET("/admin/reports", h(func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
-		status := c.QueryParam("status")
-		if status == "" {
-			status = "open"
+		status := queueListStatus(c.QueryParam("status"), "open")
+		before, after, err := parseQueueCursor(c.QueryParam("before"), c.QueryParam("after"))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		}
-		rows, err := m.ListReports(ctx, status, 0)
+		rows, err := m.ListReports(ctx, status, before, after)
 		if err != nil {
 			return err
 		}
 		pg := view.AdminReports{Bar: bar(c, s, "reports"), Status: status, Notice: adminNotices[c.QueryParam("ok")]}
 		for _, r := range rows {
 			pg.Items = append(pg.Items, reportView(r.ID, r.TargetID, r.ReporterID, r.AuthorID, r.TargetKind, r.Reason, r.Details, r.Status, r.AuthorName, r.ReporterName, r.HandlerName, r.Body, r.CreatedAt, r.HandledAt, r.EpisodeSlug, r.ArticleSlug, r.AnimeTitle, r.ArticleTitle, r.EpisodeNumber, r.Note))
+		}
+		if len(rows) > 0 {
+			q := url.Values{}
+			if status == "" {
+				q.Set("status", "all")
+			} else {
+				q.Set("status", status)
+			}
+			pg.Prev, pg.Next = queuePager("/admin/reports", q, len(rows), rows[0].ID, rows[len(rows)-1].ID, before, after)
 		}
 		return render(c, http.StatusOK, templates.AdminReports(page("Жалобы"), pg))
 	}), k.mw...)
@@ -184,13 +206,27 @@ func registerAdminModeration(e *echo.Echo, k *adminKit, h func(func(*echo.Contex
 			}
 		}
 		only := c.QueryParam("active") != "0"
-		rows, err := m.ListSanctions(ctx, viewerID, only, 0)
+		before, after, err := parseQueueCursor(c.QueryParam("before"), c.QueryParam("after"))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "")
+		}
+		rows, err := m.ListSanctions(ctx, viewerID, only, before, after)
 		if err != nil {
 			return err
 		}
 		pg := view.AdminSanctions{Bar: bar(c, s, "sanctions"), ViewerID: viewerID, Active: only, Notice: adminNotices[c.QueryParam("ok")]}
 		for _, r := range rows {
 			pg.Items = append(pg.Items, listSanctionRow(r))
+		}
+		if len(rows) > 0 {
+			q := url.Values{}
+			if viewerID > 0 {
+				q.Set("viewer", strconv.FormatInt(viewerID, 10))
+			}
+			if !only {
+				q.Set("active", "0")
+			}
+			pg.Prev, pg.Next = queuePager("/admin/sanctions", q, len(rows), rows[0].ID, rows[len(rows)-1].ID, before, after)
 		}
 		return render(c, http.StatusOK, templates.AdminSanctions(page("Санкции"), pg))
 	}), k.mw...)
@@ -314,17 +350,27 @@ func registerAdminModeration(e *echo.Echo, k *adminKit, h func(func(*echo.Contex
 	e.GET("/admin/appeals", h(func(c *echo.Context, s auth.Session) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
-		status := c.QueryParam("status")
-		if status == "" {
-			status = "open"
+		status := queueListStatus(c.QueryParam("status"), "open")
+		before, after, err := parseQueueCursor(c.QueryParam("before"), c.QueryParam("after"))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		}
-		rows, err := m.ListAppeals(ctx, status, 0)
+		rows, err := m.ListAppeals(ctx, status, before, after)
 		if err != nil {
 			return err
 		}
 		pg := view.AdminAppeals{Bar: bar(c, s, "appeals"), Status: status, Notice: adminNotices[c.QueryParam("ok")]}
 		for _, r := range rows {
 			pg.Items = append(pg.Items, listAppealRow(r))
+		}
+		if len(rows) > 0 {
+			q := url.Values{}
+			if status == "" {
+				q.Set("status", "all")
+			} else {
+				q.Set("status", status)
+			}
+			pg.Prev, pg.Next = queuePager("/admin/appeals", q, len(rows), rows[0].ID, rows[len(rows)-1].ID, before, after)
 		}
 		return render(c, http.StatusOK, templates.AdminAppeals(page("Апелляции"), pg))
 	}), k.mw...)

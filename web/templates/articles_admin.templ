@@ -263,9 +263,7 @@ templ AdminArticleCommentsPage(p view.Page, m view.AdminArticleComments) {
 					</div>
 				</article>
 			}
-			if m.Next > 0 {
-				<p><a href={ templ.SafeURL(fmt.Sprintf("/admin/article-comments?filter=%s&before=%d", m.Filter, m.Next)) }>Дальше</a></p>
-			}
+			@adminQueuePager(m.Prev, m.Next)
 		}
 	}
 }

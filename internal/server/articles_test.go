@@ -141,7 +141,11 @@ func (f *fakeArticles) Bookmarks(_ context.Context, userID int64) ([]view.Articl
 	return []view.ArticleItem{{Slug: "hello", Title: "Привет"}}, nil
 }
 
-type fakeAdminArticles struct{}
+type fakeAdminArticles struct {
+	listFilter            string
+	listBefore, listAfter int64
+	comments              []db.AdminListArticleCommentsRow
+}
 
 func newFakeAdminArticles() *fakeAdminArticles { return &fakeAdminArticles{} }
 
@@ -185,8 +189,9 @@ func (f *fakeAdminArticles) ArticleRevision(_ context.Context, articleID, revID 
 func (f *fakeAdminArticles) RestoreArticleRevision(context.Context, manage.Actor, int64, int64) error {
 	return nil
 }
-func (f *fakeAdminArticles) ListArticleComments(context.Context, string, int64) ([]db.AdminListArticleCommentsRow, error) {
-	return nil, nil
+func (f *fakeAdminArticles) ListArticleComments(_ context.Context, filter string, before, after int64) ([]db.AdminListArticleCommentsRow, error) {
+	f.listFilter, f.listBefore, f.listAfter = filter, before, after
+	return f.comments, nil
 }
 func (f *fakeAdminArticles) HideArticleComment(context.Context, manage.Actor, int64) error {
 	return nil

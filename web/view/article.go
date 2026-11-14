@@ -151,7 +151,8 @@ type AdminArticleComments struct {
 	Bar    AdminBar
 	Filter string
 	Items  []AdminArticleComment
-	Next   int64
+	Prev   string
+	Next   string
 	Notice string
 }
 
