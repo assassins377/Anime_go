@@ -228,13 +228,17 @@ HEAD обслуживается для всех GET-маршрутов тем ж
 
 ## Allowlist параметров каталога и поиска
 
-Источник истины в коде: `internal/catalog/params.go`; тест сверяет его с этой таблицей. Всё, что не в списке, игнорируется. Значения вне перечня, а также повтор параметра (`?page=1&page=2`) → 400. `/search` без `q` — 200 с формой, без запроса к БД.
+Источник истины в коде: `internal/catalog/params.go`; тест сверяет его с этой таблицей. Всё, что не в списке, игнорируется. Значения вне перечня, а также повтор параметра (`?page=1&page=2`) → 400, кроме `genre`, `exclude` и `studio` (несколько значений, до 10). `/search` без `q` — 200 с формой, без запроса к БД.
 
 | Параметр | Маршруты | Тип / допустимые значения | По умолчанию |
 |---|---|---|---|
 | `q` | `/catalog`, `/search` | строка 1…100 символов, обрезка пробелов; поиск по названию (ILIKE, спецсимволы `%` `_` экранируются) | — |
-| `genre` | `/catalog`, `/search` | slug жанра `^[a-z0-9-]{1,64}$` | — |
-| `year` | `/catalog`, `/search` | целое 1950…2100 | — |
+| `genre` | `/catalog`, `/search` | один или несколько slug жанра `^[a-z0-9]+(-[a-z0-9]+)*$` (до 64, до 10 значений, OR); повтор ключа допустим (ADR 0046); на `/genres/{slug}` задаётся путём | — |
+| `exclude` | `/catalog`, `/search`, `/genres/{slug}`, `/years/{year}` | slug исключаемых жанров, тот же формат, до 10, NOT ANY; пересечение с `genre` → 400; параметр только при флаге `catalog_filters` (выключен — игнорируется) | — |
+| `studio` | `/catalog`, `/search`, `/genres/{slug}`, `/years/{year}` | slug студии, тот же формат, до 10, OR; при выключенном `catalog_filters` игнорируется | — |
+| `year` | `/catalog`, `/search` | целое 1950…2100 (точный год); не сочетается с `year_from`/`year_to` (иначе 400); на `/years/{year}` задаётся путём | — |
+| `year_from` | `/catalog`, `/search`, `/genres/{slug}` | целое 1950…2100, нижняя граница; `from > to` → 400; при выключенном `catalog_filters` игнорируется | — |
+| `year_to` | `/catalog`, `/search`, `/genres/{slug}` | целое 1950…2100, верхняя граница; при выключенном `catalog_filters` игнорируется | — |
 | `kind` | `/catalog`, `/search` | `tv`, `movie`, `ova`, `ona` | — |
 | `status` | `/catalog`, `/search` | статус выхода: `announced`, `ongoing`, `completed`, `paused`, `cancelled` | — |
 | `sort` | `/catalog`, `/search`, `/genres/{slug}`, `/years/{year}` | `new`, `year`, `title`, `rating` (см. ниже) | `new` |

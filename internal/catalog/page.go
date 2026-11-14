@@ -25,6 +25,10 @@ func BuildPage(ctx context.Context, action string, q Query, l view.Listing, rati
 	for _, s := range VisibleSorts(ratings) {
 		p.SortOptions = append(p.SortOptions, view.Option{Value: s, Label: i18n.T(ctx, "sort."+s), Selected: s == q.Sort})
 	}
+	for _, o := range l.YearOptions {
+		p.YearFromOptions = append(p.YearFromOptions, view.Option{Value: o.Value, Label: o.Label, Selected: q.YearFrom != 0 && o.Value == strconv.Itoa(q.YearFrom)})
+		p.YearToOptions = append(p.YearToOptions, view.Option{Value: o.Value, Label: o.Label, Selected: q.YearTo != 0 && o.Value == strconv.Itoa(q.YearTo)})
+	}
 	p.TotalPages = min((l.Total+q.Limit()-1)/q.Limit(), MaxPage)
 	link := func(n int) string {
 		v := q.Values(n)

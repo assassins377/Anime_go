@@ -136,3 +136,94 @@ func TestVisibleSorts(t *testing.T) {
 		t.Fatalf("флаг выкл: %v", off)
 	}
 }
+
+func TestParseMultiFilters(t *testing.T) {
+	v, _ := url.ParseQuery("genre=drama&genre=comedy&genre=drama&exclude=slice-of-life&studio=madhouse&studio=bones&year_from=2010&year_to=2022&kind=tv&status=completed&sort=year&page=2")
+	q, err := Parse(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Genre != "" || len(q.Genres) != 2 || q.Genres[0] != "drama" || q.Genres[1] != "comedy" {
+		t.Fatalf("genres %+v Genre=%q", q.Genres, q.Genre)
+	}
+	if len(q.Exclude) != 1 || q.Exclude[0] != "slice-of-life" || len(q.Studios) != 2 || q.YearFrom != 2010 || q.YearTo != 2022 || q.Year != 0 {
+		t.Fatalf("%+v", q)
+	}
+	enc := q.Values(3).Encode()
+	for _, w := range []string{"genre=drama", "genre=comedy", "exclude=slice-of-life", "studio=madhouse", "studio=bones", "year_from=2010", "year_to=2022", "kind=tv", "status=completed", "sort=year", "page=3"} {
+		if !strings.Contains(enc, w) {
+			t.Errorf("Values: нет %q в %s", w, enc)
+		}
+	}
+	if strings.Contains(enc, "year=2010") {
+		t.Error("точный year не должен попадать в ссылку при диапазоне")
+	}
+}
+
+func TestParseOpenYearRangeAndSingleGenre(t *testing.T) {
+	q, err := Parse(url.Values{"genre": {"drama"}, "year_from": {"2015"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Genre != "drama" || q.YearFrom != 2015 || q.YearTo != 0 || q.Year != 0 {
+		t.Fatalf("%+v", q)
+	}
+	if got := q.Values(1).Encode(); !strings.Contains(got, "genre=drama") || !strings.Contains(got, "year_from=2015") || strings.Contains(got, "year_to") {
+		t.Fatalf("values %s", got)
+	}
+}
+
+func TestParseFilterBad(t *testing.T) {
+	parts := make([]string, 11)
+	for i := range parts {
+		parts[i] = "genre=g" + string(rune('a'+i))
+	}
+	for _, s := range []string{
+		"genre=drama&exclude=drama",
+		"year=2020&year_from=2010",
+		"year=2020&year_to=2021",
+		"year_from=2020&year_to=2010",
+		"year_from=1949",
+		"year_to=2101",
+		"year_from=2020&year_from=2021",
+		"studio=Drama",
+		"studio=a--b",
+		"exclude=../x",
+		strings.Join(parts, "&"),
+	} {
+		v, _ := url.ParseQuery(s)
+		if _, err := Parse(v); err == nil {
+			t.Errorf("%s: ожидалась ошибка", s)
+		}
+	}
+	// Ровно 10 уникальных — допустимо; пустые пропускаются.
+	ten := make([]string, 10)
+	for i := range ten {
+		ten[i] = "g" + string(rune('a'+i))
+	}
+	q, err := Parse(url.Values{"genre": ten, "exclude": {""}, "studio": {"", "madhouse"}})
+	if err != nil || len(q.Genres) != 10 || len(q.Studios) != 1 || q.Studios[0] != "madhouse" {
+		t.Fatalf("%+v %v", q, err)
+	}
+}
+
+func TestApplyFiltersFlag(t *testing.T) {
+	q := Query{Genres: []string{"drama", "comedy"}, Exclude: []string{"sports"}, Studios: []string{"madhouse"}, YearFrom: 2010, YearTo: 2020, Kind: "tv", Status: "ongoing", Year: 0, Sort: "new", Page: 1}
+	ApplyFiltersFlag(&q, true)
+	if len(q.Genres) != 2 || q.Exclude[0] != "sports" || q.YearFrom != 2010 {
+		t.Fatalf("флаг вкл не должен менять: %+v", q)
+	}
+	ApplyFiltersFlag(&q, false)
+	if q.Genre != "drama" || len(q.Genres) != 1 || q.Genres[0] != "drama" || q.Exclude != nil || q.Studios != nil || q.YearFrom != 0 || q.YearTo != 0 || q.Kind != "tv" || q.Status != "ongoing" {
+		t.Fatalf("флаг выкл: %+v", q)
+	}
+	enc := q.Values(2).Encode()
+	for _, w := range []string{"exclude=", "studio=", "year_from=", "year_to=", "genre=comedy"} {
+		if strings.Contains(enc, w) {
+			t.Errorf("после выключения протекло %q в %s", w, enc)
+		}
+	}
+	if !strings.Contains(enc, "genre=drama") || !strings.Contains(enc, "kind=tv") || !strings.Contains(enc, "status=ongoing") {
+		t.Fatalf("одиночные фильтры должны остаться: %s", enc)
+	}
+}

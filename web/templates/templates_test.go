@@ -283,3 +283,47 @@ func TestTitleContinueMarkup(t *testing.T) {
 		t.Error("название не экранировано")
 	}
 }
+
+func TestCatalogAdvancedFilterMarkup(t *testing.T) {
+	page := func(flags view.Flags, c view.CatalogPage) string {
+		var b bytes.Buffer
+		c.Heading, c.Action = "Каталог", "/catalog"
+		if err := Catalog(view.Page{Title: "Каталог", Flags: flags}, c).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	listing := view.Listing{
+		Total:          1,
+		Cards:          []view.Card{{Slug: "a", Title: "Т", KindLabel: "OVA", Year: 2020, AgeRating: "18+", CoverURL: view.CoverURL(1)}},
+		GenreOptions:   []view.Option{{Value: "drama", Label: "Драма", Selected: true}, {Value: "comedy", Label: "Комедия"}},
+		ExcludeOptions: []view.Option{{Value: "drama", Label: "Драма"}, {Value: "comedy", Label: "Комедия", Selected: true}},
+		StudioOptions:  []view.Option{{Value: "madhouse", Label: "Madhouse", Selected: true}},
+	}
+	on := page(view.Flags{CatalogFilters: true}, view.CatalogPage{Listing: listing,
+		YearFromOptions: []view.Option{{Value: "2010", Label: "2010", Selected: true}},
+		YearToOptions:   []view.Option{{Value: "2022", Label: "2022", Selected: true}},
+	})
+	for _, w := range []string{`name="genre"`, `name="exclude"`, `name="studio"`, `name="year_from"`, `name="year_to"`,
+		`type="checkbox"`, "Исключить жанры", "Студии", "Год от", "Год до", `value="drama" checked`,
+		`name="exclude" value="comedy" checked`, `value="madhouse" checked`, `method="get"`, `id="filters-open"`, `for="filters-open"`} {
+		if !strings.Contains(on, w) {
+			t.Errorf("флаг вкл: нет %q", w)
+		}
+	}
+	if strings.Contains(on, `type="radio" name="genre"`) || strings.Contains(on, `id="f-year"`) || strings.Contains(on, "rating") {
+		t.Error("при диапазоне не должно быть радио жанра, одиночного year и подстроки rating")
+	}
+	// Точный год (как /years/{year}) — один список, не диапазон.
+	exact := page(view.Flags{CatalogFilters: true}, view.CatalogPage{Listing: view.Listing{
+		GenreOptions: listing.GenreOptions,
+		YearOptions:  []view.Option{{Value: "2020", Label: "2020", Selected: true}},
+	}})
+	if !strings.Contains(exact, `id="f-year"`) || strings.Contains(exact, `name="year_from"`) {
+		t.Error("при выбранном точном годе должен быть один список year")
+	}
+	off := page(view.Flags{}, view.CatalogPage{Listing: view.Listing{GenreOptions: listing.GenreOptions, YearOptions: []view.Option{{Value: "2020", Label: "2020"}}}})
+	if !strings.Contains(off, `type="radio" name="genre"`) || strings.Contains(off, "Исключить жанры") || strings.Contains(off, `name="year_from"`) {
+		t.Error("флаг выкл: старая форма")
+	}
+}

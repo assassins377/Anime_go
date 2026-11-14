@@ -19,9 +19,12 @@ var genreRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // Query — разобранные и проверенные параметры каталога/поиска.
 type Query struct {
 	Q     string
-	Genre string
-	Year  int // 0 = не задан
-	Kind  string
+	Genre string // одно значение; дубль первого из Genres, если их ровно один (совместимость)
+	// Genres — выбранные жанры (OR). exclude — ни одного из исключённых (AND NOT).
+	Genres, Exclude, Studios []string
+	Year                     int // 0 = не задан; точный год (в т.ч. /years/{year})
+	YearFrom, YearTo         int // 0 = не задан; диапазон, можно только одну границу
+	Kind                     string
 	// Status — статус выхода (release_status), пусто = любой.
 	Status string
 	Sort   string
@@ -52,6 +55,47 @@ func Parse(v url.Values) (Query, error) {
 		s := strings.TrimSpace(vs[0])
 		return s, s != "", nil
 	}
+	slugOK := func(s string) bool { return len(s) <= 64 && genreRe.MatchString(s) }
+	getMany := func(k string, okval func(string) bool) ([]string, error) {
+		vs, ok := v[k]
+		if !ok {
+			return nil, nil
+		}
+		out := make([]string, 0, len(vs))
+		seen := make(map[string]bool, len(vs))
+		for _, raw := range vs {
+			if !utf8.ValidString(raw) || strings.IndexFunc(raw, unicode.IsControl) >= 0 {
+				return nil, ErrBadParam
+			}
+			s := strings.TrimSpace(raw)
+			if s == "" {
+				continue
+			}
+			if !okval(s) {
+				return nil, ErrBadParam
+			}
+			if seen[s] {
+				continue
+			}
+			seen[s] = true
+			out = append(out, s)
+		}
+		if len(out) > MaxFilterValues {
+			return nil, ErrBadParam
+		}
+		return out, nil
+	}
+	getYear := func(k string) (int, error) {
+		s, ok, err := get(k)
+		if err != nil || !ok {
+			return 0, err
+		}
+		y, e := strconv.Atoi(s)
+		if e != nil || y < MinYear || y > MaxYear {
+			return 0, ErrBadParam
+		}
+		return y, nil
+	}
 	var err error
 	var s string
 	var ok bool
@@ -63,13 +107,18 @@ func Parse(v url.Values) (Query, error) {
 		}
 		q.Q = s
 	}
-	if s, ok, err = get("genre"); err != nil {
+	if q.Genres, err = getMany("genre", slugOK); err != nil {
 		return q, err
-	} else if ok {
-		if len(s) > 64 || !genreRe.MatchString(s) {
-			return q, ErrBadParam
-		}
-		q.Genre = s
+	}
+	q.syncGenre()
+	if q.Exclude, err = getMany("exclude", slugOK); err != nil {
+		return q, err
+	}
+	if q.Studios, err = getMany("studio", slugOK); err != nil {
+		return q, err
+	}
+	if overlap(q.Genres, q.Exclude) {
+		return q, ErrBadParam
 	}
 	if s, ok, err = get("year"); err != nil {
 		return q, err
@@ -79,6 +128,18 @@ func Parse(v url.Values) (Query, error) {
 			return q, ErrBadParam
 		}
 		q.Year = y
+	}
+	if q.YearFrom, err = getYear("year_from"); err != nil {
+		return q, err
+	}
+	if q.YearTo, err = getYear("year_to"); err != nil {
+		return q, err
+	}
+	if q.Year != 0 && (q.YearFrom != 0 || q.YearTo != 0) {
+		return q, ErrBadParam
+	}
+	if q.YearFrom != 0 && q.YearTo != 0 && q.YearFrom > q.YearTo {
+		return q, ErrBadParam
 	}
 	if s, ok, err = get("kind"); err != nil {
 		return q, err
@@ -122,11 +183,23 @@ func (q Query) Values(page int) url.Values {
 	if q.Q != "" {
 		v.Set("q", q.Q)
 	}
-	if q.Genre != "" {
-		v.Set("genre", q.Genre)
+	for _, g := range q.genreValues() {
+		v.Add("genre", g)
+	}
+	for _, g := range q.Exclude {
+		v.Add("exclude", g)
+	}
+	for _, s := range q.Studios {
+		v.Add("studio", s)
 	}
 	if q.Year != 0 {
 		v.Set("year", strconv.Itoa(q.Year))
+	}
+	if q.YearFrom != 0 {
+		v.Set("year_from", strconv.Itoa(q.YearFrom))
+	}
+	if q.YearTo != 0 {
+		v.Set("year_to", strconv.Itoa(q.YearTo))
 	}
 	if q.Kind != "" {
 		v.Set("kind", q.Kind)
@@ -141,6 +214,57 @@ func (q Query) Values(page int) url.Values {
 		v.Set("page", strconv.Itoa(page))
 	}
 	return v
+}
+
+func (q *Query) syncGenre() {
+	if len(q.Genres) == 1 {
+		q.Genre = q.Genres[0]
+	} else {
+		q.Genre = ""
+	}
+}
+
+func (q Query) genreValues() []string {
+	if len(q.Genres) > 0 {
+		return q.Genres
+	}
+	if q.Genre != "" {
+		return []string{q.Genre}
+	}
+	return nil
+}
+
+func overlap(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	seen := make(map[string]bool, len(a))
+	for _, s := range a {
+		seen[s] = true
+	}
+	for _, s := range b {
+		if seen[s] {
+			return true
+		}
+	}
+	return false
+}
+
+// ApplyFiltersFlag при выключенном catalog_filters оставляет только уже существующие
+// одиночные фильтры (genre, year, kind, status): лишние жанры, исключения, студии и
+// диапазон года в выдачу и ссылки не попадают.
+func ApplyFiltersFlag(q *Query, on bool) {
+	if q == nil || on {
+		return
+	}
+	if gs := q.genreValues(); len(gs) > 0 {
+		q.Genres = gs[:1]
+	} else {
+		q.Genres = nil
+	}
+	q.syncGenre()
+	q.Exclude, q.Studios = nil, nil
+	q.YearFrom, q.YearTo = 0, 0
 }
 
 // ApplySortFlag подменяет sort=rating на значение по умолчанию, если флаг ratings выключен.

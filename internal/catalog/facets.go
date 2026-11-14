@@ -10,8 +10,9 @@ import (
 
 // Facets — данные для фильтров каталога (жанры и годы со счётчиками опубликованного).
 type Facets struct {
-	Genres []db.ListGenresWithCountsRow
-	Years  []db.ListYearsWithCountsRow
+	Genres  []db.ListGenresWithCountsRow
+	Years   []db.ListYearsWithCountsRow
+	Studios []db.ListStudiosWithCountsRow
 }
 
 // FacetCache держит Facets не дольше TTL: фильтры одинаковы для всех запросов,
