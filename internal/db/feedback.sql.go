@@ -12,25 +12,27 @@ import (
 )
 
 const adminGetFeedback = `-- name: AdminGetFeedback :one
-SELECT f.id, f.ref, f.category, f.subject, f.body, f.reply_email, f.state, f.note, f.created_at, f.updated_at,
-       u.email AS viewer_email
+SELECT f.id, f.ref, f.category, f.subject, f.body, f.reply_email, f.state, f.note, f.locale, f.created_at, f.updated_at,
+       u.email AS viewer_email, COALESCE(u.locale, '') AS viewer_locale
 FROM feedback_messages f
 LEFT JOIN viewer_users u ON u.id = f.viewer_id
 WHERE f.id = $1
 `
 
 type AdminGetFeedbackRow struct {
-	ID          int64
-	Ref         string
-	Category    string
-	Subject     string
-	Body        string
-	ReplyEmail  pgtype.Text
-	State       string
-	Note        string
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	ViewerEmail pgtype.Text
+	ID           int64
+	Ref          string
+	Category     string
+	Subject      string
+	Body         string
+	ReplyEmail   pgtype.Text
+	State        string
+	Note         string
+	Locale       string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	ViewerEmail  pgtype.Text
+	ViewerLocale string
 }
 
 func (q *Queries) AdminGetFeedback(ctx context.Context, id int64) (AdminGetFeedbackRow, error) {
@@ -45,10 +47,36 @@ func (q *Queries) AdminGetFeedback(ctx context.Context, id int64) (AdminGetFeedb
 		&i.ReplyEmail,
 		&i.State,
 		&i.Note,
+		&i.Locale,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ViewerEmail,
+		&i.ViewerLocale,
 	)
+	return i, err
+}
+
+const adminInsertFeedbackReply = `-- name: AdminInsertFeedbackReply :one
+INSERT INTO feedback_replies (feedback_id, author_id, body)
+VALUES ($1, $2, $3)
+RETURNING id, created_at
+`
+
+type AdminInsertFeedbackReplyParams struct {
+	FeedbackID int64
+	AuthorID   int64
+	Body       string
+}
+
+type AdminInsertFeedbackReplyRow struct {
+	ID        int64
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) AdminInsertFeedbackReply(ctx context.Context, arg AdminInsertFeedbackReplyParams) (AdminInsertFeedbackReplyRow, error) {
+	row := q.db.QueryRow(ctx, adminInsertFeedbackReply, arg.FeedbackID, arg.AuthorID, arg.Body)
+	var i AdminInsertFeedbackReplyRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
 }
 
@@ -58,14 +86,17 @@ FROM feedback_messages f
 WHERE ($1::text = '' OR f.category = $1::text)
   AND ($2::text = '' OR f.state = $2::text)
   AND ($3::bigint = 0 OR f.id < $3::bigint)
-ORDER BY f.id DESC
-LIMIT $4
+  AND ($4::bigint = 0 OR f.id > $4::bigint)
+ORDER BY CASE WHEN $4::bigint <> 0 THEN f.id END ASC,
+         CASE WHEN $4::bigint = 0 THEN f.id END DESC
+LIMIT $5
 `
 
 type AdminListFeedbackParams struct {
 	Category string
 	State    string
 	Before   int64
+	After    int64
 	Lim      int32
 }
 
@@ -78,12 +109,14 @@ type AdminListFeedbackRow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-// Очередь: фильтры из серверного allowlist (” — все), страница по id (before = 0 — с начала).
+// Очередь: фильтры из серверного allowlist (” — все); before: старше (id <), after: новее (id >), 0 — без границы.
+// При after сортировка ASC, вызывающий разворачивает.
 func (q *Queries) AdminListFeedback(ctx context.Context, arg AdminListFeedbackParams) ([]AdminListFeedbackRow, error) {
 	rows, err := q.db.Query(ctx, adminListFeedback,
 		arg.Category,
 		arg.State,
 		arg.Before,
+		arg.After,
 		arg.Lim,
 	)
 	if err != nil {
@@ -100,6 +133,46 @@ func (q *Queries) AdminListFeedback(ctx context.Context, arg AdminListFeedbackPa
 			&i.Subject,
 			&i.State,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminListFeedbackReplies = `-- name: AdminListFeedbackReplies :many
+SELECT r.id, r.body, r.created_at, u.username AS author
+FROM feedback_replies r
+JOIN admin_users u ON u.id = r.author_id
+WHERE r.feedback_id = $1
+ORDER BY r.id
+`
+
+type AdminListFeedbackRepliesRow struct {
+	ID        int64
+	Body      string
+	CreatedAt pgtype.Timestamptz
+	Author    string
+}
+
+func (q *Queries) AdminListFeedbackReplies(ctx context.Context, feedbackID int64) ([]AdminListFeedbackRepliesRow, error) {
+	rows, err := q.db.Query(ctx, adminListFeedbackReplies, feedbackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminListFeedbackRepliesRow{}
+	for rows.Next() {
+		var i AdminListFeedbackRepliesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.CreatedAt,
+			&i.Author,
 		); err != nil {
 			return nil, err
 		}
@@ -147,8 +220,8 @@ func (q *Queries) AdminSetFeedbackState(ctx context.Context, arg AdminSetFeedbac
 
 const insertFeedback = `-- name: InsertFeedback :one
 
-INSERT INTO feedback_messages (ref, category, subject, body, reply_email, viewer_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO feedback_messages (ref, category, subject, body, reply_email, viewer_id, locale)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id
 `
 
@@ -159,9 +232,10 @@ type InsertFeedbackParams struct {
 	Body       string
 	ReplyEmail pgtype.Text
 	ViewerID   pgtype.Int8
+	Locale     string
 }
 
-// Обратная связь (00020, ADR 0019).
+// Обратная связь (00020, ADR 0019; ответы — 00034, ADR 0050).
 func (q *Queries) InsertFeedback(ctx context.Context, arg InsertFeedbackParams) (int64, error) {
 	row := q.db.QueryRow(ctx, insertFeedback,
 		arg.Ref,
@@ -170,6 +244,7 @@ func (q *Queries) InsertFeedback(ctx context.Context, arg InsertFeedbackParams) 
 		arg.Body,
 		arg.ReplyEmail,
 		arg.ViewerID,
+		arg.Locale,
 	)
 	var id int64
 	err := row.Scan(&id)

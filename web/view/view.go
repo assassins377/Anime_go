@@ -28,6 +28,7 @@ type Flags struct {
 	WatchProgress    bool // L3: кнопка «Продолжить» на странице тайтла (ADR 0044)
 	CatalogFilters   bool // L3: расширенные фильтры каталога (ADR 0046)
 	PWA              bool // L3: манифест и service worker (ADR 0048)
+	FeedbackReplies  bool // L3: ответ на обращение из админки (ADR 0050)
 }
 
 // Card — карточка тайтла.

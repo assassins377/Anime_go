@@ -22,8 +22,11 @@ import (
 // Categories — допустимые категории (совпадают с CHECK в 00020), порядок — как в форме.
 var Categories = []string{"question", "suggestion", "bug", "other"}
 
-// States — состояния обращения (CHECK в 00020).
-var States = []string{"open", "closed", "spam"}
+// States — состояния обращения (CHECK в 00034). spam сохранён (ADR 0019).
+var States = []string{"new", "answered", "closed", "spam"}
+
+// ManualStates — сотрудник выставляет вручную; answered ставится только после отправленного ответа.
+var ManualStates = []string{"new", "closed", "spam"}
 
 // Пределы полей (совпадают с CHECK в 00020).
 const (
@@ -154,7 +157,11 @@ func (s Service) Submit(ctx context.Context, in_ Input, viewerID int64, ip strin
 	if n > SubmitLimit {
 		return "", ErrThrottled
 	}
-	p := db.InsertFeedbackParams{Category: v.Category, Subject: v.Subject, Body: v.Body,
+	loc := "ru"
+	if i18n.LangFrom(ctx) == i18n.EN {
+		loc = "en"
+	}
+	p := db.InsertFeedbackParams{Category: v.Category, Subject: v.Subject, Body: v.Body, Locale: loc,
 		ReplyEmail: pgtype.Text{String: v.Email, Valid: v.Email != ""}, ViewerID: pgtype.Int8{Int64: viewerID, Valid: viewerID > 0}}
 	for range 3 { // совпадение 40-битного номера маловероятно; повтор на нарушение UNIQUE
 		p.Ref = NewRef()

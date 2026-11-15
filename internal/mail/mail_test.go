@@ -97,3 +97,38 @@ func TestSMTPRequiresSTARTTLS(t *testing.T) {
 	case <-time.After(2 * time.Second):
 	}
 }
+
+func TestBuildReplyToAndHTML(t *testing.T) {
+	for _, m := range []Message{
+		{To: "a@example.com", Subject: "s", ReplyTo: "b@example.com\r\nBcc: x@evil.example"},
+		{To: "a@example.com", Subject: "s", ReplyTo: "not an address"},
+	} {
+		if _, err := build("Hentaiplus <noreply@example.com>", m, time.Now()); !errors.Is(err, ErrHeader) {
+			t.Fatalf("Reply-To %q: %v", m.ReplyTo, err)
+		}
+	}
+	b, err := build("Hentaiplus <noreply@example.com>", Message{
+		To: "a@example.com", Subject: "Ответ", Text: "привет\n> цитата",
+		HTML:    "<p>привет</p><blockquote>&lt;script&gt;</blockquote>",
+		ReplyTo: "Lainlinux <lainlinux@lainlinux.ru>",
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, "Reply-To: \"Lainlinux\" <lainlinux@lainlinux.ru>") && !strings.Contains(s, "Reply-To: Lainlinux <lainlinux@lainlinux.ru>") {
+		if !strings.Contains(s, "Reply-To:") || !strings.Contains(s, "lainlinux@lainlinux.ru") {
+			t.Fatalf("нет Reply-To: %s", s)
+		}
+	}
+	if strings.Contains(s, "Auto-Submitted:") {
+		t.Fatal("Auto-Submitted у письма с Reply-To")
+	}
+	if !strings.Contains(s, "multipart/alternative") || strings.Contains(s, "<script>") {
+		t.Fatalf("multipart/escape: %s", s)
+	}
+	// HTML-часть после второй границы: убеждаемся, что экранирование сохранилось.
+	if !strings.Contains(s, "Content-Type: text/html") {
+		t.Fatal(s)
+	}
+}

@@ -159,6 +159,7 @@ func ViewFlags(f flags.File) view.Flags {
 		WatchProgress:    f.Enabled("watch_progress"),
 		CatalogFilters:   f.Enabled("catalog_filters"),
 		PWA:              f.Enabled("pwa"),
+		FeedbackReplies:  f.Enabled("feedback_replies"),
 	}
 }
 

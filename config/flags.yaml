@@ -57,6 +57,13 @@ flags:
     element: "PWA: манифест, service worker, офлайн-страница «Нет сети», установка из меню браузера"
     exception: docs/adr/0049-pwa-flag-exception.md
     exception_until: "2027-02-11"
+  feedback_replies:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0051.
+    default: true
+    element: "Админка: ответ на обращение /feedback письмом"
+    exception: docs/adr/0051-feedback-replies-flag-exception.md
+    exception_until: "2027-02-11"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

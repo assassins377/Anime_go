@@ -51,6 +51,7 @@ var adminRouteCaps = map[string]auth.Capability{
 	"GET /admin/feedback/:id":                     auth.CapContent,
 	"POST /admin/feedback/:id/state":              auth.CapContent,
 	"POST /admin/feedback/:id/note":               auth.CapContent,
+	"POST /admin/feedback/:id/reply":              auth.CapContent,
 	// Статьи — только Admin (ADR 0034).
 	"GET /admin/articles":                             auth.CapArticles,
 	"GET /admin/articles/new":                         auth.CapArticles,

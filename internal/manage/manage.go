@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/mail"
 	"goanime/internal/mediasrc"
 	"goanime/internal/poster"
 )
@@ -63,6 +64,9 @@ type Service struct {
 	// PublishOff — выключатель публикации (APP_PUBLICATION=false, ADR 0020): запрещает только перевод
 	// тайтла и эпизода в published; снятие, удаление и отзыв прав не затрагивает.
 	PublishOff bool
+	// Mail — исходящая почта для ответа на обращение (ADR 0050); nil — ответы не отправляются.
+	Mail         mail.Sender
+	ContactEmail string // APP_CONTACT_EMAIL, заголовок Reply-To
 }
 
 const PageSize = 50
