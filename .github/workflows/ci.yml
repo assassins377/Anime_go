@@ -72,7 +72,7 @@ jobs:
       - name: DB tests ran (not skipped)
         run: |
           go test -count=1 -v ./internal/db/migtest/ | tee /tmp/migtest.log
-          ! grep -E -- '--- SKIP' /tmp/migtest.log
+          if grep -E -- '--- SKIP' /tmp/migtest.log; then echo 'тесты БД не должны пропускаться'; exit 1; fi
           grep -E -- '--- PASS: TestPrivilegeMatrix' /tmp/migtest.log
           grep -E -- '--- PASS: TestAppRoleRuntime' /tmp/migtest.log
           grep -E -- '--- PASS: TestAdminCatalogAsAppRole' /tmp/migtest.log

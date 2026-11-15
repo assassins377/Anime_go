@@ -78,26 +78,22 @@ func TestModerationSanctionsAppealsAndComments(t *testing.T) {
 		ORDER BY e.id LIMIT 1`).Scan(&epID, &slug, &num); err != nil {
 		t.Fatal(err)
 	}
-	// Права WW, если их нет — тест всё равно проверяет mute до видимости.
-	_, _ = mig.Exec(ctx, `INSERT INTO content_rights (anime_id, territory, starts_on, kind, status)
-		SELECT a.id, 'WW', '2000-01-01', 'own', 'approved' FROM anime a WHERE a.slug = $1
-		AND NOT EXISTS (SELECT 1 FROM content_rights r WHERE r.anime_id = a.id)`, slug)
-
-	if _, err := cs.Add(ctx, slug, int64(num), uid, "", "Это нормальный комментарий", 0); err != comment.ErrMuted && err != comment.ErrNotFound {
-		// Если нет прав на просмотр — ErrNotFound; если есть — обязан быть ErrMuted.
-		if err == nil {
-			t.Fatal("заглушенный зритель оставил комментарий")
-		}
+	// Права WW на просмотр: без них серия для комментариев не видна (GetEpisodeForComments).
+	if _, err := mig.Exec(ctx, `INSERT INTO content_rights (anime_id, basis, holder, contract_ref, territories, uses, valid_from, state)
+		SELECT a.id, 'own', 'Владелец', 'исходники', 'WW', 'stream', '2020-01-01', 'approved' FROM anime a WHERE a.slug = $1`, slug); err != nil {
+		t.Fatal(err)
 	}
 
-	// Снять mute и оставить комментарий, если серия доступна.
+	// Заглушенный зритель не может комментировать доступную серию.
+	if _, err := cs.Add(ctx, slug, int64(num), uid, "", "Это нормальный комментарий", 0); err != comment.ErrMuted {
+		t.Fatalf("заглушенный зритель: ожидали ErrMuted, получили %v", err)
+	}
+
+	// Снять mute и оставить комментарий.
 	if err := ms.Revoke(ctx, actor, sid, "тест"); err != nil {
 		t.Fatal(err)
 	}
 	cid, err := cs.Add(ctx, slug, int64(num), uid, "", "Это нормальный комментарий", 0)
-	if err == comment.ErrNotFound {
-		t.Skip("в seed нет серии с правами на просмотр — пропускаем публичный тред")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
