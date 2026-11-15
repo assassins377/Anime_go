@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
+	"net/url"
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
@@ -27,15 +27,17 @@ type FeedbackSubmitter interface {
 
 // AdminFeedback — очередь обращений в админке (реализует manage.Service); nil — раздела нет.
 type AdminFeedback interface {
-	ListFeedback(ctx context.Context, category, state string, before int64) ([]db.AdminListFeedbackRow, error)
+	ListFeedback(ctx context.Context, category, state string, before, after int64) ([]db.AdminListFeedbackRow, error)
 	Feedback(ctx context.Context, id int64) (db.AdminGetFeedbackRow, error)
+	ListFeedbackReplies(ctx context.Context, id int64) ([]db.AdminListFeedbackRepliesRow, error)
 	SetFeedbackState(ctx context.Context, a manage.Actor, id int64, state string) error
 	SetFeedbackNote(ctx context.Context, a manage.Actor, id int64, note string) error
+	ReplyFeedback(ctx context.Context, a manage.Actor, id int64, body string) error
 }
 
 var (
 	feedbackCategoryLabels = map[string]string{"question": "Вопрос", "suggestion": "Предложение", "bug": "Ошибка", "other": "Другое"}
-	feedbackStateLabels    = map[string]string{"open": "открыто", "closed": "закрыто", "spam": "спам"}
+	feedbackStateLabels    = map[string]string{"new": "новое", "answered": "отвечено", "closed": "закрыто", "spam": "спам"}
 )
 
 const (
@@ -131,32 +133,38 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 		if _, ok := feedbackStateLabels[st]; !ok {
 			st = ""
 		}
-		var before int64
-		if v := c.QueryParam("before"); v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || n < 1 {
-				return echo.NewHTTPError(http.StatusBadRequest, "")
-			}
-			before = n
+		before, after, err := parseQueueCursor(c.QueryParam("before"), c.QueryParam("after"))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "")
 		}
 		ctx, cancel := k.timeout(c)
 		defer cancel()
-		rows, err := af.ListFeedback(ctx, cat, st, before)
+		rows, err := af.ListFeedback(ctx, cat, st, before, after)
 		if err != nil {
 			return err
 		}
 		m := view.AdminFeedback{Bar: bar(c, s, "feedback"), Category: cat, State: st,
 			Categories: optionList(feedback.Categories, feedbackCategoryLabels), States: optionList(feedback.States, feedbackStateLabels)}
-		for _, r := range rows {
+		var firstID, lastID int64
+		for i, r := range rows {
 			m.Items = append(m.Items, view.AdminFeedbackRow{ID: r.ID, Ref: r.Ref, Subject: r.Subject,
 				Category: label(feedbackCategoryLabels, r.Category), State: label(feedbackStateLabels, r.State), Created: fmtTime(r.CreatedAt.Time)})
+			if i == 0 {
+				firstID = r.ID
+			}
+			lastID = r.ID
 		}
-		if len(rows) == manage.FeedbackPageSize {
-			m.Next = fmt.Sprintf("/admin/feedback?category=%s&state=%s&before=%d", cat, st, rows[len(rows)-1].ID)
+		q := url.Values{}
+		if cat != "" {
+			q.Set("category", cat)
 		}
+		if st != "" {
+			q.Set("state", st)
+		}
+		m.Prev, m.Next = queuePager("/admin/feedback", q, len(rows), firstID, lastID, before, after)
 		return render(c, http.StatusOK, templates.AdminFeedbackPage(page("Обратная связь"), m))
 	}), k.mw...)
-	show := func(c *echo.Context, s auth.Session, fid int64, code int, noteInput *string, noteErr string) error {
+	show := func(c *echo.Context, s auth.Session, fid int64, code int, noteInput *string, noteErr, replyBody, replyErr string) error {
 		ctx, cancel := k.timeout(c)
 		defer cancel()
 		r, err := af.Feedback(ctx, fid)
@@ -166,9 +174,26 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 		m := view.AdminFeedbackItem{Bar: bar(c, s, "feedback"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
 			ID: r.ID, Ref: r.Ref, Category: label(feedbackCategoryLabels, r.Category), State: label(feedbackStateLabels, r.State), StateCode: r.State,
 			Subject: r.Subject, Body: r.Body, Email: r.ReplyEmail.String, Account: r.ViewerEmail.String, Note: r.Note, NoteError: noteErr,
-			Created: fmtTime(r.CreatedAt.Time), Updated: fmtTime(r.UpdatedAt.Time)}
+			Created: fmtTime(r.CreatedAt.Time), Updated: fmtTime(r.UpdatedAt.Time),
+			RepliesOn: k.vf.FeedbackReplies, ReplyBody: replyBody, ReplyError: replyErr}
 		if noteInput != nil {
 			m.Note = *noteInput
+		}
+		if m.RepliesOn {
+			if r.ReplyEmail.String == "" {
+				m.ReplyOff = adminErrors["feedback_noemail"]
+			} else if !k.d.MailOn {
+				m.ReplyOff = adminErrors["feedback_mail_off"]
+			} else {
+				m.CanReply = true
+			}
+			rows, err := af.ListFeedbackReplies(ctx, fid)
+			if err != nil {
+				return err
+			}
+			for _, row := range rows {
+				m.Replies = append(m.Replies, view.AdminFeedbackReply{Author: row.Author, Created: fmtTime(row.CreatedAt.Time), Body: row.Body})
+			}
 		}
 		return render(c, code, templates.AdminFeedbackItemPage(page("Обращение "+r.Ref), m))
 	}
@@ -177,7 +202,7 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 		if err != nil {
 			return err
 		}
-		return show(c, s, fid, http.StatusOK, nil, "")
+		return show(c, s, fid, http.StatusOK, nil, "", "", "")
 	}), k.mw...)
 	e.POST("/admin/feedback/:id/state", h(func(c *echo.Context, s auth.Session) error {
 		fid, err := id(c, "id")
@@ -211,7 +236,7 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 		var bad manage.Invalid
 		switch {
 		case errors.As(err, &bad):
-			return show(c, s, fid, http.StatusUnprocessableEntity, &note, bad["note"])
+			return show(c, s, fid, http.StatusUnprocessableEntity, &note, bad["note"], "", "")
 		case errors.Is(err, manage.ErrNoChange):
 			return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "ok", "nochange")
 		case err != nil:
@@ -219,4 +244,35 @@ func registerAdminFeedback(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 		}
 		return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "ok", "feedback_note")
 	}), k.mw...)
+	if k.vf.FeedbackReplies {
+		e.POST("/admin/feedback/:id/reply", h(func(c *echo.Context, s auth.Session) error {
+			fid, err := id(c, "id")
+			if err != nil {
+				return err
+			}
+			ctx, cancel := k.timeout(c)
+			defer cancel()
+			body := c.FormValue("body")
+			err = af.ReplyFeedback(ctx, k.actor(c, s), fid, body)
+			var bad manage.Invalid
+			switch {
+			case errors.As(err, &bad):
+				return show(c, s, fid, http.StatusUnprocessableEntity, nil, "", body, bad["body"])
+			case errors.Is(err, manage.ErrReplyNoEmail):
+				return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "e", "feedback_noemail")
+			case errors.Is(err, manage.ErrReplyThrottled):
+				c.Response().Header().Set("Retry-After", "900")
+				return show(c, s, fid, http.StatusTooManyRequests, nil, "", body, adminErrors["feedback_throttle"])
+			case errors.Is(err, manage.ErrReplyMailOff):
+				return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "e", "feedback_mail_off")
+			case err != nil:
+				if errors.Is(err, manage.ErrNotFound) {
+					return notFound(err)
+				}
+				slog.Error("feedback reply", "err", err, "id", fid)
+				return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "e", "feedback_mail")
+			}
+			return redirect(c, fmt.Sprintf("/admin/feedback/%d", fid), "ok", "feedback_reply")
+		}), k.mw...)
+	}
 }

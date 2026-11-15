@@ -142,7 +142,7 @@ func run() error {
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters, PublishOff: !cfg.Publication}
 			deps.AdminRights = manage.Service{DB: pool}
 			deps.AdminStaff = manage.Service{DB: pool} // модераторов создаёт Admin (ADR 0027)
-			deps.AdminFeedback = manage.Service{DB: pool}
+			// AdminFeedback — после настройки почты (Mail, ContactEmail).
 			deps.AdminArticles = manage.Service{DB: pool}
 			deps.AdminMedia = manage.Service{DB: pool} // только просмотр и повтор/отмена; файлов видео приложение не касается
 			// Просмотр (ADR 0013): каталог HLS только на чтение; исходники приложению недоступны.
@@ -171,6 +171,7 @@ func run() error {
 			// Аккаунты зрителей (ADR 0014): только вместе с админкой (закрытый staging).
 			k, from, outbox, addr, user, pass := cfg.MailConfig()
 			sender := mail.New(mail.Config{Kind: k, From: from, Outbox: outbox, Addr: addr, User: user, Password: pass})
+			deps.AdminFeedback = manage.Service{DB: pool, Mail: sender, ContactEmail: cfg.ContactEmail}
 			ms := moderation.Service{DB: pool}
 			muted := func(ctx context.Context, id int64) (bool, error) {
 				return ms.Has(ctx, id, moderation.KindComments)

@@ -25,11 +25,14 @@ import (
 	"goanime/internal/logsafe"
 )
 
-// Message — простое текстовое письмо одному получателю.
+// Message — письмо одному получателю. HTML — необязательная часть multipart/alternative;
+// ReplyTo — необязательный заголовок Reply-To.
 type Message struct {
 	To      string
 	Subject string
 	Text    string
+	HTML    string
+	ReplyTo string
 }
 
 // Sender отправляет письмо.
@@ -76,9 +79,9 @@ func safe(stage string, err error, addrs ...string) error {
 	return e
 }
 
-// build — RFC 5322: заголовки в UTF-8 (RFC 2047), тело — base64.
+// build — RFC 5322: заголовки в UTF-8 (RFC 2047), тело — base64; при HTML — multipart/alternative.
 func build(from string, m Message, now time.Time) ([]byte, error) {
-	if strings.ContainsAny(m.To+m.Subject+from, "\r\n") {
+	if strings.ContainsAny(m.To+m.Subject+from+m.ReplyTo, "\r\n") {
 		return nil, ErrHeader
 	}
 	if _, err := netmail.ParseAddress(m.To); err != nil {
@@ -88,20 +91,48 @@ func build(from string, m Message, now time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, ErrHeader
 	}
+	var ra *netmail.Address
+	if m.ReplyTo != "" {
+		ra, err = netmail.ParseAddress(m.ReplyTo)
+		if err != nil {
+			return nil, ErrHeader
+		}
+	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
 	dom := fa.Address[strings.LastIndexByte(fa.Address, '@')+1:]
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\n", fa.String(), m.To,
 		mime.QEncoding.Encode("utf-8", m.Subject), now.UTC().Format(time.RFC1123Z), hex.EncodeToString(id), dom)
-	b.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\nAuto-Submitted: auto-generated\r\n\r\n")
-	enc := base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n")))
+	if ra != nil {
+		fmt.Fprintf(&b, "Reply-To: %s\r\n", ra.String())
+	}
+	b.WriteString("MIME-Version: 1.0\r\n")
+	if m.ReplyTo == "" {
+		b.WriteString("Auto-Submitted: auto-generated\r\n")
+	}
+	if m.HTML == "" {
+		b.WriteString("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+		writeB64(&b, m.Text)
+		return b.Bytes(), nil
+	}
+	bound := "=_ga_" + hex.EncodeToString(id[:8])
+	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", bound)
+	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", bound)
+	writeB64(&b, m.Text)
+	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", bound)
+	writeB64(&b, m.HTML)
+	fmt.Fprintf(&b, "--%s--\r\n", bound)
+	return b.Bytes(), nil
+}
+
+func writeB64(b *bytes.Buffer, s string) {
+	enc := base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(s, "\n", "\r\n")))
 	for len(enc) > 76 {
 		b.WriteString(enc[:76] + "\r\n")
 		enc = enc[76:]
 	}
 	b.WriteString(enc + "\r\n")
-	return b.Bytes(), nil
 }
 
 // SMTP — отправка через почтовый сервер. Порт 465 — неявный TLS, иначе обязателен STARTTLS

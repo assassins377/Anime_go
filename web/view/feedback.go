@@ -24,7 +24,7 @@ type AdminFeedback struct {
 	Category   string
 	State      string
 	Items      []AdminFeedbackRow
-	Next       string
+	Prev, Next string
 }
 
 // AdminFeedbackRow — строка очереди (без текста и контакта).
@@ -55,4 +55,18 @@ type AdminFeedbackItem struct {
 	NoteError string
 	Created   string
 	Updated   string
+	// Ответ письмом (флаг feedback_replies, ADR 0050).
+	RepliesOn  bool
+	CanReply   bool
+	ReplyOff   string // причина, почему ответить нельзя
+	ReplyBody  string
+	ReplyError string
+	Replies    []AdminFeedbackReply
+}
+
+// AdminFeedbackReply — сохранённый ответ сотрудника.
+type AdminFeedbackReply struct {
+	Author  string
+	Created string
+	Body    string
 }

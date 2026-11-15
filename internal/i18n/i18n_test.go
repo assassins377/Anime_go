@@ -171,8 +171,15 @@ func TestMailTemplatesRUAndEN(t *testing.T) {
 		_ = T(lang, "mail.confirm.subject")
 		_ = T(lang, "mail.invite.subject")
 		_ = T(lang, "mail.regnotice.subject")
+		_ = T(lang, "mail.feedback_reply.subject", "FB-TEST0001")
+		_ = T(lang, "mail.feedback_reply.intro", "FB-TEST0001")
+		_ = T(lang, "mail.feedback_reply.quote_label")
+		_ = T(lang, "mail.feedback_reply.footer")
 	}
 	if strings.Contains(T(en, "mail.confirm.body", "https://x"), "подтвердить") {
 		t.Fatal("en confirm body всё ещё на русском")
+	}
+	if !strings.Contains(T(en, "mail.feedback_reply.subject", "FB-X"), "Reply") || strings.Contains(T(en, "mail.feedback_reply.intro", "FB-X"), "обращение") {
+		t.Fatal("en feedback reply всё ещё на русском")
 	}
 }

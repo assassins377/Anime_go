@@ -56,8 +56,11 @@ var expectedAppPrivs = map[string]string{
 	"table:content_rights":           "SELECT,INSERT",
 	"sequence:content_rights_id_seq": "",
 	// Обратная связь (00020, ADR 0019): без DELETE; UPDATE только (state, note, updated_at).
-	"table:feedback_messages":           "SELECT,INSERT",
+	"table:feedback_messages":           "SELECT,INSERT", // + UPDATE (state, note, updated_at); locale — только INSERT (00034)
 	"sequence:feedback_messages_id_seq": "",
+	// Ответы на обращения (00034, ADR 0050): без UPDATE/DELETE.
+	"table:feedback_replies":           "SELECT,INSERT",
+	"sequence:feedback_replies_id_seq": "",
 	// Ключи доступа администратора (00021, ADR 0023): + UPDATE (sign_count, backup_state, last_used_at);
 	// вызовы — одноразовые строки, + UPDATE (user_id, data, expires_at) для повторного запроса той же сессии.
 	"table:admin_webauthn_credentials":           "SELECT,INSERT,DELETE",

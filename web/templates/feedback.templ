@@ -96,9 +96,7 @@ templ AdminFeedbackPage(p view.Page, m view.AdminFeedback) {
 				}
 			</ol>
 		}
-		if m.Next != "" {
-			<p><a href={ templ.SafeURL(m.Next) }>Дальше</a></p>
-		}
+		@adminQueuePager(m.Prev, m.Next)
 	}
 }
 
@@ -138,7 +136,7 @@ templ AdminFeedbackItemPage(p view.Page, m view.AdminFeedbackItem) {
 		</form>
 		<h2>Состояние</h2>
 		<div class="feedback-actions">
-			for _, st := range []struct{ Code, Label string }{{"open", "Открыть снова"}, {"closed", "Закрыть"}, {"spam", "Спам"}} {
+			for _, st := range []struct{ Code, Label string }{{"new", "Открыть снова"}, {"closed", "Закрыть"}, {"spam", "Спам"}} {
 				if st.Code != m.StateCode {
 					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/feedback/%d/state", m.ID)) } class="inline-form">
 						<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
@@ -148,6 +146,35 @@ templ AdminFeedbackItemPage(p view.Page, m view.AdminFeedbackItem) {
 				}
 			}
 		</div>
+		if m.RepliesOn {
+			<h2>Ответы</h2>
+			if len(m.Replies) == 0 {
+				<p class="meta">Ответов ещё нет.</p>
+			} else {
+				<ol class="admin-list">
+					for _, r := range m.Replies {
+						<li>
+							<div class="meta">{ r.Author } · <time>{ r.Created }</time></div>
+							<div class="feedback-body">{ r.Body }</div>
+						</li>
+					}
+				</ol>
+			}
+			if m.CanReply {
+				<h2>Ответить письмом</h2>
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/feedback/%d/reply", m.ID)) } class="admin-form">
+					<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+					<label for="reply-body" class="visually-hidden">Текст ответа</label>
+					<textarea id="reply-body" name="body" rows="8" maxlength="5000" required>{ m.ReplyBody }</textarea>
+					if m.ReplyError != "" {
+						<p class="auth-error" role="alert">{ m.ReplyError }</p>
+					}
+					<button type="submit" class="btn">Отправить ответ</button>
+				</form>
+			} else if m.ReplyOff != "" {
+				<p class="meta">{ m.ReplyOff }</p>
+			}
+		}
 		<p><a href="/admin/feedback">К очереди</a></p>
 	}
 }

@@ -505,6 +505,15 @@ type FeedbackMessage struct {
 	Note       string
 	CreatedAt  pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
+	Locale     string
+}
+
+type FeedbackReply struct {
+	ID         int64
+	FeedbackID int64
+	AuthorID   int64
+	Body       string
+	CreatedAt  pgtype.Timestamptz
 }
 
 type Genre struct {
