@@ -130,7 +130,7 @@ a{color:inherit}
 .title-clear-form,.history-clear-title{margin:0}
 .title-clear-progress{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:var(--space-2) var(--space-4);border:1px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-chip);color:var(--color-text);font:inherit;cursor:pointer;box-sizing:border-box}
 .title-clear-progress:hover{background:var(--color-chip-hover)}.title-clear-progress:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
-.title-follow{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin:0 0 var(--space-4)}
+.title-favorite,.title-follow{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin:0 0 var(--space-4)}
 .title-follow-form{margin:0}
 .title-follow-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:var(--space-2) var(--space-4);border:1px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-chip);color:var(--color-text);font:inherit;font-weight:600;cursor:pointer;box-sizing:border-box}
 .title-follow-btn:hover{background:var(--color-chip-hover)}.title-follow-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
@@ -179,3 +179,11 @@ img{max-width:100%}
 }
 
 .lang-switch--age{display:flex;justify-content:center;margin-top:var(--space-6)}
+
+.favorites-box{max-width:72rem}
+.favorites-grid{margin:var(--space-5) 0}
+.favorites-item{display:flex;flex-direction:column;gap:var(--space-2)}
+.favorites-remove-form{margin:0}
+.favorites-remove-form button{width:100%;min-height:44px}
+.profile-favorites{margin-top:var(--space-6)}
+.profile-favorites h2{margin:0 0 var(--space-4)}

@@ -77,6 +77,9 @@ func TestRoutesMatchMatrix(t *testing.T) {
 		adminDeps.Moderation = &fakeModerator{}
 		adminDeps.Comments = &fakeEpisodeComments{}
 	}
+	if fl.Enabled("favorites") {
+		adminDeps.Favorites = &fakeFavorites{}
+	}
 	withAdmin := map[string]bool{}
 	for _, r := range New(adminDeps).Router().Routes() {
 		withAdmin[r.Method+" "+r.Path] = true

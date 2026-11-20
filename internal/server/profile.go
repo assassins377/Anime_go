@@ -168,6 +168,7 @@ func registerPublicProfiles(e *echo.Echo, vf view.Flags, d Deps) {
 			AvatarURL: avatarURL(p.AvatarKey),
 			Since:     profileSince(c, p.CreatedAt),
 		}
+		fillPublicFavorites(c, d, vf, p.PublicID, p.FavoritesPublic, &m)
 		return render(c, http.StatusOK, templates.PublicProfilePage(pg, m))
 	})
 }
@@ -186,7 +187,7 @@ func fillAccountProfile(c *echo.Context, d Deps, vf view.Flags, tok string, h *v
 	if err != nil {
 		return
 	}
-	h.ProfilePublic, h.PublicID, h.Bio = p.Public, p.PublicID, p.Bio
+	h.ProfilePublic, h.PublicID, h.Bio, h.FavoritesPublic = p.Public, p.PublicID, p.Bio, p.FavoritesPublic
 	h.AvatarURL = avatarURL(p.AvatarKey)
 	if h.AvatarURL == "" {
 		nick := h.Nickname

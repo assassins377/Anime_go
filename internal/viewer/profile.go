@@ -38,20 +38,22 @@ var (
 
 // PublicProfile — поля публичной страницы (без почты, подписок, истории и роли).
 type PublicProfile struct {
-	PublicID  string
-	Nickname  string
-	Bio       string
-	AvatarKey string
-	CreatedAt time.Time
+	PublicID        string
+	Nickname        string
+	Bio             string
+	AvatarKey       string
+	CreatedAt       time.Time
+	FavoritesPublic bool
 }
 
 // AccountProfile — настройки своего профиля.
 type AccountProfile struct {
-	PublicID  string
-	Public    bool
-	Nickname  string
-	Bio       string
-	AvatarKey string
+	PublicID        string
+	Public          bool
+	FavoritesPublic bool
+	Nickname        string
+	Bio             string
+	AvatarKey       string
 }
 
 // ProfileRow — строка модерации профилей (без почты).
@@ -139,7 +141,7 @@ func (s Service) PublicByCode(ctx context.Context, code string) (PublicProfile, 
 	if err != nil {
 		return PublicProfile{}, err
 	}
-	return PublicProfile{PublicID: r.PublicID, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey, CreatedAt: r.CreatedAt.Time}, nil
+	return PublicProfile{PublicID: r.PublicID, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey, CreatedAt: r.CreatedAt.Time, FavoritesPublic: r.FavoritesPublic}, nil
 }
 
 func (s Service) sessionProfile(ctx context.Context, tok string) (db.GetViewerProfileByIDRow, error) {
@@ -166,7 +168,7 @@ func (s Service) SessionProfile(ctx context.Context, tok string) (AccountProfile
 	if err != nil {
 		return AccountProfile{}, err
 	}
-	return AccountProfile{PublicID: r.PublicID, Public: r.ProfilePublic, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey}, nil
+	return AccountProfile{PublicID: r.PublicID, Public: r.ProfilePublic, FavoritesPublic: r.FavoritesPublic, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey}, nil
 }
 
 // SetProfilePublic — включить или скрыть профиль. При первом включении выдаётся public_id;

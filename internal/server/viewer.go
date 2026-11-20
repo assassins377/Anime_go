@@ -557,6 +557,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			h.Notice = lt(c, "notice.avatar_removed")
 		case "profile_link":
 			h.Notice = lt(c, "notice.profile_link_changed")
+		case "fav_privacy":
+			h.Notice = lt(c, "account.favorites_privacy_saved")
 		}
 		switch c.QueryParam("e") {
 		case "session":
@@ -608,6 +610,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	registerProgress(e, vf, d, mw, csrfTok)
 	registerRatings(e, vf, d, mw)
 	registerFollows(e, vf, d, mw)
+	registerFavorites(e, vf, d, mw)
 	e.POST("/account/watch-prefs", withSession(func(c *echo.Context, _ viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()

@@ -31,6 +31,7 @@ type Flags struct {
 	FeedbackReplies      bool // L3: ответ на обращение из админки (ADR 0050)
 	EpisodeNotifications bool // L3: письма о новых сериях, кнопка «Следить» (ADR 0052)
 	PublicProfiles       bool // L3: публичные профили /u/{код} (ADR 0054)
+	Favorites            bool // L3: избранное (ADR 0056)
 }
 
 // Card — карточка тайтла.
@@ -379,6 +380,16 @@ type TitleFollow struct {
 	Notice    string
 }
 
+// TitleFavorite — кнопка «В избранное» на странице тайтла (ADR 0056).
+type TitleFavorite struct {
+	On       bool
+	Guest    bool
+	OnList   bool
+	CSRF     string
+	LoginURL string
+	Notice   string
+}
+
 // AnimePage — страница тайтла.
 type AnimePage struct {
 	ID    int64
@@ -404,6 +415,8 @@ type AnimePage struct {
 	Progress TitleProgress
 	// Follow — кнопка «Следить» (флаг episode_notifications, ADR 0052); On=false — блока нет.
 	Follow TitleFollow
+	// Favorite — кнопка «В избранное» (флаг favorites, ADR 0056); On=false — блока нет.
+	Favorite TitleFavorite
 }
 
 // EpisodePage — страница эпизода (только метаданные, видео в L1 нет).

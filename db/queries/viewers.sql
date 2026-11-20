@@ -180,12 +180,12 @@ UPDATE viewer_users SET locale = sqlc.arg(locale) WHERE email = sqlc.arg(email) 
 -- Публичный профиль (ADR 0054): только безопасные поля; скрытый, чужой формат и заблокированный — 0 строк (одинаковый 404).
 -- name: GetPublicProfile :one
 SELECT coalesce(public_id, '')::text AS public_id, coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
-       coalesce(avatar_key, '')::text AS avatar_key, created_at
+       coalesce(avatar_key, '')::text AS avatar_key, created_at, favorites_public
 FROM viewer_users
 WHERE public_id = $1::text AND profile_public AND NOT disabled;
 
 -- name: GetViewerProfileBySession :one
-SELECT u.id, coalesce(u.public_id, '')::text AS public_id, u.profile_public,
+SELECT u.id, coalesce(u.public_id, '')::text AS public_id, u.profile_public, u.favorites_public,
        coalesce(u.nickname, '')::text AS nickname, coalesce(u.bio, '')::text AS bio,
        coalesce(u.avatar_key, '')::text AS avatar_key
 FROM viewer_sessions s
@@ -211,7 +211,7 @@ UPDATE viewer_users SET public_id = $2::text
 WHERE id = $1 AND NOT disabled AND $2::text ~ '^[0-9a-f]{32}$';
 
 -- name: GetViewerProfileByID :one
-SELECT id, coalesce(public_id, '')::text AS public_id, profile_public,
+SELECT id, coalesce(public_id, '')::text AS public_id, profile_public, favorites_public,
        coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
        coalesce(avatar_key, '')::text AS avatar_key, disabled
 FROM viewer_users WHERE id = $1;

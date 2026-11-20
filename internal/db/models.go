@@ -621,6 +621,13 @@ type ViewerEmailConfirmation struct {
 	UsedAt    pgtype.Timestamptz
 }
 
+type ViewerFavorite struct {
+	ID        int64
+	ViewerID  int64
+	AnimeID   int64
+	CreatedAt pgtype.Timestamptz
+}
+
 type ViewerInvite struct {
 	ID        int64
 	Email     string
@@ -683,6 +690,7 @@ type ViewerUser struct {
 	ProfilePublic         bool
 	Bio                   pgtype.Text
 	AvatarKey             pgtype.Text
+	FavoritesPublic       bool
 }
 
 type ViewerWatchProgress struct {
