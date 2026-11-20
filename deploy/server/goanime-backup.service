@@ -15,6 +15,7 @@ Environment=BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom
 Environment=APP_BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom
 Environment=MEDIA_DIR=/opt/anime_go/media
 Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
+Environment=APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars
 ExecStart=/bin/bash /opt/anime_go/scripts/backup.sh /opt/anime_go/backups
 Nice=10
 IOSchedulingClass=idle

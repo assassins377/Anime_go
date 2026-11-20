@@ -2,6 +2,8 @@
 # Резервная копия БД: pg_dump -Fc из контейнера docker compose → backups/goanime-<UTC>.dump + .sha256,
 # и загруженных постеров (ADR 0008): каталог POSTER_DIR (по умолчанию APP_POSTER_UPLOAD_DIR или media/uploads/posters,
 # если есть) → backups/goanime-<UTC>.posters.tar.gz + .sha256 (без недописанных .tmp-*);
+# и аватаров зрителей (ADR 0054): AVATAR_DIR (по умолчанию APP_AVATAR_UPLOAD_DIR или media/uploads/avatars,
+# если есть) → backups/goanime-<UTC>.avatars.tar.gz + .sha256;
 # и видео (ADR 0011/0012): MEDIA_DIR (по умолчанию APP_MEDIA_DIR) — каталоги hls/ и sources/ →
 # backups/goanime-<UTC>.media.tar + .sha256 и опись goanime-<UTC>.media.sha256sums (sha256 каждого файла).
 # Видео уже сжато — tar без gzip. BACKUP_MEDIA_SOURCES=0 — без исходников (только HLS).
@@ -128,6 +130,7 @@ offsite_upload() {
   : > "$tmp/manifest.sha256"
   for src in "$dir/goanime-$ts.dump" "$dir/goanime-$ts.dump.sha256" \
              "$dir/goanime-$ts.posters.tar.gz" "$dir/goanime-$ts.posters.tar.gz.sha256" \
+             "$dir/goanime-$ts.avatars.tar.gz" "$dir/goanime-$ts.avatars.tar.gz.sha256" \
              "$dir/goanime-$ts.media.tar" "$dir/goanime-$ts.media.tar.sha256" \
              "$dir/goanime-$ts.media.sha256sums"; do
     [ -f "$src" ] || continue
@@ -185,6 +188,14 @@ if [ -d "$PD" ]; then
   ( cd "$OUT" && sha256sum "$(basename "$P")" > "$(basename "$P").sha256" )
   echo "$P ($(du -h "$P" | cut -f1), файлов: $(tar -tzf "$P" | grep -cE '\.(webp|jpg)$' || true))"
 fi
+AD=${AVATAR_DIR:-${APP_AVATAR_UPLOAD_DIR:-media/uploads/avatars}}
+if [ -d "$AD" ]; then
+  A="$OUT/goanime-$TS.avatars.tar.gz"
+  tar -czf "$A.part" -C "$AD" --exclude='.tmp-*' .
+  mv "$A.part" "$A"
+  ( cd "$OUT" && sha256sum "$(basename "$A")" > "$(basename "$A").sha256" )
+  echo "$A ($(du -h "$A" | cut -f1), файлов: $(tar -tzf "$A" | grep -cE '\.webp$' || true))"
+fi
 MD=${MEDIA_DIR:-${APP_MEDIA_DIR:-}}
 if [ -n "$MD" ] && [ -d "$MD" ]; then
   M="$OUT/goanime-$TS.media"
@@ -205,6 +216,7 @@ case "$KEEP" in ''|*[!0-9]*) echo "BACKUP_KEEP должен быть число�
 if [ "$KEEP" -gt 0 ]; then
   ls -1t "$OUT"/goanime-*.dump 2>/dev/null | tail -n +"$((KEEP + 1))" | while read -r old; do
     rm -f -- "$old" "$old.sha256" "${old%.dump}.posters.tar.gz" "${old%.dump}.posters.tar.gz.sha256" \
+      "${old%.dump}.avatars.tar.gz" "${old%.dump}.avatars.tar.gz.sha256" \
       "${old%.dump}.media.tar" "${old%.dump}.media.tar.sha256" "${old%.dump}.media.sha256sums"; echo "ротация: удалена $old"
   done
 fi

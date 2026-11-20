@@ -27,6 +27,7 @@ ReadOnlyPaths=/opt/anime_go
 # Постеры из админки (ADR 0008): единственный каталог с записью; вне web root, Caddy доступа не имеет.
 # Значение из .env (EnvironmentFile) имеет приоритет.
 Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
+Environment=APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars
 ReadWritePaths=/opt/anime_go/media/uploads
 # Просмотр (ADR 0013): готовый HLS — только чтение через группу goanime-media; исходники недоступны.
 SupplementaryGroups=goanime-media

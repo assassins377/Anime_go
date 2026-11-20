@@ -35,6 +35,42 @@ func (q *Queries) CheckViewerReset(ctx context.Context, tokenHash []byte) (int64
 	return user_id, err
 }
 
+const clearViewerAvatarAdmin = `-- name: ClearViewerAvatarAdmin :execrows
+UPDATE viewer_users SET avatar_key = NULL WHERE id = $1
+`
+
+func (q *Queries) ClearViewerAvatarAdmin(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, clearViewerAvatarAdmin, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearViewerBioAdmin = `-- name: ClearViewerBioAdmin :execrows
+UPDATE viewer_users SET bio = NULL WHERE id = $1
+`
+
+func (q *Queries) ClearViewerBioAdmin(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, clearViewerBioAdmin, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearViewerNicknameAdmin = `-- name: ClearViewerNicknameAdmin :execrows
+UPDATE viewer_users SET nickname = NULL WHERE id = $1
+`
+
+func (q *Queries) ClearViewerNicknameAdmin(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, clearViewerNicknameAdmin, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const confirmViewerEmail = `-- name: ConfirmViewerEmail :execrows
 UPDATE viewer_users SET email_confirmed_at = now()
 WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled
@@ -205,6 +241,35 @@ func (q *Queries) ExpireViewerResets(ctx context.Context, userID int64) error {
 	return err
 }
 
+const getPublicProfile = `-- name: GetPublicProfile :one
+SELECT coalesce(public_id, '')::text AS public_id, coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
+       coalesce(avatar_key, '')::text AS avatar_key, created_at
+FROM viewer_users
+WHERE public_id = $1::text AND profile_public AND NOT disabled
+`
+
+type GetPublicProfileRow struct {
+	PublicID  string
+	Nickname  string
+	Bio       string
+	AvatarKey string
+	CreatedAt pgtype.Timestamptz
+}
+
+// Публичный профиль (ADR 0054): только безопасные поля; скрытый, чужой формат и заблокированный — 0 строк (одинаковый 404).
+func (q *Queries) GetPublicProfile(ctx context.Context, dollar_1 string) (GetPublicProfileRow, error) {
+	row := q.db.QueryRow(ctx, getPublicProfile, dollar_1)
+	var i GetPublicProfileRow
+	err := row.Scan(
+		&i.PublicID,
+		&i.Nickname,
+		&i.Bio,
+		&i.AvatarKey,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getViewerByEmail = `-- name: GetViewerByEmail :one
 SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
 FROM viewer_users WHERE email = $1
@@ -299,6 +364,70 @@ func (q *Queries) GetViewerLocaleByID(ctx context.Context, id int64) (string, er
 	return locale, err
 }
 
+const getViewerProfileByID = `-- name: GetViewerProfileByID :one
+SELECT id, coalesce(public_id, '')::text AS public_id, profile_public,
+       coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
+       coalesce(avatar_key, '')::text AS avatar_key, disabled
+FROM viewer_users WHERE id = $1
+`
+
+type GetViewerProfileByIDRow struct {
+	ID            int64
+	PublicID      string
+	ProfilePublic bool
+	Nickname      string
+	Bio           string
+	AvatarKey     string
+	Disabled      bool
+}
+
+func (q *Queries) GetViewerProfileByID(ctx context.Context, id int64) (GetViewerProfileByIDRow, error) {
+	row := q.db.QueryRow(ctx, getViewerProfileByID, id)
+	var i GetViewerProfileByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.ProfilePublic,
+		&i.Nickname,
+		&i.Bio,
+		&i.AvatarKey,
+		&i.Disabled,
+	)
+	return i, err
+}
+
+const getViewerProfileBySession = `-- name: GetViewerProfileBySession :one
+SELECT u.id, coalesce(u.public_id, '')::text AS public_id, u.profile_public,
+       coalesce(u.nickname, '')::text AS nickname, coalesce(u.bio, '')::text AS bio,
+       coalesce(u.avatar_key, '')::text AS avatar_key
+FROM viewer_sessions s
+JOIN viewer_users u ON u.id = s.user_id
+WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND NOT u.disabled
+`
+
+type GetViewerProfileBySessionRow struct {
+	ID            int64
+	PublicID      string
+	ProfilePublic bool
+	Nickname      string
+	Bio           string
+	AvatarKey     string
+}
+
+func (q *Queries) GetViewerProfileBySession(ctx context.Context, tokenHash []byte) (GetViewerProfileBySessionRow, error) {
+	row := q.db.QueryRow(ctx, getViewerProfileBySession, tokenHash)
+	var i GetViewerProfileBySessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.ProfilePublic,
+		&i.Nickname,
+		&i.Bio,
+		&i.AvatarKey,
+	)
+	return i, err
+}
+
 const getViewerSession = `-- name: GetViewerSession :one
 SELECT s.id, s.user_id, u.email, coalesce(u.nickname, '')::text AS nickname,
        (u.email_confirmed_at IS NOT NULL)::boolean AS email_confirmed,
@@ -338,6 +467,55 @@ func (q *Queries) GetViewerSession(ctx context.Context, tokenHash []byte) (GetVi
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const listProfileModeration = `-- name: ListProfileModeration :many
+SELECT id, coalesce(public_id, '')::text AS public_id, profile_public,
+       coalesce(nickname, '')::text AS nickname,
+       (bio IS NOT NULL AND bio <> '')::bool AS has_bio,
+       (avatar_key IS NOT NULL AND avatar_key <> '')::bool AS has_avatar,
+       disabled
+FROM viewer_users
+ORDER BY id DESC
+LIMIT 200
+`
+
+type ListProfileModerationRow struct {
+	ID            int64
+	PublicID      string
+	ProfilePublic bool
+	Nickname      string
+	HasBio        bool
+	HasAvatar     bool
+	Disabled      bool
+}
+
+func (q *Queries) ListProfileModeration(ctx context.Context) ([]ListProfileModerationRow, error) {
+	rows, err := q.db.Query(ctx, listProfileModeration)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProfileModerationRow{}
+	for rows.Next() {
+		var i ListProfileModerationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.ProfilePublic,
+			&i.Nickname,
+			&i.HasBio,
+			&i.HasAvatar,
+			&i.Disabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listViewerInvites = `-- name: ListViewerInvites :many
@@ -565,6 +743,52 @@ func (q *Queries) RevokeViewerSessions(ctx context.Context, userID int64) (int64
 	return result.RowsAffected(), nil
 }
 
+const rotateViewerPublicID = `-- name: RotateViewerPublicID :execrows
+UPDATE viewer_users SET public_id = $2::text
+WHERE id = $1 AND NOT disabled AND $2::text ~ '^[0-9a-f]{32}$'
+`
+
+type RotateViewerPublicIDParams struct {
+	ID      int64
+	Column2 string
+}
+
+func (q *Queries) RotateViewerPublicID(ctx context.Context, arg RotateViewerPublicIDParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rotateViewerPublicID, arg.ID, arg.Column2)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setViewerAvatarKey = `-- name: SetViewerAvatarKey :exec
+UPDATE viewer_users SET avatar_key = NULLIF($2::text, '') WHERE id = $1 AND NOT disabled
+`
+
+type SetViewerAvatarKeyParams struct {
+	ID      int64
+	Column2 string
+}
+
+func (q *Queries) SetViewerAvatarKey(ctx context.Context, arg SetViewerAvatarKeyParams) error {
+	_, err := q.db.Exec(ctx, setViewerAvatarKey, arg.ID, arg.Column2)
+	return err
+}
+
+const setViewerBio = `-- name: SetViewerBio :exec
+UPDATE viewer_users SET bio = NULLIF($2::text, '') WHERE id = $1 AND NOT disabled
+`
+
+type SetViewerBioParams struct {
+	ID      int64
+	Column2 string
+}
+
+func (q *Queries) SetViewerBio(ctx context.Context, arg SetViewerBioParams) error {
+	_, err := q.db.Exec(ctx, setViewerBio, arg.ID, arg.Column2)
+	return err
+}
+
 const setViewerDisabled = `-- name: SetViewerDisabled :execrows
 UPDATE viewer_users SET disabled = $2 WHERE id = $1 AND disabled <> $2
 `
@@ -668,6 +892,26 @@ func (q *Queries) SetViewerPasswordIfUnconfirmed(ctx context.Context, arg SetVie
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setViewerProfilePublic = `-- name: SetViewerProfilePublic :exec
+UPDATE viewer_users SET profile_public = $2, public_id = CASE
+  WHEN $2 AND public_id IS NULL THEN $3::text ELSE public_id
+END
+WHERE id = $1 AND NOT disabled AND (
+  NOT $2 OR public_id IS NOT NULL OR $3::text ~ '^[0-9a-f]{32}$'
+)
+`
+
+type SetViewerProfilePublicParams struct {
+	ID            int64
+	ProfilePublic bool
+	Column3       string
+}
+
+func (q *Queries) SetViewerProfilePublic(ctx context.Context, arg SetViewerProfilePublicParams) error {
+	_, err := q.db.Exec(ctx, setViewerProfilePublic, arg.ID, arg.ProfilePublic, arg.Column3)
+	return err
 }
 
 const touchViewerSession = `-- name: TouchViewerSession :exec

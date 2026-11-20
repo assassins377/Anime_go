@@ -1,5 +1,5 @@
 /* Service worker Hentaiplus (ADR 0048). Кэш только публичных безопасных GET.
-   Никогда не кэширует /admin, /account, /login, /media (постеры, HLS), API зрителя, POST, private/no-store.
+   Никогда не кэширует /admin, /account, /login, /media (постеры, HLS, аватары), /u (профили), API зрителя, POST, private/no-store.
    Не отдаёт закэшированный каталог без cookie age_ok=v1 (возрастной барьер).
    Плейсхолдеры __CACHE_VERSION__ и __PRECACHE__ подставляет обработчик /sw.js. */
 /* eslint-disable no-unused-vars */
@@ -12,6 +12,7 @@ const PRECACHE_URLS = __PRECACHE__;
 const DENY_PREFIXES = [
   '/admin',
   '/account',
+  '/u',
   '/login',
   '/logout',
   '/media/',

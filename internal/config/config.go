@@ -38,6 +38,8 @@ type Config struct {
 	PostersDir string
 	// PosterUploadDir — каталог постеров, загружаемых в админке (APP_POSTER_UPLOAD_DIR; вне web root, запись — только приложение; ADR 0008).
 	PosterUploadDir string
+	// AvatarUploadDir — каталог аватаров зрителей (APP_AVATAR_UPLOAD_DIR; вне web root, запись — только приложение; ADR 0054).
+	AvatarUploadDir string
 	// BaseURL — внешний адрес сайта для robots.txt и sitemap.xml (без завершающего /).
 	BaseURL string
 	// HLSDir — каталог готового HLS (APP_HLS_DIR; по умолчанию <APP_MEDIA_DIR>/hls), только чтение; ADR 0013.
@@ -155,6 +157,7 @@ func Load() (Config, error) {
 		StaticDir:       getenv("APP_STATIC_DIR", "web/static"),
 		PostersDir:      os.Getenv("APP_POSTERS_DIR"),
 		PosterUploadDir: os.Getenv("APP_POSTER_UPLOAD_DIR"),
+		AvatarUploadDir: os.Getenv("APP_AVATAR_UPLOAD_DIR"),
 		BaseURL:         strings.TrimRight(getenv("APP_BASE_URL", "http://127.0.0.1:8081"), "/"),
 		HSTS:            os.Getenv("APP_HSTS") == "true",
 		HLSDir:          os.Getenv("APP_HLS_DIR"),

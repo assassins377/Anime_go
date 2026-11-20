@@ -517,6 +517,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		if err := fillAccountFollows(c, d, vf, s.UserID, &h); err != nil {
 			return err
 		}
+		fillAccountProfile(c, d, vf, token(c), &h)
 		pg := page(lt(c, "page.account"))
 		pg.Viewer = displayName(c, s)
 		return render(c, code, templates.AccountHomePage(pg, h))
@@ -548,12 +549,22 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			h.Notice = lt(c, "notice.other_sessions_ended")
 		case "appeal":
 			h.Notice = lt(c, "notice.appeal_sent")
+		case "profile":
+			h.Notice = lt(c, "notice.profile_saved")
+		case "avatar":
+			h.Notice = lt(c, "notice.avatar_saved")
+		case "avatar_del":
+			h.Notice = lt(c, "notice.avatar_removed")
+		case "profile_link":
+			h.Notice = lt(c, "notice.profile_link_changed")
 		}
 		switch c.QueryParam("e") {
 		case "session":
 			h.Error = lt(c, "error.no_session")
 		case "throttle":
 			h.Error = lt(c, "notice.too_many")
+		case "avatar_size":
+			h.Error = lt(c, "error.avatar_size")
 		}
 		return showHome(c, http.StatusOK, s, h)
 	}, mw...)
@@ -671,6 +682,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		setCookie(c, "", -1)
 		return c.Redirect(http.StatusSeeOther, "/account/login?ok=outall")
 	}), mw...)
+	registerAccountProfile(e, vf, d, mw, showHome, withSession, setCookie)
 	registerViewerAppeals(e, vf, d, mw, csrfTok)
 }
 
@@ -802,6 +814,7 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 		_, err := av.RevokeSessions(ctx, a, id)
 		return err
 	}, "viewer_sessions", false), k.mw...)
+	registerAdminProfiles(e, k, h, id, redirect, bar, page)
 }
 
 // loginURL — вход зрителя с возвратом на текущую страницу.

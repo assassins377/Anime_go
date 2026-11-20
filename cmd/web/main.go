@@ -101,6 +101,14 @@ func run() error {
 			view.SetUploadedPosters(keys)
 			slog.Info("загруженные постеры", "count", len(keys))
 		}
+		if cfg.AvatarUploadDir != "" {
+			avatars, err := poster.Open(cfg.AvatarUploadDir)
+			if err != nil {
+				return err
+			}
+			deps.Avatars = avatars
+			slog.Info("каталог аватаров", "dir", cfg.AvatarUploadDir)
+		}
 		// Оценки (ADR 0031): средняя и «Топ по оценкам» только при флаге ratings (L4, по умолчанию выключен).
 		ratings := fl.Enabled("ratings")
 		deps.Home = home.Service{Q: q, Ratings: ratings, Trending: fl.Enabled("trending_auto")}
@@ -259,7 +267,7 @@ func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
 	reg := metrics.New()
 	reg.BackupFile = cfg.BackupStatusFile // L3 O4: свежесть бэкапа (ADR 0028)
 	reg.Disks = map[string]string{}
-	for name, dir := range map[string]string{"hls": cfg.HLSDir, "posters": cfg.PosterUploadDir} {
+	for name, dir := range map[string]string{"hls": cfg.HLSDir, "posters": cfg.PosterUploadDir, "avatars": cfg.AvatarUploadDir} {
 		if dir != "" {
 			reg.Disks[name] = dir
 		}

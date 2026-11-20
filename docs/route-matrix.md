@@ -16,6 +16,8 @@
 | `/readyz` | GET | все | — | — | L0 | есть |
 | `/static*` | GET | все | — | — | L0 | есть |
 | `/media/posters/*` | GET | age gate (без cookie: картинка → 403, переход → 303 /age) | — | — | L1 | есть |
+| `/media/avatars/*` | GET | age gate (без cookie: картинка → 403, переход → 303 /age); флаг `public_profiles` (ADR 0054); иначе маршрут не регистрируется | — | `public_profiles` | L3 | есть |
+| `/u/{code}` | GET | age gate, noindex, `private, no-store`; флаг `public_profiles` (ADR 0054); скрытый, неизвестный, заблокированный и неверный формат кода — одинаковый 404; без флага маршрут не регистрируется | — | `public_profiles` | L3 | есть |
 | `/` | GET | age gate; гость без `trending_auto` — `public, max-age=60` и `Vary: Cookie` без персональных данных; при флаге `trending_auto` гость — `private, max-age=60` (выдача зависит от страны, ADR 0040); вошедший зритель — `private, no-store` и `Vary: Cookie`, блок «Продолжить просмотр» и CSRF-токен формы «Убрать» (ADR 0030); при флаге `ratings` — «Топ по оценкам» вместо «Новые в каталоге», если есть тайтлы от 10 оценок, иначе «Новые в каталоге» (ADR 0031); при `trending_auto` ручная «Подборка» заменяется блоком «В тренде» (просмотры за 7 дней) или запасным списком новейших доступных в стране | — | `trending_auto` (блок и кэш) | L1 | есть |
 | `/age` | GET | все | — | — | L1 | есть |
 | `/age` | POST | все | да | — | L1 | есть |
@@ -102,6 +104,10 @@
 | `/admin/viewers/{id}/disable` | POST | сессия с подтверждённым TOTP и повторный код (ADR 0021); блокировка зрителя, все его сессии отзываются + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
 | `/admin/viewers/{id}/enable` | POST | сессия с подтверждённым TOTP и повторный код (ADR 0021); разблокировка + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
 | `/admin/viewers/{id}/sessions/revoke` | POST | сессия с подтверждённым TOTP; отзыв всех сессий зрителя + журнал **Только Admin** (модератору 403, ADR 0027). | да | `APP_ADMIN` | L2 | staging |
+| `/admin/profiles` | GET | сессия с подтверждённым TOTP; список профилей без почты (никнейм, код, «О себе»/аватар есть или нет); флаг `public_profiles`. **Admin и Moderator** (CapModeration, ADR 0054). | — | `APP_ADMIN` | L3 | staging |
+| `/admin/profiles/{id}/name/clear` | POST | сессия с подтверждённым TOTP; очистка никнейма + журнал без почты; флаг `public_profiles`. **Admin и Moderator** (CapModeration). | да | `APP_ADMIN` | L3 | staging |
+| `/admin/profiles/{id}/bio/clear` | POST | сессия с подтверждённым TOTP; очистка «О себе» + журнал без текста и почты; флаг `public_profiles`. **Admin и Moderator** (CapModeration). | да | `APP_ADMIN` | L3 | staging |
+| `/admin/profiles/{id}/avatar/clear` | POST | сессия с подтверждённым TOTP; удаление аватара + журнал; флаг `public_profiles`. **Admin и Moderator** (CapModeration). | да | `APP_ADMIN` | L3 | staging |
 | `/account` | GET | age gate; сессия зрителя (нет → 303 `/account/login`); адрес, никнейм, смена пароля, свои сессии, выход (ADR 0014, 0016) | — | `APP_ADMIN` | L2 | staging |
 | `/account/login` | GET | age gate; с сессией → 303 `/account`; `?next=` — только локальный путь | — | `APP_ADMIN` | L2 | staging |
 | `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса, неверного пароля, заблокированного и неподтверждённого (ADR 0018) | да | `APP_ADMIN` | L2 | staging |
@@ -121,6 +127,10 @@
 | `/account/password/reset` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; ссылка одноразовая, все сессии отзываются | да | `APP_ADMIN` | L2 | staging |
 | `/account/password` | POST | age gate, Origin/Fetch Metadata; сессия зрителя и текущий пароль, лимит; все сессии отзываются, выдаётся новая | да | `APP_ADMIN` | L2 | staging |
 | `/account/nickname` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; никнейм 3–24 символа по правилам ADR 0016, уникален без регистра, пусто — убрать | да | `APP_ADMIN` | L3 | staging |
+| `/account/profile` | POST | age gate, Origin/Fetch Metadata, CSRF, лимит; сессия зрителя; флаг `public_profiles`: публикация/скрытие (код выдаётся при первом включении и сохраняется при скрытии) и «О себе» (до 200 символов, без ссылок и HTML) | да | `APP_ADMIN` | L3 | staging |
+| `/account/profile/avatar` | POST | age gate, Origin/Fetch Metadata, CSRF, лимит загрузки; сессия зрителя; флаг `public_profiles`; JPEG/PNG/WebP, перекодирование в WebP без метаданных | да | `APP_ADMIN` | L3 | staging |
+| `/account/profile/avatar/delete` | POST | age gate, Origin/Fetch Metadata, CSRF, лимит; сессия зрителя; флаг `public_profiles`; удалить аватар | да | `APP_ADMIN` | L3 | staging |
+| `/account/profile/regenerate` | POST | age gate, Origin/Fetch Metadata, CSRF, лимит; сессия зрителя; флаг `public_profiles`; новый публичный код, старый отвечает 404 | да | `APP_ADMIN` | L3 | staging |
 | `/account/sessions/{id}/revoke` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; только своя сессия (`id` + `user_id` в одном UPDATE), чужой/неверный номер — как несуществующий | да | `APP_ADMIN` | L3 | staging |
 | `/account/sessions/revoke-others` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; завершить все свои сессии, кроме текущей | да | `APP_ADMIN` | L3 | staging |
 | `/account/logout-all` | POST | age gate, Origin/Fetch Metadata; сессия зрителя; выход на всех устройствах, включая текущее | да | `APP_ADMIN` | L3 | staging |

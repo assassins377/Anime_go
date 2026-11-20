@@ -61,7 +61,7 @@ func TestPWARoutesAndHeaders(t *testing.T) {
 	if strings.Contains(body, "__CACHE_VERSION__") || strings.Contains(body, "__PRECACHE__") {
 		t.Error("в /sw.js остались плейсхолдеры")
 	}
-	for _, deny := range []string{"/admin", "/account", "/login", "/media/", "/views/", "/age", "/lang"} {
+	for _, deny := range []string{"/admin", "/account", "/login", "/media/", "/u", "/views/", "/age", "/lang"} {
 		if !strings.Contains(body, deny) {
 			t.Errorf("в SW нет запрета %q", deny)
 		}

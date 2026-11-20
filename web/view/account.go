@@ -39,6 +39,13 @@ type AccountHome struct {
 	// Поля заполняются только при включённом флаге episode_notifications.
 	Follows        []AccountFollow
 	NotifyOptedOut bool
+	// Поля публичного профиля (ADR 0054); заполняются только при флаге public_profiles.
+	ProfilePublic bool
+	PublicID      string
+	Bio           string
+	AvatarURL     string
+	AvatarInitial string
+	ProfileError  string
 }
 
 // AccountFollow — строка списка отслеживаемых тайтлов (ADR 0052).
@@ -99,6 +106,34 @@ type AdminViewer struct {
 	Disabled  bool
 	Confirmed bool
 	Sessions  int32
+}
+
+// PublicProfile — публичная страница /u/{код} (ADR 0054).
+type PublicProfile struct {
+	Name      string
+	Initial   string
+	Bio       string
+	AvatarURL string
+	Since     string
+}
+
+// AdminProfiles — модерация публичных профилей (без почты).
+type AdminProfiles struct {
+	Bar    AdminBar
+	Notice string
+	Error  string
+	Items  []AdminProfile
+}
+
+// AdminProfile — строка списка профилей.
+type AdminProfile struct {
+	ID        int64
+	PublicID  string
+	Public    bool
+	Nickname  string
+	HasBio    bool
+	HasAvatar bool
+	Disabled  bool
 }
 
 type viewerNameKey struct{}
