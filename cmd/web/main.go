@@ -22,6 +22,7 @@ import (
 	"goanime/internal/db"
 	"goanime/internal/dbrole"
 	"goanime/internal/dbtrace"
+	"goanime/internal/favorite"
 	"goanime/internal/feedback"
 	"goanime/internal/flags"
 	"goanime/internal/geoip"
@@ -187,6 +188,13 @@ func run() error {
 			}
 			vs := viewer.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL, LoginBlocker: ms, Sanctions: ms}
 			deps.Viewers, deps.AdminViewers, deps.MailOn = vs, vs, sender != nil
+			fs := &favorite.Service{DB: pool}
+			if fl.Enabled("episode_notifications") {
+				fs.FollowOnAdd = func(ctx context.Context, q *db.Queries, userID, animeID int64) error {
+					return q.FollowAnime(ctx, db.FollowAnimeParams{ViewerID: userID, AnimeID: animeID})
+				}
+			}
+			deps.Favorites = fs
 			if fl.Enabled("episode_notifications") {
 				ns := &notify.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}
 				deps.Follows = ns

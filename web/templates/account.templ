@@ -227,6 +227,19 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<label class="account-check"><input type="checkbox" name="remember" value="1" checked?={ h.RememberProgress }/> <span>{ msg(ctx, "account.remember_progress") }</span></label>
 				<button type="submit">{ msg(ctx, "account.save") }</button>
 			</form>
+			if p.Flags.Favorites {
+				<h2>{ msg(ctx, "account.favorites") }</h2>
+				<p><a href="/account/favorites">{ msg(ctx, "account.favorites_open") }</a> { msg(ctx, "account.favorites_hint") }</p>
+				if p.Flags.PublicProfiles {
+					<form method="post" action="/account/favorites/privacy" class="auth-form">
+						<input type="hidden" name="_csrf" value={ h.CSRF }/>
+						<input type="hidden" name="from" value="account"/>
+						<label class="account-check"><input type="checkbox" name="public" value="1" checked?={ h.FavoritesPublic }/> <span>{ msg(ctx, "account.favorites_public") }</span></label>
+						<p class="meta">{ msg(ctx, "account.favorites_public_hint") }</p>
+						<button type="submit">{ msg(ctx, "account.save") }</button>
+					</form>
+				}
+			}
 			<h2>{ msg(ctx, "account.history") }</h2>
 			<p><a href="/account/history">{ msg(ctx, "account.open_history") }</a> { msg(ctx, "account.history_hint") }</p>
 			if p.Flags.EpisodeNotifications {
@@ -397,6 +410,57 @@ templ AccountUnsubscribe(p view.Page, u view.AccountUnsubscribe) {
 						<input type="hidden" name="unfollow" value="1"/>
 						<button type="submit" class="auth-secondary">{ msg(ctx, "unsub.unfollow_btn", u.Title) }</button>
 					</form>
+				}
+			}
+		</div>
+	}
+}
+
+templ AccountFavoritesPage(p view.Page, m view.AccountFavorites) {
+	@Layout(p) {
+		<div class="auth-box account-box favorites-box">
+			<p class="account-links"><a href="/account">{ msg(ctx, "account.back") }</a></p>
+			<h1>{ msg(ctx, "account.favorites") }</h1>
+			if m.Notice != "" {
+				<p class="admin-notice" role="status">{ m.Notice }</p>
+			}
+			if m.CanPublish {
+				<form method="post" action="/account/favorites/privacy" class="auth-form">
+					<input type="hidden" name="_csrf" value={ m.CSRF }/>
+					<label class="account-check"><input type="checkbox" name="public" value="1" checked?={ m.FavoritesPublic }/> <span>{ msg(ctx, "account.favorites_public") }</span></label>
+					<p class="meta">{ msg(ctx, "account.favorites_public_hint") }</p>
+					<button type="submit">{ msg(ctx, "account.save") }</button>
+				</form>
+			}
+			if len(m.Items) == 0 {
+				<p class="meta">{ msg(ctx, "account.favorites_empty") }</p>
+			} else {
+				<ul class="cards favorites-grid">
+					for _, c := range m.Items {
+						<li class="card favorites-item">
+							<a href={ templ.SafeURL(c.URL()) }>
+								<img src={ c.CoverURL } alt="" width="200" height="300" loading="lazy"/>
+								<span class="age" data-age={ c.AgeRating }>{ c.AgeRating }</span>
+								<strong class="card-title" title={ c.Title }>{ c.Title }</strong>
+								<small>
+									{ c.KindLabel } · { strconv.Itoa(c.Year) }
+									if c.StatusLabel != "" {
+										· <span class={ view.StatusClass(c.Status) }>{ c.StatusLabel }</span>
+									}
+								</small>
+							</a>
+							<form method="post" action={ templ.SafeURL("/account/favorites/" + c.Slug) } class="favorites-remove-form">
+								<input type="hidden" name="_csrf" value={ m.CSRF }/>
+								<input type="hidden" name="from" value="list"/>
+								<button type="submit" class="title-clear-progress">{ msg(ctx, "account.favorites_remove") }</button>
+							</form>
+						</li>
+					}
+				</ul>
+				if m.NextURL != "" {
+					<nav class="pager" aria-label={ msg(ctx, "pager.aria") }>
+						<a class="pager-next" href={ templ.SafeURL(m.NextURL) }>{ msg(ctx, "pager.next") }</a>
+					</nav>
 				}
 			}
 		</div>

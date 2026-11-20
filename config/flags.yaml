@@ -77,6 +77,13 @@ flags:
     exception: docs/adr/0055-public-profiles-flag-exception.md
     exception_until: "2027-02-11"
     element: "Публичные профили зрителей: /u/{код}, аватар, «О себе»"
+  favorites:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0057.
+    default: true
+    exception: docs/adr/0057-favorites-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Избранное: кнопка на тайтле, страница в аккаунте, опционально на публичном профиле"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

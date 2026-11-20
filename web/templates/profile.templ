@@ -20,6 +20,21 @@ templ PublicProfilePage(p view.Page, m view.PublicProfile) {
 			if m.Bio != "" {
 				<p class="profile-bio">{ m.Bio }</p>
 			}
+			if m.ShowFavorites {
+				<section class="profile-favorites" aria-labelledby="profile-fav-h">
+					<h2 id="profile-fav-h">{ msg(ctx, "profile.favorites") }</h2>
+					if len(m.Favorites) == 0 {
+						<p class="meta">{ msg(ctx, "profile.favorites_empty") }</p>
+					} else {
+						@cards(m.Favorites)
+						if m.FavoritesNext != "" {
+							<nav class="pager" aria-label={ msg(ctx, "pager.aria") }>
+								<a class="pager-next" href={ templ.SafeURL(m.FavoritesNext) }>{ msg(ctx, "pager.next") }</a>
+							</nav>
+						}
+					}
+				</section>
+			}
 		</article>
 	}
 }

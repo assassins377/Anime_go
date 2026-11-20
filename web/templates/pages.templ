@@ -61,6 +61,7 @@ templ Anime(p view.Page, a view.AnimePage) {
 				if a.Rating.On {
 					@ratingBlock(a.Rating)
 				}
+				@titleFavorite(a)
 				@titleFollow(a)
 				@titleProgress(a)
 				<h2 id="episodes">{ msg(ctx, "title.episodes") }</h2>
@@ -78,6 +79,29 @@ templ Anime(p view.Page, a view.AnimePage) {
 				}
 			</div>
 		</article>
+	}
+}
+
+templ titleFavorite(a view.AnimePage) {
+	if a.Favorite.On {
+		<section class="title-favorite" aria-label={ msg(ctx, "title.favorite") }>
+			if a.Favorite.Notice != "" {
+				<p class="admin-notice" role="status">{ a.Favorite.Notice }</p>
+			}
+			if a.Favorite.Guest {
+				<p class="title-follow-hint"><a href={ templ.SafeURL(a.Favorite.LoginURL) }>{ msg(ctx, "title.favorite_login") }</a></p>
+			} else {
+				<form method="post" action={ templ.SafeURL("/account/favorites/" + a.Slug) } class="title-follow-form">
+					<input type="hidden" name="_csrf" value={ a.Favorite.CSRF }/>
+					if a.Favorite.OnList {
+						<button type="submit" class="title-follow-btn is-on" aria-pressed="true">{ msg(ctx, "title.favorited") }</button>
+					} else {
+						<button type="submit" class="title-follow-btn" aria-pressed="false">{ msg(ctx, "title.favorite") }</button>
+					}
+				</form>
+				<p class="title-follow-hint"><a href="/account/favorites">{ msg(ctx, "account.favorites_open") }</a></p>
+			}
+		</section>
 	}
 }
 

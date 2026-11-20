@@ -27,7 +27,7 @@ func (f *fakeViewers) PublicByCode(_ context.Context, code string) (viewer.Publi
 			if created.IsZero() {
 				created = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 			}
-			return viewer.PublicProfile{PublicID: id, Nickname: f.nicks[e], Bio: f.bios[e], AvatarKey: f.avKeys[e], CreatedAt: created}, nil
+			return viewer.PublicProfile{PublicID: id, Nickname: f.nicks[e], Bio: f.bios[e], AvatarKey: f.avKeys[e], CreatedAt: created, FavoritesPublic: f.favPub[e]}, nil
 		}
 	}
 	return viewer.PublicProfile{}, viewer.ErrNotFound
@@ -40,7 +40,7 @@ func (f *fakeViewers) SessionProfile(_ context.Context, tok string) (viewer.Acco
 	if err != nil {
 		return viewer.AccountProfile{}, err
 	}
-	return viewer.AccountProfile{PublicID: f.profID[e], Public: f.profOn[e], Nickname: f.nicks[e], Bio: f.bios[e], AvatarKey: f.avKeys[e]}, nil
+	return viewer.AccountProfile{PublicID: f.profID[e], Public: f.profOn[e], FavoritesPublic: f.favPub[e], Nickname: f.nicks[e], Bio: f.bios[e], AvatarKey: f.avKeys[e]}, nil
 }
 
 func (f *fakeViewers) SetProfilePublic(_ context.Context, tok string, on bool) (viewer.AccountProfile, error) {
@@ -64,7 +64,7 @@ func (f *fakeViewers) SetProfilePublic(_ context.Context, tok string, on bool) (
 		f.profID[e] = id
 	}
 	f.profOn[e] = on
-	return viewer.AccountProfile{PublicID: f.profID[e], Public: on, Nickname: f.nicks[e], Bio: f.bios[e], AvatarKey: f.avKeys[e]}, nil
+	return viewer.AccountProfile{PublicID: f.profID[e], Public: on, FavoritesPublic: f.favPub[e], Nickname: f.nicks[e], Bio: f.bios[e], AvatarKey: f.avKeys[e]}, nil
 }
 
 func (f *fakeViewers) SetBio(_ context.Context, tok, bio string) error {

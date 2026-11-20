@@ -40,12 +40,13 @@ type AccountHome struct {
 	Follows        []AccountFollow
 	NotifyOptedOut bool
 	// Поля публичного профиля (ADR 0054); заполняются только при флаге public_profiles.
-	ProfilePublic bool
-	PublicID      string
-	Bio           string
-	AvatarURL     string
-	AvatarInitial string
-	ProfileError  string
+	ProfilePublic   bool
+	PublicID        string
+	Bio             string
+	AvatarURL       string
+	AvatarInitial   string
+	ProfileError    string
+	FavoritesPublic bool
 }
 
 // AccountFollow — строка списка отслеживаемых тайтлов (ADR 0052).
@@ -110,11 +111,24 @@ type AdminViewer struct {
 
 // PublicProfile — публичная страница /u/{код} (ADR 0054).
 type PublicProfile struct {
-	Name      string
-	Initial   string
-	Bio       string
-	AvatarURL string
-	Since     string
+	Name          string
+	Initial       string
+	Bio           string
+	AvatarURL     string
+	Since         string
+	ShowFavorites bool
+	Favorites     []Card
+	FavoritesNext string
+}
+
+// AccountFavorites — страница «Избранное» в аккаунте (ADR 0056).
+type AccountFavorites struct {
+	CSRF            string
+	Notice          string
+	Items           []Card
+	NextURL         string
+	FavoritesPublic bool
+	CanPublish      bool // флаг public_profiles: показать переключатель приватности
 }
 
 // AdminProfiles — модерация публичных профилей (без почты).
