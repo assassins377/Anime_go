@@ -176,6 +176,32 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 			</form>
 			<h2>{ msg(ctx, "account.history") }</h2>
 			<p><a href="/account/history">{ msg(ctx, "account.open_history") }</a> { msg(ctx, "account.history_hint") }</p>
+			if p.Flags.EpisodeNotifications {
+				<h2>{ msg(ctx, "account.follows") }</h2>
+				if h.NotifyOptedOut {
+					<p class="meta">{ msg(ctx, "account.notify_opted_out") }</p>
+					<form method="post" action="/account/notifications/opt-in" class="inline-form">
+						<input type="hidden" name="_csrf" value={ h.CSRF }/>
+						<button type="submit">{ msg(ctx, "account.notify_opt_in") }</button>
+					</form>
+				}
+				if len(h.Follows) == 0 {
+					<p class="meta">{ msg(ctx, "account.follows_empty") }</p>
+				} else {
+					<ul class="account-follows">
+						for _, f := range h.Follows {
+							<li class="account-follow">
+								<a href={ templ.SafeURL("/anime/" + f.Slug) }>{ f.Title }</a>
+								<form method="post" action={ templ.SafeURL("/account/follows/" + f.Slug) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ h.CSRF }/>
+									<input type="hidden" name="from" value="account"/>
+									<button type="submit" class="auth-secondary">{ msg(ctx, "account.unfollow") }</button>
+								</form>
+							</li>
+						}
+					</ul>
+				}
+			}
 			if p.Flags.Articles {
 				<h2>{ msg(ctx, "articles.bookmarks") }</h2>
 				<p><a href="/account/bookmarks">{ msg(ctx, "account.bookmarks_link") }</a> { msg(ctx, "account.bookmarks_hint") }</p>
@@ -295,6 +321,31 @@ templ AccountConfirmResend(p view.Page, f view.AccountForm) {
 				<button type="submit">{ msg(ctx, "account.send_link") }</button>
 			</form>
 			<p class="account-links"><a href="/account/login">{ msg(ctx, "account.login_h1") }</a></p>
+		</div>
+	}
+}
+
+templ AccountUnsubscribe(p view.Page, u view.AccountUnsubscribe) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>{ msg(ctx, "page.unsubscribe") }</h1>
+			if u.Invalid {
+				<p class="error">{ msg(ctx, "unsub.invalid") }</p>
+			} else if u.Done {
+				<p class="admin-notice" role="status">{ msg(ctx, "unsub.done") }</p>
+				<p><a href="/account">{ msg(ctx, "nav.login") }</a></p>
+			} else {
+				<p>{ msg(ctx, "unsub.confirm") }</p>
+				<form method="post" action={ templ.SafeURL("/account/notifications/unsubscribe?t=" + u.Token) } class="auth-form">
+					<button type="submit">{ msg(ctx, "unsub.btn") }</button>
+				</form>
+				if u.Title != "" && u.Slug != "" {
+					<form method="post" action={ templ.SafeURL("/account/notifications/unsubscribe?t=" + u.Token) } class="auth-form">
+						<input type="hidden" name="unfollow" value="1"/>
+						<button type="submit" class="auth-secondary">{ msg(ctx, "unsub.unfollow_btn", u.Title) }</button>
+					</form>
+				}
+			}
 		</div>
 	}
 }

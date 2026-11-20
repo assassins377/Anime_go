@@ -67,6 +67,8 @@ type Service struct {
 	// Mail — исходящая почта для ответа на обращение (ADR 0050); nil — ответы не отправляются.
 	Mail         mail.Sender
 	ContactEmail string // APP_CONTACT_EMAIL, заголовок Reply-To
+	// OnEpisodePublished — в той же транзакции после перевода серии в published (ADR 0052). nil — пропуск.
+	OnEpisodePublished func(ctx context.Context, q *db.Queries, episodeID int64) error
 }
 
 const PageSize = 50
@@ -472,6 +474,11 @@ func (s Service) SetEpisodePublished(ctx context.Context, a Actor, id int64, pub
 		}
 		if n == 0 {
 			return ErrNoChange
+		}
+		if publish && s.OnEpisodePublished != nil {
+			if err := s.OnEpisodePublished(ctx, q, id); err != nil {
+				return err
+			}
 		}
 		act := map[bool]string{true: "episode.publish", false: "episode.unpublish"}[publish]
 		return audit(ctx, q, a, act, "episode", id, map[string]any{"anime_id": old.AnimeID, "number": old.Number})

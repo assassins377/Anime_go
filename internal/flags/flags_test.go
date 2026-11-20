@@ -56,7 +56,7 @@ func TestProjectFlagsLoad(t *testing.T) {
 			t.Errorf("флаг %s включён выше текущего уровня без исключения", name)
 		}
 	}
-	if f.Enabled("open_registration") || f.Enabled("site_notice") {
-		t.Error("open_registration и site_notice должны быть выключены")
+	if f.Enabled("open_registration") || f.Enabled("site_notice") || f.Enabled("episode_notifications") {
+		t.Error("open_registration, site_notice и episode_notifications должны быть выключены")
 	}
 }

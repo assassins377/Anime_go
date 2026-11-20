@@ -31,6 +31,7 @@ import (
 	"goanime/internal/manage"
 	"goanime/internal/metrics"
 	"goanime/internal/moderation"
+	"goanime/internal/notify"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/server"
@@ -178,6 +179,16 @@ func run() error {
 			}
 			vs := viewer.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL, LoginBlocker: ms, Sanctions: ms}
 			deps.Viewers, deps.AdminViewers, deps.MailOn = vs, vs, sender != nil
+			if fl.Enabled("episode_notifications") {
+				ns := &notify.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}
+				deps.Follows = ns
+				if cat, ok := deps.AdminCatalog.(manage.Service); ok {
+					cat.OnEpisodePublished = ns.RecordRelease
+					deps.AdminCatalog = cat
+				}
+				go ns.Run(ctx)
+				slog.Info("рассылка писем о сериях", "mail", sender != nil)
+			}
 			deps.Moderation = ms
 			deps.Comments = comment.Service{DB: pool, Muted: muted}
 			deps.Articles = article.Service{DB: pool, Muted: muted}
@@ -267,6 +278,11 @@ func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
 	reg.Queue = func(ctx context.Context) (metrics.QueueStat, error) {
 		r, err := q.MediaQueueStats(ctx)
 		return metrics.QueueStat{Queued: r.Queued, Processing: r.Processing, ExpiredLeases: r.ExpiredLeases,
+			FailedLastHour: r.FailedLastHour, OldestReadySeconds: r.OldestReadySeconds}, err
+	}
+	reg.Notify = func(ctx context.Context) (metrics.NotifyStat, error) {
+		r, err := q.NotifyQueueStats(ctx)
+		return metrics.NotifyStat{Queued: r.Queued, Sending: r.Sending, Failed: r.Failed,
 			FailedLastHour: r.FailedLastHour, OldestReadySeconds: r.OldestReadySeconds}, err
 	}
 	return reg

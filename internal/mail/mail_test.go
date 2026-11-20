@@ -132,3 +132,31 @@ func TestBuildReplyToAndHTML(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestBuildListUnsubscribe(t *testing.T) {
+	b, err := build("Hentaiplus <noreply@example.com>", Message{
+		To: "a@example.com", Subject: "s", Text: "t",
+		ListUnsubscribe: "https://hp.example/account/notifications/unsubscribe?t=abc",
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, "List-Unsubscribe: <https://hp.example/account/notifications/unsubscribe?t=abc>") {
+		t.Fatalf("нет List-Unsubscribe: %s", s)
+	}
+	if !strings.Contains(s, "List-Unsubscribe-Post: List-Unsubscribe=One-Click") {
+		t.Fatalf("нет List-Unsubscribe-Post: %s", s)
+	}
+	if _, err := build("Hentaiplus <noreply@example.com>", Message{
+		To: "a@example.com", Subject: "s", Text: "t",
+		ListUnsubscribe: "https://x.example/u\r\nBcc: ev@il.example",
+	}, time.Now()); !errors.Is(err, ErrHeader) {
+		t.Fatalf("инъекция в List-Unsubscribe: %v", err)
+	}
+	if _, err := build("Hentaiplus <noreply@example.com>", Message{
+		To: "a@example.com", Subject: "s", Text: "t", ListUnsubscribe: "javascript:alert(1)",
+	}, time.Now()); !errors.Is(err, ErrHeader) {
+		t.Fatalf("не URL: %v", err)
+	}
+}

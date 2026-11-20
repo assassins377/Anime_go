@@ -89,20 +89,27 @@ func TestSourcesAndFailures(t *testing.T) {
 	r.Queue = func(context.Context) (QueueStat, error) {
 		return QueueStat{}, errors.New("dial tcp 10.0.0.1: password=hunter2")
 	}
+	r.Notify = func(context.Context) (NotifyStat, error) {
+		return NotifyStat{}, errors.New("dial tcp 10.0.0.1: password=hunter2")
+	}
 	r.Disks = map[string]string{"hls": t.TempDir(), "gone": "/nonexistent/dir"}
 	out := scrape(t, r)
 	for _, want := range []string{"goanime_ready 0", "goanime_db_pool_max_connections 4", "goanime_db_pool_empty_acquire_total 7",
-		"goanime_media_queue_stats_up 0", `goanime_disk_free_ratio{dir="hls"}`} {
+		"goanime_media_queue_stats_up 0", "goanime_episode_notify_stats_up 0", `goanime_disk_free_ratio{dir="hls"}`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("нет %q", want)
 		}
 	}
-	if strings.Contains(out, "hunter2") || strings.Contains(out, "10.0.0.1") || strings.Contains(out, "gone") || strings.Contains(out, "goanime_media_jobs_queued") {
+	if strings.Contains(out, "hunter2") || strings.Contains(out, "10.0.0.1") || strings.Contains(out, "gone") || strings.Contains(out, "goanime_media_jobs_queued") || strings.Contains(out, "goanime_episode_notify_queued") {
 		t.Fatal("детали ошибки или пустые значения в выводе")
 	}
 	r.Queue = func(context.Context) (QueueStat, error) { return QueueStat{Queued: 2, OldestReadySeconds: 61.5}, nil }
+	r.Notify = func(context.Context) (NotifyStat, error) { return NotifyStat{Queued: 3, OldestReadySeconds: 12}, nil }
 	out = scrape(t, r)
 	if !strings.Contains(out, "goanime_media_jobs_queued 2") || !strings.Contains(out, "goanime_media_queue_oldest_ready_seconds 61.5") || !strings.Contains(out, "goanime_media_queue_stats_up 1") {
+		t.Fatal(out)
+	}
+	if !strings.Contains(out, "goanime_episode_notify_queued 3") || !strings.Contains(out, "goanime_episode_notify_oldest_ready_seconds 12") || !strings.Contains(out, "goanime_episode_notify_stats_up 1") {
 		t.Fatal(out)
 	}
 }

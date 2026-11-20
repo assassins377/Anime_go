@@ -35,6 +35,25 @@ type AccountHome struct {
 	RememberProgress bool
 	ShowContinue     bool
 	Sanctions        []SanctionNotice
+	// Follows / NotifyOptedOut — список «Следить» и общий отказ от писем (ADR 0052).
+	// Поля заполняются только при включённом флаге episode_notifications.
+	Follows        []AccountFollow
+	NotifyOptedOut bool
+}
+
+// AccountFollow — строка списка отслеживаемых тайтлов (ADR 0052).
+type AccountFollow struct {
+	Slug  string
+	Title string
+}
+
+// AccountUnsubscribe — страница отписки по ссылке из письма (без входа, ADR 0052).
+type AccountUnsubscribe struct {
+	Invalid bool
+	Done    bool
+	Title   string // тайтл из письма; пусто — не предлагать отписку от тайтла
+	Slug    string
+	Token   string
 }
 
 // AccountSession — строка списка своих сеансов (L3, ADR 0016).

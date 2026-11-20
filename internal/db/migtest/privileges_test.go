@@ -43,7 +43,7 @@ var expectedAppPrivs = map[string]string{
 	"sequence:media_sources_id_seq":    "",
 	"sequence:media_jobs_id_seq":       "",
 	// Аккаунты зрителей (00015, ADR 0014): UPDATE только по колонкам, DELETE — только CLI-уборка под мигратором.
-	"table:viewer_users":               "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017; email_confirmed_at — 00019; remember_progress, show_continue_watching — 00025; locale — 00032)
+	"table:viewer_users":               "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017; email_confirmed_at — 00019; remember_progress, show_continue_watching — 00025; locale — 00032; episode_notify_opt_out_at — 00035)
 	"table:viewer_sessions":            "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at)
 	"table:viewer_invites":             "SELECT,INSERT", // + UPDATE (used_at, revoked_at, user_id)
 	"table:viewer_password_resets":     "SELECT,INSERT", // + UPDATE (used_at)
@@ -95,6 +95,12 @@ var expectedAppPrivs = map[string]string{
 	// Просмотры «В тренде» (00031, ADR 0040): сырые события только INSERT/SELECT/DELETE; агрегат + UPDATE (views).
 	"table:anime_view_events": "SELECT,INSERT,DELETE",
 	"table:anime_view_daily":  "SELECT,INSERT,DELETE", // + UPDATE (views)
+	// Письма о новых сериях (00035, ADR 0052): подписка — своя строка INSERT/DELETE; очередь без DELETE;
+	// UPDATE только перечисленных колонок; releases — UPDATE (enqueued_at).
+	"table:anime_follows":                       "SELECT,INSERT,DELETE",
+	"table:episode_notification_releases":       "SELECT,INSERT", // + UPDATE (enqueued_at)
+	"table:episode_notification_jobs":           "SELECT,INSERT", // + UPDATE (state, attempts, run_after, last_error, unsub_token_hash, sent_at, updated_at)
+	"sequence:episode_notification_jobs_id_seq": "",
 }
 
 func migratedAsOwner(t *testing.T) (adminURL string) {
@@ -311,7 +317,12 @@ func TestAppRoleRuntime(t *testing.T) {
 		`DELETE FROM comment_reports`, `TRUNCATE comment_reports`,
 		`DELETE FROM viewer_sanctions`, `TRUNCATE viewer_sanctions`,
 		`DELETE FROM sanction_appeals`, `TRUNCATE sanction_appeals`,
-		`UPDATE episode_comments SET created_at = now()`, `UPDATE viewer_sanctions SET reason = reason`)
+		`UPDATE episode_comments SET created_at = now()`, `UPDATE viewer_sanctions SET reason = reason`,
+		// Письма о сериях (00035): очередь и releases без DELETE/TRUNCATE; UPDATE только разрешённых колонок.
+		`DELETE FROM episode_notification_jobs`, `TRUNCATE episode_notification_jobs`,
+		`DELETE FROM episode_notification_releases`, `TRUNCATE episode_notification_releases`,
+		`UPDATE episode_notification_jobs SET created_at = now()`,
+		`UPDATE episode_notification_releases SET visible_at = now()`)
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {

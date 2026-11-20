@@ -33,6 +33,9 @@ type Message struct {
 	Text    string
 	HTML    string
 	ReplyTo string
+	// ListUnsubscribe — абсолютный URL однокликовой отписки (RFC 2369 / 8058).
+	// Если задан, добавляются заголовки List-Unsubscribe и List-Unsubscribe-Post.
+	ListUnsubscribe string
 }
 
 // Sender отправляет письмо.
@@ -81,7 +84,7 @@ func safe(stage string, err error, addrs ...string) error {
 
 // build — RFC 5322: заголовки в UTF-8 (RFC 2047), тело — base64; при HTML — multipart/alternative.
 func build(from string, m Message, now time.Time) ([]byte, error) {
-	if strings.ContainsAny(m.To+m.Subject+from+m.ReplyTo, "\r\n") {
+	if strings.ContainsAny(m.To+m.Subject+from+m.ReplyTo+m.ListUnsubscribe, "\r\n") {
 		return nil, ErrHeader
 	}
 	if _, err := netmail.ParseAddress(m.To); err != nil {
@@ -106,6 +109,12 @@ func build(from string, m Message, now time.Time) ([]byte, error) {
 		mime.QEncoding.Encode("utf-8", m.Subject), now.UTC().Format(time.RFC1123Z), hex.EncodeToString(id), dom)
 	if ra != nil {
 		fmt.Fprintf(&b, "Reply-To: %s\r\n", ra.String())
+	}
+	if u := strings.TrimSpace(m.ListUnsubscribe); u != "" {
+		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+			return nil, ErrHeader
+		}
+		fmt.Fprintf(&b, "List-Unsubscribe: <%s>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n", u)
 	}
 	b.WriteString("MIME-Version: 1.0\r\n")
 	if m.ReplyTo == "" {

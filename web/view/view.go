@@ -15,20 +15,21 @@ import (
 
 // Flags — видимость элементов матрицы 1.3 (только то, что нужно шаблонам).
 type Flags struct {
-	SiteNotice       bool
-	AuthUI           bool
-	Feedback         bool
-	I18nEN           bool
-	Articles         bool
-	Ratings          bool
-	OpenRegistration bool // L3: форма регистрации без приглашения (ADR 0018)
-	EpisodeComments  bool // L4: комментарии к сериям (ADR 0036)
-	Moderation       bool // L4: жалобы, санкции, апелляции (ADR 0036)
-	TrendingAuto     bool // L4: автоматический «В тренде» (ADR 0040)
-	WatchProgress    bool // L3: кнопка «Продолжить» на странице тайтла (ADR 0044)
-	CatalogFilters   bool // L3: расширенные фильтры каталога (ADR 0046)
-	PWA              bool // L3: манифест и service worker (ADR 0048)
-	FeedbackReplies  bool // L3: ответ на обращение из админки (ADR 0050)
+	SiteNotice           bool
+	AuthUI               bool
+	Feedback             bool
+	I18nEN               bool
+	Articles             bool
+	Ratings              bool
+	OpenRegistration     bool // L3: форма регистрации без приглашения (ADR 0018)
+	EpisodeComments      bool // L4: комментарии к сериям (ADR 0036)
+	Moderation           bool // L4: жалобы, санкции, апелляции (ADR 0036)
+	TrendingAuto         bool // L4: автоматический «В тренде» (ADR 0040)
+	WatchProgress        bool // L3: кнопка «Продолжить» на странице тайтла (ADR 0044)
+	CatalogFilters       bool // L3: расширенные фильтры каталога (ADR 0046)
+	PWA                  bool // L3: манифест и service worker (ADR 0048)
+	FeedbackReplies      bool // L3: ответ на обращение из админки (ADR 0050)
+	EpisodeNotifications bool // L3: письма о новых сериях, кнопка «Следить» (ADR 0052)
 }
 
 // Card — карточка тайтла.
@@ -366,6 +367,17 @@ type TitleProgress struct {
 	Notice string
 }
 
+// TitleFollow — кнопка «Следить» на странице тайтла (ADR 0052).
+type TitleFollow struct {
+	On        bool // флаг включён — блок есть
+	Guest     bool // нет сессии — ссылка на вход
+	Following bool
+	Confirmed bool
+	CSRF      string
+	LoginURL  string
+	Notice    string
+}
+
 // AnimePage — страница тайтла.
 type AnimePage struct {
 	ID    int64
@@ -389,6 +401,8 @@ type AnimePage struct {
 	Rating RatingBlock
 	// Progress — «Продолжить» и очистка прогресса (флаг watch_progress, ADR 0044).
 	Progress TitleProgress
+	// Follow — кнопка «Следить» (флаг episode_notifications, ADR 0052); On=false — блока нет.
+	Follow TitleFollow
 }
 
 // EpisodePage — страница эпизода (только метаданные, видео в L1 нет).
