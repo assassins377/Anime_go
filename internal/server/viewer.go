@@ -514,6 +514,9 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 				h.Sanctions = notices
 			}
 		}
+		if err := fillAccountFollows(c, d, vf, s.UserID, &h); err != nil {
+			return err
+		}
 		pg := page(lt(c, "page.account"))
 		pg.Viewer = displayName(c, s)
 		return render(c, code, templates.AccountHomePage(pg, h))
@@ -593,6 +596,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	}
 	registerProgress(e, vf, d, mw, csrfTok)
 	registerRatings(e, vf, d, mw)
+	registerFollows(e, vf, d, mw)
 	e.POST("/account/watch-prefs", withSession(func(c *echo.Context, _ viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()

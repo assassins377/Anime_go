@@ -26,7 +26,7 @@ var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/lang", "/hel
 	// PWA: манифест, SW и офлайн-страница должны открываться без cookie, иначе установка и fallback зациклятся (ADR 0048).
 	"/sw.js", "/manifest.webmanifest", "/offline",
 	// Ссылки из писем: только переносят токен в cookie и отправляют на форму (она уже за барьером).
-	"/account/invite", "/account/reset", "/account/confirm"}
+	"/account/invite", "/account/reset", "/account/confirm", "/account/notifications/unsubscribe"}
 
 func ageExemptPath(p string) bool {
 	for _, x := range ageExempt {

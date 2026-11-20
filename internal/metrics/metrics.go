@@ -53,6 +53,12 @@ type QueueStat struct {
 	OldestReadySeconds                                float64
 }
 
+// NotifyStat — агрегаты очереди писем о сериях (ADR 0052).
+type NotifyStat struct {
+	Queued, Sending, Failed, FailedLastHour int64
+	OldestReadySeconds                      float64
+}
+
 // Registry собирает метрики. Нулевое значение не используется — New.
 type Registry struct {
 	mu       sync.Mutex
@@ -64,10 +70,11 @@ type Registry struct {
 	routes atomic.Pointer[map[string]bool]
 
 	// Источники на время scrape (nil — не публикуются).
-	Pool  func() PoolStat
-	Queue func(ctx context.Context) (QueueStat, error)
-	Disks map[string]string // метка → каталог (фиксированный набор из конфига)
-	Ready func(ctx context.Context) bool
+	Pool   func() PoolStat
+	Queue  func(ctx context.Context) (QueueStat, error)
+	Notify func(ctx context.Context) (NotifyStat, error)
+	Disks  map[string]string // метка → каталог (фиксированный набор из конфига)
+	Ready  func(ctx context.Context) bool
 	// BackupFile — файл состояния scripts/backup.sh (APP_BACKUP_STATUS_FILE, ADR 0028); пусто — не публикуется.
 	BackupFile string
 }
@@ -249,6 +256,21 @@ func (r *Registry) Write(ctx context.Context, w io.Writer) {
 			gauge(w, "goanime_media_queue_oldest_ready_seconds", "Возраст самой старой готовой к запуску задачи (queue lag).", q.OldestReadySeconds)
 		}
 		gauge(w, "goanime_media_queue_stats_up", "1 — статистика очереди прочитана.", up)
+	}
+	if r.Notify != nil {
+		q, err := r.Notify(ctx)
+		up := 1.0
+		if err != nil {
+			up = 0
+			slog.Warn("metrics: статистика рассылки недоступна") // без текста ошибки: может содержать детали подключения
+		} else {
+			gauge(w, "goanime_episode_notify_queued", "Письма о сериях в очереди.", float64(q.Queued))
+			gauge(w, "goanime_episode_notify_sending", "Письма о сериях в отправке.", float64(q.Sending))
+			gauge(w, "goanime_episode_notify_failed", "Письма о сериях, окончательно проваленные.", float64(q.Failed))
+			gauge(w, "goanime_episode_notify_failed_last_hour", "Письма о сериях, окончательно проваленные за последний час.", float64(q.FailedLastHour))
+			gauge(w, "goanime_episode_notify_oldest_ready_seconds", "Возраст самой старой готовой рассылки (queue lag).", q.OldestReadySeconds)
+		}
+		gauge(w, "goanime_episode_notify_stats_up", "1 — статистика рассылки прочитана.", up)
 	}
 	if r.BackupFile != "" {
 		r.writeBackup(w)

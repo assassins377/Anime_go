@@ -106,7 +106,9 @@ type Deps struct {
 	// MailOn — почта настроена (иначе ссылку приглашения администратор передаёт сам).
 	Viewers      ViewerAuth
 	AdminViewers AdminViewers
-	MailOn       bool
+	// Follows — подписка на тайтл и отписка от писем (ADR 0052); маршруты только при флаге.
+	Follows EpisodeNotify
+	MailOn  bool
 	// Watch — прогресс и история просмотра (ADR 0017); nil — берётся из Viewers, если он умеет.
 	Watch WatchHistory
 	// HLSLimiter — лимит запросов HLS на сессию/IP (nil — без лимита).
@@ -146,20 +148,21 @@ type ViewRecorder interface {
 // ViewFlags переводит config/flags.yaml в флаги шаблонов.
 func ViewFlags(f flags.File) view.Flags {
 	return view.Flags{
-		SiteNotice:       f.Enabled("site_notice"),
-		AuthUI:           f.Enabled("auth_ui"),
-		Feedback:         f.Enabled("feedback"),
-		I18nEN:           f.Enabled("i18n_en"),
-		Articles:         f.Enabled("articles"),
-		Ratings:          f.Enabled("ratings"),
-		OpenRegistration: f.Enabled("open_registration"),
-		EpisodeComments:  f.Enabled("episode_comments"),
-		Moderation:       f.Enabled("moderation"),
-		TrendingAuto:     f.Enabled("trending_auto"),
-		WatchProgress:    f.Enabled("watch_progress"),
-		CatalogFilters:   f.Enabled("catalog_filters"),
-		PWA:              f.Enabled("pwa"),
-		FeedbackReplies:  f.Enabled("feedback_replies"),
+		SiteNotice:           f.Enabled("site_notice"),
+		AuthUI:               f.Enabled("auth_ui"),
+		Feedback:             f.Enabled("feedback"),
+		I18nEN:               f.Enabled("i18n_en"),
+		Articles:             f.Enabled("articles"),
+		Ratings:              f.Enabled("ratings"),
+		OpenRegistration:     f.Enabled("open_registration"),
+		EpisodeComments:      f.Enabled("episode_comments"),
+		Moderation:           f.Enabled("moderation"),
+		TrendingAuto:         f.Enabled("trending_auto"),
+		WatchProgress:        f.Enabled("watch_progress"),
+		CatalogFilters:       f.Enabled("catalog_filters"),
+		PWA:                  f.Enabled("pwa"),
+		FeedbackReplies:      f.Enabled("feedback_replies"),
+		EpisodeNotifications: f.Enabled("episode_notifications"),
 	}
 }
 
@@ -383,11 +386,12 @@ func New(d Deps) *echo.Echo {
 			a.Rating = view.RatingBlock{} // флаг выключен — блока нет, даже если загрузчик его заполнил
 		}
 		fillTitleProgress(c, d, vf, &a)
+		fillTitleFollow(c, d, vf, &a)
 		setPWAPublicCache(c, vf.PWA)
 		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
 	})
 	// Токен формы оценки / очистки прогресса — только вошедшему: гостевой ответ без Set-Cookie (ADR 0031, ADR 0044).
-	if ratingsOn(vf, d) || watchProgressOn(vf, d) {
+	if ratingsOn(vf, d) || watchProgressOn(vf, d) || followsOn(vf, d) {
 		e.GET("/anime/:slug", animePage, viewerCSRF(d.SecureCookies, func(c *echo.Context) bool {
 			_, ok := viewerSession(c, d)
 			return !ok

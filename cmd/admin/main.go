@@ -25,6 +25,8 @@
 //	                        без БД и без создания зрителей. Пароль в вывод не попадает.
 //	admin geoip-check <файл.mmdb> [ip[=CC] ...] — проверка локальной базы MMDB (ADR 0022): открытие,
 //	                        Verify, контрольные lookups; без БД и без сети. Адрес зрителя никуда не уходит.
+//	admin notify-status    — глубина очереди писем о сериях и число провалов (ADR 0052); без адресов и токенов.
+//	                        Нужен APP_DATABASE_URL (роль приложения).
 //	admin viewers         — список зрителей (адрес, заблокирован, создан, активных сессий)
 //	admin media-import <id эпизода> <файл> [--replace] — исходное видео эпизода в APP_MEDIA_DIR/sources и задача
 //	                        проверки для media-worker (ADR 0011); группа файла MEDIA_GROUP (по умолчанию goanime-media,
@@ -56,11 +58,11 @@ import (
 	"goanime/internal/trending"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | notify-status | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check", "notify-status"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -86,6 +88,9 @@ func run(args []string) error {
 	}
 	if args[0] == "geoip-check" {
 		return geoipCheck(args[1:])
+	}
+	if args[0] == "notify-status" {
+		return notifyStatus(args[1:])
 	}
 	dsn := os.Getenv("MIGRATE_DATABASE_URL")
 	if dsn == "" {
@@ -613,4 +618,28 @@ func readLine(r *bufio.Reader) (string, error) {
 		return "", errors.New("пароль не передан в stdin")
 	}
 	return strings.TrimRight(s, "\r\n"), nil
+}
+
+func notifyStatus(args []string) error {
+	if len(args) != 0 {
+		return errors.New(usage)
+	}
+	dsn := os.Getenv("APP_DATABASE_URL")
+	if dsn == "" {
+		return errors.New("APP_DATABASE_URL не задан")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return errors.New("не удалось подключиться к БД (APP_DATABASE_URL)") // DSN не печатаем
+	}
+	defer conn.Close(context.Background())
+	s, err := db.New(conn).NotifyQueueStats(ctx)
+	if err != nil {
+		return errors.New("не удалось прочитать очередь рассылки")
+	}
+	fmt.Printf("queued=%d sending=%d failed=%d failed_last_hour=%d oldest_ready_seconds=%.0f\n",
+		s.Queued, s.Sending, s.Failed, s.FailedLastHour, s.OldestReadySeconds)
+	return nil
 }

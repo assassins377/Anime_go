@@ -61,6 +61,7 @@ templ Anime(p view.Page, a view.AnimePage) {
 				if a.Rating.On {
 					@ratingBlock(a.Rating)
 				}
+				@titleFollow(a)
 				@titleProgress(a)
 				<h2 id="episodes">{ msg(ctx, "title.episodes") }</h2>
 				if len(a.Episodes) == 0 {
@@ -77,6 +78,31 @@ templ Anime(p view.Page, a view.AnimePage) {
 				}
 			</div>
 		</article>
+	}
+}
+
+templ titleFollow(a view.AnimePage) {
+	if a.Follow.On {
+		<section class="title-follow" aria-label={ msg(ctx, "title.follow") }>
+			if a.Follow.Notice != "" {
+				<p class="admin-notice" role="status">{ a.Follow.Notice }</p>
+			}
+			if a.Follow.Guest {
+				<p class="title-follow-hint"><a href={ templ.SafeURL(a.Follow.LoginURL) }>{ msg(ctx, "title.follow_login") }</a></p>
+			} else {
+				<form method="post" action={ templ.SafeURL("/account/follows/" + a.Slug) } class="title-follow-form">
+					<input type="hidden" name="_csrf" value={ a.Follow.CSRF }/>
+					if a.Follow.Following {
+						<button type="submit" class="title-follow-btn is-on" aria-pressed="true">{ msg(ctx, "title.following") }</button>
+					} else {
+						<button type="submit" class="title-follow-btn" aria-pressed="false">{ msg(ctx, "title.follow") }</button>
+					}
+				</form>
+				if a.Follow.Following && !a.Follow.Confirmed {
+					<p class="title-follow-hint">{ msg(ctx, "title.follow_confirm") } <a href="/account/confirm/resend">{ msg(ctx, "title.follow_confirm_link") }</a></p>
+				}
+			}
+		</section>
 	}
 }
 

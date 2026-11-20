@@ -332,6 +332,12 @@ type Anime struct {
 	SynopsisEn    string
 }
 
+type AnimeFollow struct {
+	ViewerID  int64
+	AnimeID   int64
+	CreatedAt pgtype.Timestamptz
+}
+
 type AnimeGenre struct {
 	AnimeID int64
 	GenreID int64
@@ -493,6 +499,26 @@ type EpisodeComment struct {
 	EditedAt  pgtype.Timestamptz
 }
 
+type EpisodeNotificationJob struct {
+	ID             int64
+	ViewerID       int64
+	EpisodeID      int64
+	State          string
+	Attempts       int32
+	RunAfter       pgtype.Timestamptz
+	LastError      pgtype.Text
+	UnsubTokenHash []byte
+	SentAt         pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type EpisodeNotificationRelease struct {
+	EpisodeID  int64
+	VisibleAt  pgtype.Timestamptz
+	EnqueuedAt pgtype.Timestamptz
+}
+
 type FeedbackMessage struct {
 	ID         int64
 	Ref        string
@@ -641,17 +667,18 @@ type ViewerSession struct {
 }
 
 type ViewerUser struct {
-	ID                   int64
-	Email                string
-	PasswordHash         string
-	Disabled             bool
-	CreatedAt            pgtype.Timestamptz
-	PasswordChangedAt    pgtype.Timestamptz
-	Nickname             pgtype.Text
-	EmailConfirmedAt     pgtype.Timestamptz
-	RememberProgress     bool
-	ShowContinueWatching bool
-	Locale               string
+	ID                    int64
+	Email                 string
+	PasswordHash          string
+	Disabled              bool
+	CreatedAt             pgtype.Timestamptz
+	PasswordChangedAt     pgtype.Timestamptz
+	Nickname              pgtype.Text
+	EmailConfirmedAt      pgtype.Timestamptz
+	RememberProgress      bool
+	ShowContinueWatching  bool
+	Locale                string
+	EpisodeNotifyOptOutAt pgtype.Timestamptz
 }
 
 type ViewerWatchProgress struct {
