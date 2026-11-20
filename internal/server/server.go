@@ -170,6 +170,7 @@ func ViewFlags(f flags.File) view.Flags {
 		EpisodeNotifications: f.Enabled("episode_notifications"),
 		PublicProfiles:       f.Enabled("public_profiles"),
 		Favorites:            f.Enabled("favorites"),
+		PopularSort:          f.Enabled("popular_sort"),
 	}
 }
 
@@ -295,7 +296,7 @@ func New(d Deps) *echo.Echo {
 			if err != nil {
 				return echo.NewHTTPError(http.StatusBadRequest, "")
 			}
-			catalog.ApplySortFlag(&q, vf.Ratings)
+			catalog.ApplySortFlag(&q, vf.Ratings, vf.PopularSort)
 			catalog.ApplyFiltersFlag(&q, vf.CatalogFilters)
 			ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 			defer cancel()
@@ -316,7 +317,7 @@ func New(d Deps) *echo.Echo {
 					return err // → 500 без деталей
 				}
 			}
-			cp := catalog.BuildPage(ctx, act, q, l, vf.Ratings)
+			cp := catalog.BuildPage(ctx, act, q, l, vf.Ratings, vf.PopularSort)
 			cp.Heading = title
 			section := "catalog"
 			if action == "/search" && fix == nil {

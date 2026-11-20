@@ -37,7 +37,7 @@ func TestParseBad(t *testing.T) {
 	for _, s := range []string{
 		"page=0", "page=501", "page=abc", "page=-1", "page=1&page=2",
 		"year=1949", "year=2101", "year=20x1",
-		"kind=special", "sort=popular", "sort=trending",
+		"kind=special", "sort=trending",
 		"status=released", "status=ONGOING", "status=draft", "status=1", "status=completed&status=ongoing",
 		"genre=Drama", "genre=../x", "genre=a--b",
 		"q=" + strings.Repeat("я", 101),
@@ -108,11 +108,32 @@ func TestParseSortRating(t *testing.T) {
 	if q.Values(1).Get("sort") != SortRating {
 		t.Fatalf("sort=rating должен сохраняться в ссылках: %v", q.Values(1))
 	}
-	ApplySortFlag(&q, true)
+	ApplySortFlag(&q, true, true)
 	if q.Sort != SortRating {
 		t.Fatal("при включённом флаге sort=rating не должны подменять")
 	}
-	ApplySortFlag(&q, false)
+	ApplySortFlag(&q, false, true)
+	if q.Sort != SortValues[0] {
+		t.Fatalf("при выключенном флаге ожидали %q, получили %q", SortValues[0], q.Sort)
+	}
+	if q.Values(2).Get("sort") != "" {
+		t.Fatalf("после подмены sort не должен попадать в ссылки: %v", q.Values(2))
+	}
+}
+
+func TestParseSortPopular(t *testing.T) {
+	q, err := Parse(url.Values{"sort": {"popular"}})
+	if err != nil || q.Sort != SortPopular {
+		t.Fatalf("%+v %v", q, err)
+	}
+	if q.Values(1).Get("sort") != SortPopular {
+		t.Fatalf("sort=popular должен сохраняться в ссылках: %v", q.Values(1))
+	}
+	ApplySortFlag(&q, true, true)
+	if q.Sort != SortPopular {
+		t.Fatal("при включённом флаге sort=popular не должны подменять")
+	}
+	ApplySortFlag(&q, true, false)
 	if q.Sort != SortValues[0] {
 		t.Fatalf("при выключенном флаге ожидали %q, получили %q", SortValues[0], q.Sort)
 	}
@@ -122,19 +143,36 @@ func TestParseSortRating(t *testing.T) {
 }
 
 func TestVisibleSorts(t *testing.T) {
-	on := VisibleSorts(true)
-	if len(on) != len(SortValues) || on[len(on)-1] != SortRating {
-		t.Fatalf("флаг вкл: %v", on)
+	on := VisibleSorts(true, true)
+	if len(on) != len(SortValues) || on[len(on)-1] != SortPopular {
+		t.Fatalf("оба флага: %v", on)
 	}
-	off := VisibleSorts(false)
+	off := VisibleSorts(false, false)
 	for _, s := range off {
-		if s == SortRating {
-			t.Fatal("при выключенном флаге «По оценкам» не должно быть в списке")
+		if s == SortRating || s == SortPopular {
+			t.Fatalf("без флагов лишний пункт %q: %v", s, off)
 		}
 	}
-	if len(off) != len(SortValues)-1 {
-		t.Fatalf("флаг выкл: %v", off)
+	if len(off) != len(SortValues)-2 {
+		t.Fatalf("без флагов: %v", off)
 	}
+	onlyRating := VisibleSorts(true, false)
+	if !containsStr(onlyRating, SortRating) || containsStr(onlyRating, SortPopular) {
+		t.Fatalf("только ratings: %v", onlyRating)
+	}
+	onlyPopular := VisibleSorts(false, true)
+	if containsStr(onlyPopular, SortRating) || !containsStr(onlyPopular, SortPopular) {
+		t.Fatalf("только popular_sort: %v", onlyPopular)
+	}
+}
+
+func containsStr(xs []string, v string) bool {
+	for _, s := range xs {
+		if s == v {
+			return true
+		}
+	}
+	return false
 }
 
 func TestParseMultiFilters(t *testing.T) {

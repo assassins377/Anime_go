@@ -21,6 +21,8 @@ type Service struct {
 	Facets *FacetCache
 	// Ratings — флаг ratings (ADR 0031): средняя на карточках и странице тайтла.
 	Ratings bool
+	// Popular — флаг popular_sort (ADR 0058): сортировка по просмотрам за 30 дней.
+	Popular bool
 }
 
 func (s Service) loadFacets(ctx context.Context) (Facets, error) {
@@ -70,7 +72,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 		f.Q = pgtype.Text{String: SearchPattern(q.Q), Valid: true}
 		f.QAlt = pgtype.Text{String: AltSearchPattern(q.Q), Valid: true}
 	}
-	ApplySortFlag(&q, s.Ratings)
+	ApplySortFlag(&q, s.Ratings, s.Popular)
 	total, err := s.Q.CountCatalog(ctx, f)
 	if err != nil {
 		return l, fmt.Errorf("count catalog: %w", err)
@@ -79,7 +81,7 @@ func (s Service) List(ctx context.Context, q Query) (view.Listing, error) {
 		Kind: f.Kind, Year: f.Year, Release: f.Release,
 		GenreSlugs: f.GenreSlugs, ExcludeSlugs: f.ExcludeSlugs, StudioSlugs: f.StudioSlugs,
 		YearFrom: f.YearFrom, YearTo: f.YearTo, Q: f.Q, QAlt: f.QAlt,
-		Sort: q.Sort, SortEn: i18n.SortTitleEN(ctx), MinShown: int32(rating.MinShown), Lim: int32(q.Limit()), Off: int32(q.Offset()),
+		Sort: q.Sort, SortEn: i18n.SortTitleEN(ctx), MinShown: int32(rating.MinShown), PopularDays: int32(PopularDays), Lim: int32(q.Limit()), Off: int32(q.Offset()),
 	})
 	if err != nil {
 		return l, fmt.Errorf("list catalog: %w", err)

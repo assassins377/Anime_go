@@ -7,10 +7,17 @@ var AllowedParams = []string{"q", "genre", "exclude", "studio", "year", "year_fr
 // SortRating — сортировка «По оценкам» (ADR 0031). В интерфейсе только при флаге ratings.
 const SortRating = "rating"
 
+// SortPopular — сортировка «По популярности» (ADR 0058). В интерфейсе только при флаге popular_sort.
+const SortPopular = "popular"
+
+// PopularDays — окно популярности: последние календарные сутки UTC, включая сегодня
+// (как PeriodDays у «В тренде», но 30, не 7). Совпадает со сроком хранения anime_view_daily.
+const PopularDays = 30
+
 // SortValues — допустимые значения sort; первое — по умолчанию.
-// rating принимается всегда (закладка не даёт 400), но при выключенном флаге
-// подменяется на значение по умолчанию (см. ApplySortFlag).
-var SortValues = []string{"new", "year", "title", SortRating}
+// rating и popular принимаются всегда (закладка не даёт 400), но при выключенном
+// флаге подменяются на значение по умолчанию (см. ApplySortFlag).
+var SortValues = []string{"new", "year", "title", SortRating, SortPopular}
 
 // StatusValues — допустимые значения status (enum release_status в БД).
 var StatusValues = []string{"announced", "ongoing", "completed", "paused", "cancelled"}
