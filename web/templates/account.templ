@@ -155,9 +155,62 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				}
 				<label for="nickname">{ msg(ctx, "account.nickname_label") }</label>
 				<input id="nickname" name="nickname" type="text" autocomplete="nickname" autocapitalize="none" spellcheck="false" maxlength="24" value={ h.NickInput } aria-describedby="nick-hint"/>
-				<p class="meta" id="nick-hint">{ msg(ctx, "account.nickname_hint") }</p>
+				<p class="meta" id="nick-hint">
+					if p.Flags.PublicProfiles {
+						{ msg(ctx, "account.nickname_hint_public") }
+					} else {
+						{ msg(ctx, "account.nickname_hint") }
+					}
+				</p>
 				<button type="submit">{ msg(ctx, "account.save_nick") }</button>
 			</form>
+			if p.Flags.PublicProfiles {
+				<h2>{ msg(ctx, "account.profile") }</h2>
+				if h.ProfileError != "" {
+					<p class="auth-error" role="alert">{ h.ProfileError }</p>
+				}
+				<form method="post" action="/account/profile" class="auth-form">
+					<input type="hidden" name="_csrf" value={ h.CSRF }/>
+					<label class="account-check"><input type="checkbox" name="public" value="1" checked?={ h.ProfilePublic }/> <span>{ msg(ctx, "account.profile_public") }</span></label>
+					if h.ProfilePublic && h.PublicID != "" {
+						<p class="meta">{ msg(ctx, "account.profile_url") } <a href={ templ.SafeURL("/u/" + h.PublicID) }>/u/{ h.PublicID }</a></p>
+					} else if h.PublicID != "" {
+						<p class="meta">{ msg(ctx, "account.profile_url_hidden") }</p>
+					}
+					<label for="bio">{ msg(ctx, "account.bio") }</label>
+					<textarea id="bio" name="bio" maxlength="200" rows="4" aria-describedby="bio-hint">{ h.Bio }</textarea>
+					<p class="meta" id="bio-hint">{ msg(ctx, "account.bio_hint") }</p>
+					<button type="submit">{ msg(ctx, "account.profile_save") }</button>
+				</form>
+				<h3>{ msg(ctx, "account.avatar") }</h3>
+				<div class="account-avatar-row">
+					if h.AvatarURL != "" {
+						<img class="account-avatar-preview" src={ h.AvatarURL } width="80" height="80" alt=""/>
+					} else if h.AvatarInitial != "" {
+						<div class="account-avatar-ph" aria-hidden="true">{ h.AvatarInitial }</div>
+					}
+				</div>
+				<form method="post" action="/account/profile/avatar" class="auth-form" enctype="multipart/form-data">
+					<input type="hidden" name="_csrf" value={ h.CSRF }/>
+					<label for="avatar">{ msg(ctx, "account.avatar_file") }</label>
+					<input id="avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required/>
+					<p class="meta">{ msg(ctx, "account.avatar_hint") }</p>
+					<button type="submit">{ msg(ctx, "account.avatar_upload") }</button>
+				</form>
+				if h.AvatarURL != "" {
+					<form method="post" action="/account/profile/avatar/delete" class="auth-form">
+						<input type="hidden" name="_csrf" value={ h.CSRF }/>
+						<button type="submit" class="auth-secondary">{ msg(ctx, "account.avatar_delete") }</button>
+					</form>
+				}
+				if h.PublicID != "" {
+					<form method="post" action="/account/profile/regenerate" class="auth-form">
+						<input type="hidden" name="_csrf" value={ h.CSRF }/>
+						<p class="meta">{ msg(ctx, "account.profile_regen_hint") }</p>
+						<button type="submit" class="auth-secondary">{ msg(ctx, "account.profile_regen") }</button>
+					</form>
+				}
+			}
 			<h2>{ msg(ctx, "account.change_password") }</h2>
 			<form method="post" action="/account/password" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>

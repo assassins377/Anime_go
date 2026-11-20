@@ -43,6 +43,12 @@ type fakeViewers struct {
 	hidden    map[int64]map[int64]bool      // зритель → серия → скрыта с главной (ADR 0030)
 	forget    map[string]bool               // email → не запоминать прогресс (ADR 0030)
 	hideCont  map[string]bool               // email → скрыть блок на главной
+	profID    map[string]string             // email → public_id (ADR 0054)
+	profOn    map[string]bool               // email → profile_public
+	bios      map[string]string             // email → bio
+	avKeys    map[string]string             // email → avatar_key
+	clears    []string                      // журнал очистки профиля
+	joined    map[string]time.Time          // email → created_at
 }
 
 func newFakeViewers() *fakeViewers {

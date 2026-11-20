@@ -30,6 +30,7 @@ type Flags struct {
 	PWA                  bool // L3: манифест и service worker (ADR 0048)
 	FeedbackReplies      bool // L3: ответ на обращение из админки (ADR 0050)
 	EpisodeNotifications bool // L3: письма о новых сериях, кнопка «Следить» (ADR 0052)
+	PublicProfiles       bool // L3: публичные профили /u/{код} (ADR 0054)
 }
 
 // Card — карточка тайтла.

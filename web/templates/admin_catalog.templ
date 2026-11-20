@@ -40,6 +40,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Зрители</a>
 						}
+						if b.ProfilesOn {
+							<a
+								href="/admin/profiles"
+								if b.Section == "profiles" {
+									aria-current="page"
+								}
+							>Профили</a>
+						}
 						if b.FeedbackOn {
 							<a
 								href="/admin/feedback"

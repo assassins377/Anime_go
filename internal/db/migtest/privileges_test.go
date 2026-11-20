@@ -43,7 +43,7 @@ var expectedAppPrivs = map[string]string{
 	"sequence:media_sources_id_seq":    "",
 	"sequence:media_jobs_id_seq":       "",
 	// Аккаунты зрителей (00015, ADR 0014): UPDATE только по колонкам, DELETE — только CLI-уборка под мигратором.
-	"table:viewer_users":               "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017; email_confirmed_at — 00019; remember_progress, show_continue_watching — 00025; locale — 00032; episode_notify_opt_out_at — 00035)
+	"table:viewer_users":               "SELECT,INSERT", // + UPDATE (password_hash, password_changed_at, disabled, nickname — 00017; email_confirmed_at — 00019; remember_progress, show_continue_watching — 00025; locale — 00032; episode_notify_opt_out_at — 00035; public_id, profile_public, bio, avatar_key — 00036)
 	"table:viewer_sessions":            "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at)
 	"table:viewer_invites":             "SELECT,INSERT", // + UPDATE (used_at, revoked_at, user_id)
 	"table:viewer_password_resets":     "SELECT,INSERT", // + UPDATE (used_at)

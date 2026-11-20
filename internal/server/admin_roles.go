@@ -104,6 +104,11 @@ var adminRouteCaps = map[string]auth.Capability{
 	"POST /admin/viewers/:id/disable":         auth.CapViewers,
 	"POST /admin/viewers/:id/enable":          auth.CapViewers,
 	"POST /admin/viewers/:id/sessions/revoke": auth.CapViewers,
+	// Публичные профили — Admin и модератор (CapModeration, ADR 0054).
+	"GET /admin/profiles":                   auth.CapModeration,
+	"POST /admin/profiles/:id/name/clear":   auth.CapModeration,
+	"POST /admin/profiles/:id/bio/clear":    auth.CapModeration,
+	"POST /admin/profiles/:id/avatar/clear": auth.CapModeration,
 	// Персонал — только Admin.
 	"GET /admin/staff":              auth.CapStaff,
 	"POST /admin/staff":             auth.CapStaff,

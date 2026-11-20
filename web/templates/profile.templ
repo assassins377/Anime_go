@@ -1,0 +1,93 @@
+package templates
+
+import (
+	"fmt"
+	"goanime/web/view"
+)
+
+templ PublicProfilePage(p view.Page, m view.PublicProfile) {
+	@Layout(p) {
+		<article class="profile">
+			if m.AvatarURL != "" {
+				<img class="profile-avatar" src={ m.AvatarURL } width="256" height="256" alt=""/>
+			} else {
+				<div class="profile-avatar-ph" aria-hidden="true">{ m.Initial }</div>
+			}
+			<h1 class="profile-name">{ m.Name }</h1>
+			if m.Since != "" {
+				<p class="profile-since meta">{ m.Since }</p>
+			}
+			if m.Bio != "" {
+				<p class="profile-bio">{ m.Bio }</p>
+			}
+		</article>
+	}
+}
+
+templ AdminProfilesPage(p view.Page, m view.AdminProfiles) {
+	@adminShell("Профили", m.Bar) {
+		<h1>Профили</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">Очистка имени, «О себе» и аватара. Почта и прочие поля аккаунта здесь не показываются.</p>
+		if len(m.Items) == 0 {
+			<p class="meta">Аккаунтов нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<strong>
+								if it.Nickname != "" {
+									{ it.Nickname }
+								} else {
+									без имени
+								}
+							</strong>
+							if it.Public && it.PublicID != "" {
+								<span><a href={ templ.SafeURL("/u/" + it.PublicID) }>/u/{ it.PublicID }</a></span>
+							} else {
+								<span>скрыт</span>
+							}
+							if it.Disabled {
+								<span>заблокирован</span>
+							}
+						</div>
+						<div class="meta">
+							if it.HasBio {
+								есть «О себе»
+							} else {
+								«О себе» нет
+							}
+							·
+							if it.HasAvatar {
+								есть аватар
+							} else {
+								аватара нет
+							}
+						</div>
+						<div class="job-actions">
+							if it.Nickname != "" {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/profiles/%d/name/clear", it.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<button type="submit" class="btn btn-ghost">Очистить имя</button>
+								</form>
+							}
+							if it.HasBio {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/profiles/%d/bio/clear", it.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<button type="submit" class="btn btn-ghost">Очистить «О себе»</button>
+								</form>
+							}
+							if it.HasAvatar {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/profiles/%d/avatar/clear", it.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+									<button type="submit" class="btn btn-ghost">Удалить аватар</button>
+								</form>
+							}
+						</div>
+					</li>
+				}
+			</ol>
+		}
+	}
+}

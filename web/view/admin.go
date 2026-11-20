@@ -26,6 +26,8 @@ type AdminBar struct {
 	EpisodeCommentsOn bool
 	// ArticlesCommentsOn — очередь комментариев к статьям (без редактора статей).
 	ArticlesCommentsOn bool
+	// ProfilesOn — модерация публичных профилей (CapModeration, флаг public_profiles, ADR 0054).
+	ProfilesOn bool
 }
 
 // AdminPasskeys — /admin/passkeys: свои ключи доступа.

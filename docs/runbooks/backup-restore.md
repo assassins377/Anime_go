@@ -80,6 +80,7 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 ## Видео и постеры в копии (L2, 2026-11-05)
 `scripts/backup.sh` после дампа БД кладёт рядом:
 - `goanime-<UTC>.posters.tar.gz` — каталог `POSTER_DIR` (по умолчанию `APP_POSTER_UPLOAD_DIR`, иначе `media/uploads/posters`);
+- `goanime-<UTC>.avatars.tar.gz` — каталог `AVATAR_DIR` (по умолчанию `APP_AVATAR_UPLOAD_DIR`, иначе `media/uploads/avatars`), если каталог есть;
 - `goanime-<UTC>.media.tar` — `hls/` и `sources/` из `MEDIA_DIR` (по умолчанию `APP_MEDIA_DIR`), без временных `.tmp-*`; tar без сжатия (видео уже сжато); `BACKUP_MEDIA_SOURCES=0` — без исходников;
 - `goanime-<UTC>.media.sha256sums` — опись sha256 каждого файла; `goanime-<UTC>.media.tar.sha256` — суммы архива и описи.
 
@@ -87,7 +88,7 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 
 `scripts/restore-test.sh` дополнительно: проверка sha256 архива и описи → распаковка в **новый** временный каталог (`/tmp/goanime-restore-media-*`, удаляется при выходе) → `sha256sum -c` по описи → для каждой строки `media_sources` копии есть `sources/<storage_key>`, для каждого `hls_key` — `hls/<key>/master.m3u8`, все плейлисты профилей и все init/сегменты, на которые они ссылаются. Ссылки в БД без архива — «копия неполная», ошибка.
 
-Восстановление на сервере: распаковать `media.tar` в пустой `APP_MEDIA_DIR` (владелец `goanime-media`, группа и права — как в `install.sh`), постеры — в `APP_POSTER_UPLOAD_DIR`.
+Восстановление на сервере: распаковать `media.tar` в пустой `APP_MEDIA_DIR` (владелец `goanime-media`, группа и права — как в `install.sh`), постеры — в `APP_POSTER_UPLOAD_DIR`, аватары — в `APP_AVATAR_UPLOAD_DIR`.
 
 ### Журнал: локально на ПК владельца, 2026-11-05
 Тестового сервера нет. БД — контейнер `anime_go-db-1` (PostgreSQL 17, 127.0.0.1:5433). CLI `docker` на ПК сейчас смотрит на другой демон (docker-ce, установлен 2026-11-05 01:16), поэтому `docker compose exec db …` для запуска подменялся локальной прокладкой на клиенты PostgreSQL 18 (`pg_dump`/`pg_restore`/`psql` на 127.0.0.1:5433) — скрипты не менялись.

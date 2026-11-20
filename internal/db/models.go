@@ -679,6 +679,10 @@ type ViewerUser struct {
 	ShowContinueWatching  bool
 	Locale                string
 	EpisodeNotifyOptOutAt pgtype.Timestamptz
+	PublicID              pgtype.Text
+	ProfilePublic         bool
+	Bio                   pgtype.Text
+	AvatarKey             pgtype.Text
 }
 
 type ViewerWatchProgress struct {

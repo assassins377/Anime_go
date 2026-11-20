@@ -1,0 +1,16 @@
+/* Публичный профиль зрителя (ADR 0054). */
+.profile{max-width:36rem;margin:0 auto;padding:var(--space-8) var(--space-4);display:flex;flex-direction:column;align-items:center;gap:var(--space-4);text-align:center}
+.profile-avatar,.profile-avatar-ph{width:8rem;height:8rem;border-radius:50%;flex-shrink:0}
+.profile-avatar{object-fit:cover;background:var(--color-bg-alt, var(--color-line))}
+.profile-avatar-ph{display:grid;place-items:center;background:var(--color-line);color:var(--color-text);font-size:2.5rem;font-weight:700;text-transform:uppercase}
+.profile-name{margin:0;font-size:var(--fs-xl);word-break:break-word}
+.profile-since{margin:0}
+.profile-bio{margin:0;width:100%;text-align:left;white-space:pre-wrap;word-break:break-word;line-height:1.5}
+.account-avatar-row{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap}
+.account-avatar-preview,.account-avatar-ph{width:5rem;height:5rem;border-radius:50%;flex-shrink:0}
+.account-avatar-preview{object-fit:cover}
+.account-avatar-ph{display:grid;place-items:center;background:var(--color-line);font-size:1.6rem;font-weight:700;text-transform:uppercase}
+@media (max-width:40rem){
+  .profile{padding:var(--space-6) var(--space-3)}
+  .profile-avatar,.profile-avatar-ph{width:6.5rem;height:6.5rem}
+}

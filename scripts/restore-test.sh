@@ -91,6 +91,20 @@ elif [ "${#PKEYS[@]}" -gt 0 ]; then
   echo "постеры: в БД ${#PKEYS[@]}, архива $PA нет — копия неполная"; fail=1
 fi
 
+# Аватары (ADR 0054): каждый avatar_key копии — файл <key>.webp в архиве рядом с дампом (если каталог был).
+AA="${F%.dump}.avatars.tar.gz"
+mapfile -t AKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT avatar_key FROM viewer_users WHERE avatar_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)
+if [ -f "$AA" ]; then
+  if ( cd "$(dirname "$AA")" && sha256sum -c "$(basename "$AA").sha256" ) && AFILES=$(tar -tzf "$AA"); then
+    miss=0
+    for k in "${AKEYS[@]}"; do [ -z "$k" ] && continue; printf '%s\n' "$AFILES" | grep -qxE -- "\./$k\.webp" || { echo "аватар $k нет в архиве"; miss=1; }; done
+    echo "аватары: в БД ${#AKEYS[@]}, файлов в архиве $(printf '%s\n' "$AFILES" | grep -cE '\.webp$' || true) $([ $miss = 0 ] && echo OK || echo РАЗЛИЧИЕ)"
+    [ $miss = 0 ] || fail=1
+  else echo "аватары: архив повреждён ($AA)"; fail=1; fi
+elif [ "${#AKEYS[@]}" -gt 0 ]; then
+  echo "аватары: в БД ${#AKEYS[@]}, архива $AA нет — копия неполная"; fail=1
+fi
+
 # Видео (ADR 0011/0012): распаковка в новый каталог и проверка ссылок БД → файлы.
 MA="${F%.dump}.media.tar"
 mapfile -t MKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT 's ' || storage_key FROM media_sources UNION ALL SELECT 'h ' || hls_key FROM media_sources WHERE hls_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)

@@ -25,6 +25,7 @@ import (
 	"goanime/internal/i18n"
 	"goanime/internal/logsafe"
 	"goanime/internal/metrics"
+	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
 	"goanime/web/view"
@@ -100,6 +101,8 @@ type Deps struct {
 	PlaybackOff bool
 	// PosterUploads — каталог загруженных постеров <key>.webp (APP_POSTER_UPLOAD_DIR; nil — нет).
 	PosterUploads *os.Root
+	// Avatars — каталог аватаров <key>.webp (APP_AVATAR_UPLOAD_DIR; nil — загрузка выключена; ADR 0054).
+	Avatars *poster.Store
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
 	QueryTimeout time.Duration
 	// Viewers — аккаунты зрителей (ADR 0014; только вместе с Admin); AdminViewers — приглашения в админке;
@@ -163,6 +166,7 @@ func ViewFlags(f flags.File) view.Flags {
 		PWA:                  f.Enabled("pwa"),
 		FeedbackReplies:      f.Enabled("feedback_replies"),
 		EpisodeNotifications: f.Enabled("episode_notifications"),
+		PublicProfiles:       f.Enabled("public_profiles"),
 	}
 }
 
@@ -219,7 +223,7 @@ func New(d Deps) *echo.Echo {
 	if err != nil {
 		panic(err)
 	}
-	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{LimitBytes: limit, Skipper: isPosterUpload}))
+	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{LimitBytes: limit, Skipper: isOversizedUpload}))
 	e.Use(langAware(vf.I18nEN, d.Flags.Enabled("i18n_en_content")))
 	e.Use(ageGate)
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
@@ -440,6 +444,10 @@ func New(d Deps) *echo.Echo {
 	registerPWA(e, vf, d)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)
+	registerPublicProfiles(e, vf, d)
+	if vf.PublicProfiles {
+		registerAvatars(e, d.Avatars)
+	}
 	registerHLS(e, d)
 	if d.Metrics != nil {
 		d.Metrics.SetRoutes(e)

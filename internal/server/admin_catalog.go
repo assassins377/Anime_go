@@ -75,7 +75,8 @@ func (k *adminKit) bar(c *echo.Context, s auth.Session, section string) view.Adm
 		CanApproveRights: auth.Can(s.Role, auth.CapRightsApprove), Moderator: s.Role == auth.RoleModerator,
 		ModerationOn:       k.d.Moderation != nil && k.d.Flags.Enabled("moderation") && auth.Can(s.Role, auth.CapModeration),
 		EpisodeCommentsOn:  k.d.Moderation != nil && k.d.Flags.Enabled("episode_comments") && auth.Can(s.Role, auth.CapModeration),
-		ArticlesCommentsOn: k.d.AdminArticles != nil && k.d.Flags.Enabled("articles") && auth.Can(s.Role, auth.CapModeration)}
+		ArticlesCommentsOn: k.d.AdminArticles != nil && k.d.Flags.Enabled("articles") && auth.Can(s.Role, auth.CapModeration),
+		ProfilesOn:         profileMod(k.d) != nil && k.d.Flags.Enabled("public_profiles") && auth.Can(s.Role, auth.CapModeration)}
 }
 
 func (k *adminKit) actor(c *echo.Context, s auth.Session) manage.Actor {
@@ -114,7 +115,7 @@ var adminNotices = map[string]string{
 	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
 	"job_retry": "Задача снова в очереди.", "rights_created": "Запись прав добавлена.", "rights_approve": "Права подтверждены.",
 	"rights_reject": "Запись отклонена.", "rights_revoke": "Права отозваны: публикация и просмотр закрыты.", "job_cancel": "Задача отменена.",
-	"invite_revoked": "Приглашение отозвано.", "feedback_state": "Состояние обращения изменено.", "feedback_note": "Заметка сохранена.", "feedback_reply": "Ответ отправлен.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.",
+	"invite_revoked": "Приглашение отозвано.", "feedback_state": "Состояние обращения изменено.", "feedback_note": "Заметка сохранена.", "feedback_reply": "Ответ отправлен.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.", "profile_cleared": "Поле профиля очищено.",
 	"article_created": "Статья создана.", "article_saved": "Статья сохранена.", "article_published": "Статья опубликована.",
 	"article_scheduled": "Публикация запланирована.", "article_archived": "Статья в архиве.", "article_draft": "Статья возвращена в черновик.",
 	"article_restored": "Текст восстановлен из правки.", "comment_hidden": "Комментарий скрыт.", "comment_shown": "Комментарий снова виден.",

@@ -176,3 +176,61 @@ UPDATE viewer_users SET locale = sqlc.arg(locale) WHERE id = sqlc.arg(id) AND lo
 
 -- name: SetViewerLocaleByEmail :execrows
 UPDATE viewer_users SET locale = sqlc.arg(locale) WHERE email = sqlc.arg(email) AND locale <> sqlc.arg(locale);
+
+-- Публичный профиль (ADR 0054): только безопасные поля; скрытый, чужой формат и заблокированный — 0 строк (одинаковый 404).
+-- name: GetPublicProfile :one
+SELECT coalesce(public_id, '')::text AS public_id, coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
+       coalesce(avatar_key, '')::text AS avatar_key, created_at
+FROM viewer_users
+WHERE public_id = $1::text AND profile_public AND NOT disabled;
+
+-- name: GetViewerProfileBySession :one
+SELECT u.id, coalesce(u.public_id, '')::text AS public_id, u.profile_public,
+       coalesce(u.nickname, '')::text AS nickname, coalesce(u.bio, '')::text AS bio,
+       coalesce(u.avatar_key, '')::text AS avatar_key
+FROM viewer_sessions s
+JOIN viewer_users u ON u.id = s.user_id
+WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND NOT u.disabled;
+
+-- name: SetViewerProfilePublic :exec
+UPDATE viewer_users SET profile_public = $2, public_id = CASE
+  WHEN $2 AND public_id IS NULL THEN $3::text ELSE public_id
+END
+WHERE id = $1 AND NOT disabled AND (
+  NOT $2 OR public_id IS NOT NULL OR $3::text ~ '^[0-9a-f]{32}$'
+);
+
+-- name: SetViewerBio :exec
+UPDATE viewer_users SET bio = NULLIF($2::text, '') WHERE id = $1 AND NOT disabled;
+
+-- name: SetViewerAvatarKey :exec
+UPDATE viewer_users SET avatar_key = NULLIF($2::text, '') WHERE id = $1 AND NOT disabled;
+
+-- name: RotateViewerPublicID :execrows
+UPDATE viewer_users SET public_id = $2::text
+WHERE id = $1 AND NOT disabled AND $2::text ~ '^[0-9a-f]{32}$';
+
+-- name: GetViewerProfileByID :one
+SELECT id, coalesce(public_id, '')::text AS public_id, profile_public,
+       coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
+       coalesce(avatar_key, '')::text AS avatar_key, disabled
+FROM viewer_users WHERE id = $1;
+
+-- name: ClearViewerNicknameAdmin :execrows
+UPDATE viewer_users SET nickname = NULL WHERE id = $1;
+
+-- name: ClearViewerBioAdmin :execrows
+UPDATE viewer_users SET bio = NULL WHERE id = $1;
+
+-- name: ClearViewerAvatarAdmin :execrows
+UPDATE viewer_users SET avatar_key = NULL WHERE id = $1;
+
+-- name: ListProfileModeration :many
+SELECT id, coalesce(public_id, '')::text AS public_id, profile_public,
+       coalesce(nickname, '')::text AS nickname,
+       (bio IS NOT NULL AND bio <> '')::bool AS has_bio,
+       (avatar_key IS NOT NULL AND avatar_key <> '')::bool AS has_avatar,
+       disabled
+FROM viewer_users
+ORDER BY id DESC
+LIMIT 200;
