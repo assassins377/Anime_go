@@ -30,6 +30,31 @@ func (q *Queries) AdminWebAuthnUser(ctx context.Context, id int64) (AdminWebAuth
 	return i, err
 }
 
+const adminWebAuthnUserByHandle = `-- name: AdminWebAuthnUserByHandle :one
+SELECT id, username, webauthn_handle, disabled FROM admin_users WHERE webauthn_handle = $1
+`
+
+type AdminWebAuthnUserByHandleRow struct {
+	ID             int64
+	Username       string
+	WebauthnHandle []byte
+	Disabled       bool
+}
+
+// Поиск учётки по userHandle для usernameless входа (ADR 0062). disabled проверяет приложение
+// тем же ответом, что и неизвестный handle (без перечисления учеток).
+func (q *Queries) AdminWebAuthnUserByHandle(ctx context.Context, webauthnHandle []byte) (AdminWebAuthnUserByHandleRow, error) {
+	row := q.db.QueryRow(ctx, adminWebAuthnUserByHandle, webauthnHandle)
+	var i AdminWebAuthnUserByHandleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.WebauthnHandle,
+		&i.Disabled,
+	)
+	return i, err
+}
+
 const countAdminPasskeys = `-- name: CountAdminPasskeys :one
 SELECT count(*)::int FROM admin_webauthn_credentials WHERE user_id = $1
 `
@@ -169,7 +194,7 @@ ON CONFLICT (session_hash, purpose) DO UPDATE SET user_id = EXCLUDED.user_id, da
 type PutWebAuthnChallengeParams struct {
 	SessionHash []byte
 	Purpose     string
-	UserID      int64
+	UserID      pgtype.Int8
 	Data        []byte
 	ExpiresAt   pgtype.Timestamptz
 }
@@ -196,7 +221,7 @@ type TakeWebAuthnChallengeParams struct {
 }
 
 type TakeWebAuthnChallengeRow struct {
-	UserID    int64
+	UserID    pgtype.Int8
 	Data      []byte
 	ExpiresAt pgtype.Timestamptz
 }

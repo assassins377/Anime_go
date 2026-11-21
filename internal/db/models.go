@@ -291,7 +291,7 @@ type AdminUser struct {
 type AdminWebauthnChallenge struct {
 	SessionHash []byte
 	Purpose     string
-	UserID      int64
+	UserID      pgtype.Int8
 	Data        []byte
 	ExpiresAt   pgtype.Timestamptz
 }

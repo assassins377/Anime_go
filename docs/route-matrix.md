@@ -38,6 +38,8 @@
 | `/offline` | GET | все (вне age gate); публичный короткий кэш, noindex; параметр `hl` (`ru` или `en`) для предзагрузки языка | — | `pwa` | L3 | есть |
 | `/login` | GET | age gate; с сессией → 303 `/admin` | — | `APP_ADMIN` | L2 | staging |
 | `/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL | да | `APP_ADMIN` | L2 | staging |
+| `/login/passkey/options` | POST | age gate, Origin/Fetch Metadata, CSRF; флаг `admin_passkey_login` и `APP_WEBAUTHN_*` (ADR 0062); JSON-параметры usernameless WebAuthn (`no-store`), одноразовый вызов на 3 мин, привязан к cookie; лимит IP как у `POST /login`; не раскрывает наличие учеток | да | `admin_passkey_login`, `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/login/passkey` | POST | то же; ответ ключа (поле `credential`): подпись, Origin, RP ID, UV, счётчик/клон; лимит IP и имени как у пароля; успех — сессия без MFA и 303 `/admin` (далее TOTP), отказ — то же сообщение, что у пароля, без перечисления учеток (ADR 0062) | да | `admin_passkey_login`, `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
 | `/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
 | `/admin` | GET | сессия с подтверждённым TOTP (нет сессии → 303 `/login`, нет TOTP → 303 `/admin/totp` или `/admin/totp/setup`) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/stats` | GET | сессия с подтверждённым TOTP; флаг `view_stats` (ADR 0060); график просмотров по дням за 7/30/90 суток UTC (весь сайт), Admin и Moderator; `days` только 7, 30 или 90 (иначе 400), по умолчанию 30 | — | `APP_ADMIN` | L3 | staging |

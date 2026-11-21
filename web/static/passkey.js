@@ -119,4 +119,34 @@
       });
     });
   }
+
+  // Вход вместо пароля: usernameless (discoverable) assertion, затем форма POST и TOTP (ADR 0062).
+  var discover = document.querySelector('[data-passkey-discover]');
+  if (discover) {
+    var dform = document.querySelector('[data-passkey-discover-form]');
+    var dstatus = discover.querySelector('[data-passkey-discover-status]');
+    var dstart = discover.querySelector('[data-passkey-discover-start]');
+    discover.hidden = false;
+    dstart.addEventListener('click', function () {
+      dstart.disabled = true;
+      dstatus.textContent = 'Подтвердите вход на устройстве…';
+      post('/login/passkey/options', { _csrf: dform.elements._csrf.value }).then(function (r) {
+        if (r.status === 429) { var e = new Error('throttled'); e.status = 429; throw e; }
+        if (!r.ok || !r.json.publicKey) throw new Error('options');
+        return navigator.credentials.get({ publicKey: requestOptions(r.json.publicKey) });
+      }).then(function (cred) {
+        if (!cred) throw new Error('cancel');
+        dform.elements.credential.value = toJSON(cred);
+        dform.submit();
+      }).catch(function (e) {
+        dstart.disabled = false;
+        if (e && e.status === 429) {
+          dstatus.textContent = 'Слишком много попыток входа. Попробуйте позже.';
+          return;
+        }
+        dstatus.textContent = 'Вход по ключу не выполнен. Войдите с именем и паролем.';
+      });
+    });
+  }
+
 })();

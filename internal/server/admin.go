@@ -34,11 +34,14 @@ type AdminAuth interface {
 const (
 	adminCookieSecure = "__Host-hp_admin" // __Host-: Secure, Path=/, без Domain — браузер это требует
 	adminCookieDev    = "hp_admin"
-	adminCSRFCookie   = "_csrf_admin"
-	loginFailMsg      = "Неверное имя пользователя или пароль."
-	loginThrottledMsg = "Слишком много попыток входа. Попробуйте позже."
-	codeFailMsg       = "Неверный код."
-	passkeyOnlyMsg    = "Для этой учётки вход только с ключом доступа. Если все ключи утеряны, обратитесь к администратору сервера."
+	// Cookie привязки usernameless-вызова на /login (ADR 0062). __Host- требует Path=/ и Secure.
+	passkeyLoginCookieSecure = "__Host-hp_admin_pk"
+	passkeyLoginCookieDev    = "hp_admin_pk"
+	adminCSRFCookie          = "_csrf_admin"
+	loginFailMsg             = "Неверное имя пользователя или пароль."
+	loginThrottledMsg        = "Слишком много попыток входа. Попробуйте позже."
+	codeFailMsg              = "Неверный код."
+	passkeyOnlyMsg           = "Для этой учётки вход только с ключом доступа. Если все ключи утеряны, обратитесь к администратору сервера."
 )
 
 func adminCookieName(secure bool) string {
@@ -46,6 +49,13 @@ func adminCookieName(secure bool) string {
 		return adminCookieSecure
 	}
 	return adminCookieDev
+}
+
+func passkeyLoginCookieName(secure bool) string {
+	if secure {
+		return passkeyLoginCookieSecure
+	}
+	return passkeyLoginCookieDev
 }
 
 // ipKey — ключ ограничения частоты: IPv4 целиком, IPv6 — подсеть /64.
@@ -144,8 +154,9 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 		return s, err == nil, err
 	}
 	page := view.Page{Title: "Вход", Flags: vf}
+	passkeyLogin := d.Flags.Enabled("admin_passkey_login") && d.Passkeys != nil
 	showLogin := func(c *echo.Context, code int, msg, user string) error {
-		return render(c, code, templates.Login(page, view.LoginPage{CSRF: csrfTok(c), Error: msg, Username: user}))
+		return render(c, code, templates.Login(page, view.LoginPage{CSRF: csrfTok(c), Error: msg, Username: user, PasskeyLogin: passkeyLogin}))
 	}
 	k := &adminKit{d: d, vf: vf, a: a, csrf: csrfTok, token: token, setCookie: setCookie, showLogin: showLogin, timeout: timeout}
 	// Middleware на каждом маршруте (не Group: группа с middleware перехватила бы 404 всего сайта).
@@ -313,6 +324,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 	k.mw = mw
 	k.withMFA = func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc { return withSession(true, h) }
 	// Ключ доступа — альтернатива коду на этом же шаге (ADR 0023); TOTP остаётся.
+	registerPasskeyLogin(e, k)
 	registerPasskeys(e, k, func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc {
 		return withSession(false, func(c *echo.Context, s auth.Session) error {
 			if !s.HasTOTP {

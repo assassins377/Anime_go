@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -505,5 +506,120 @@ func TestPasskeyConfig(t *testing.T) {
 		if err := c.Validate(); err == nil {
 			t.Errorf("%+v: принято", c)
 		}
+	}
+}
+
+func (e *pkEnv) handle(user string) []byte {
+	e.t.Helper()
+	var h []byte
+	if err := e.owner.QueryRow(e.ctx, `SELECT webauthn_handle FROM admin_users WHERE username = $1`, user).Scan(&h); err != nil {
+		e.t.Fatal(err)
+	}
+	return h
+}
+
+// TestPasskeyDiscoverLoginAsAppRole — вход по ключу вместо пароля (ADR 0062): usernameless
+// вызов, сессия без MFA, затем TOTP; отказы не различают учеток; лимит как у пароля.
+func TestPasskeyDiscoverLoginAsAppRole(t *testing.T) {
+	e := newPKEnv(t, 100)
+	mtok := e.enroll("owner")
+	a := webauthntest.New()
+	a.Handle = e.handle("owner")
+	e.register(mtok, "owner", a)
+	ip := "198.51.100.10"
+
+	fresh := func() (string, string) {
+		e.t.Helper()
+		opts, tok, err := e.pk.DiscoverOptions(e.ctx, "", ip)
+		if err != nil || tok == "" {
+			e.t.Fatalf("options: %v", err)
+		}
+		var raw map[string]any
+		if json.Unmarshal(opts, &raw) != nil {
+			e.t.Fatal(opts)
+		}
+		pk, _ := raw["publicKey"].(map[string]any)
+		if pk == nil {
+			e.t.Fatal("нет publicKey")
+		}
+		if ac, ok := pk["allowCredentials"]; ok && ac != nil {
+			if s, _ := ac.([]any); len(s) != 0 {
+				e.t.Fatalf("allowCredentials не пуст: %v", ac)
+			}
+		}
+		o, _ := webauthntest.ParseOptions(opts)
+		if o.PublicKey.Challenge == "" {
+			e.t.Fatal("нет challenge")
+		}
+		return tok, o.PublicKey.Challenge
+	}
+
+	tok, ch := fresh()
+	if _, err := e.pk.DiscoverLogin(e.ctx, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", a.Get(ch, pkRP, pkOrigin), ip); !errors.Is(err, auth.ErrInvalid) {
+		t.Fatalf("чужая cookie: %v", err)
+	}
+
+	stok, err := e.pk.DiscoverLogin(e.ctx, tok, a.Get(ch, pkRP, pkOrigin), ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	se, err := e.svc.Session(e.ctx, stok)
+	if err != nil || se.MFA || se.Username != "owner" {
+		t.Fatalf("сессия: %+v %v", se, err)
+	}
+	if _, err := e.pk.DiscoverLogin(e.ctx, tok, a.Get(ch, pkRP, pkOrigin), ip); !errors.Is(err, auth.ErrInvalid) {
+		t.Fatalf("повтор вызова: %v", err)
+	}
+	ntok, err := e.svc.VerifyMFA(e.ctx, stok, e.code("owner"))
+	if err != nil {
+		t.Fatalf("TOTP после ключа: %v", err)
+	}
+	se, err = e.svc.Session(e.ctx, ntok)
+	if err != nil || !se.MFA {
+		t.Fatalf("после TOTP: %+v %v", se, err)
+	}
+	if _, err := e.svc.Login(e.ctx, "owner", "correct horse battery", ip); err != nil {
+		t.Fatalf("пароль: %v", err)
+	}
+
+	assertInvalid := func(name string, body func(ch string) []byte) {
+		e.t.Helper()
+		tok, ch := fresh()
+		if _, err := e.pk.DiscoverLogin(e.ctx, tok, body(ch), ip); !errors.Is(err, auth.ErrInvalid) {
+			e.t.Fatalf("%s: %v", name, err)
+		}
+	}
+	assertInvalid("чужой Origin", func(ch string) []byte { return a.Get(ch, pkRP, "https://evil.example.com") })
+	assertInvalid("чужой RP ID", func(ch string) []byte { return a.Get(ch, "evil.example.com", pkOrigin) })
+	assertInvalid("без UV", func(ch string) []byte { return a.GetRaw(ch, pkRP, pkOrigin, webauthntest.UP, nil) })
+
+	tok, ch = fresh()
+	*e.clk = e.clk.Add(auth.ChallengeTTL + time.Second)
+	if _, err := e.pk.DiscoverLogin(e.ctx, tok, a.Get(ch, pkRP, pkOrigin), ip); !errors.Is(err, auth.ErrInvalid) {
+		t.Fatalf("истёкший: %v", err)
+	}
+
+	smtok := e.enroll("second")
+	b := webauthntest.New()
+	b.Handle = e.handle("second")
+	e.register(smtok, "second", b)
+	if _, err := e.mig.Exec(e.ctx, `UPDATE admin_users SET disabled = true WHERE username = 'second'`); err != nil {
+		t.Fatal(err)
+	}
+	assertInvalid("отключён", func(ch string) []byte { return b.Get(ch, pkRP, pkOrigin) })
+
+	low := newPKEnv(t, 100)
+	low.svc.Policy.IPLimit = 3
+	low.pk.Auth = low.svc
+	for i := 0; i < 3; i++ {
+		if _, err := low.pk.DiscoverLogin(low.ctx, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil, "203.0.113.9"); !errors.Is(err, auth.ErrInvalid) {
+			t.Fatalf("попытка %d: %v", i, err)
+		}
+	}
+	if _, err := low.pk.DiscoverLogin(low.ctx, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", nil, "203.0.113.9"); !errors.Is(err, auth.ErrThrottled) {
+		t.Fatalf("лимит IP: %v", err)
+	}
+	if _, _, err := low.pk.DiscoverOptions(low.ctx, "", "203.0.113.10"); err != nil {
+		t.Fatalf("другой адрес: %v", err)
 	}
 }

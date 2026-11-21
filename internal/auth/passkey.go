@@ -1,6 +1,7 @@
 package auth
 
-// Ключи доступа (WebAuthn/passkey) администратора — второй фактор наравне с TOTP (ADR 0023).
+// Ключи доступа (WebAuthn/passkey) администратора: второй фактор наравне с TOTP (ADR 0023)
+// и вход вместо пароля с последующим TOTP (ADR 0062).
 // Криптография и разбор ответов — библиотека github.com/go-webauthn/webauthn; здесь — привязка
 // вызовов к сессии, одноразовость, владение ключами, счётчики, журнал и лимиты.
 
@@ -34,6 +35,7 @@ const (
 
 	purposeLogin    = "login"
 	purposeRegister = "register"
+	purposeDiscover = "discover"
 )
 
 var (
@@ -118,7 +120,7 @@ func NewPasskeys(a Service, pool TxDB, c PasskeyConfig) (*Passkeys, error) {
 	t := webauthn.TimeoutConfig{Enforce: true, Timeout: ChallengeTTL, TimeoutUVD: ChallengeTTL}
 	wa, err := webauthn.New(&webauthn.Config{RPID: c.RPID, RPDisplayName: c.Name, RPOrigins: c.Origins,
 		AttestationPreference: protocol.PreferNoAttestation,
-		AuthenticatorSelection: protocol.AuthenticatorSelection{ResidentKey: protocol.ResidentKeyRequirementPreferred,
+		AuthenticatorSelection: protocol.AuthenticatorSelection{ResidentKey: protocol.ResidentKeyRequirementRequired,
 			UserVerification: protocol.VerificationRequired},
 		Timeouts: webauthn.TimeoutsConfig{Login: t, Registration: t}})
 	if err != nil {
@@ -188,7 +190,7 @@ func (p *Passkeys) putChallenge(ctx context.Context, q *db.Queries, se Session, 
 	}
 	now := p.Auth.now()
 	_ = q.PurgeWebAuthnChallenges(ctx, pgtype.Timestamptz{Time: now, Valid: true})
-	return q.PutWebAuthnChallenge(ctx, db.PutWebAuthnChallengeParams{SessionHash: se.hash, Purpose: purpose, UserID: se.UserID, Data: b,
+	return q.PutWebAuthnChallenge(ctx, db.PutWebAuthnChallengeParams{SessionHash: se.hash, Purpose: purpose, UserID: pgtype.Int8{Int64: se.UserID, Valid: true}, Data: b,
 		ExpiresAt: pgtype.Timestamptz{Time: now.Add(ChallengeTTL), Valid: true}})
 }
 
@@ -203,7 +205,7 @@ func (p *Passkeys) takeChallenge(ctx context.Context, q *db.Queries, se Session,
 	if err != nil {
 		return sd, err
 	}
-	if r.UserID != se.UserID || !r.ExpiresAt.Valid || !p.Auth.now().Before(r.ExpiresAt.Time) {
+	if !r.UserID.Valid || r.UserID.Int64 != se.UserID || !r.ExpiresAt.Valid || !p.Auth.now().Before(r.ExpiresAt.Time) {
 		return sd, ErrInvalid
 	}
 	if err := json.Unmarshal(r.Data, &sd); err != nil || sd.Challenge == "" || sd.UserVerification != protocol.VerificationRequired {

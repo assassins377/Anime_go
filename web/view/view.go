@@ -501,9 +501,10 @@ func CSSURL() string {
 
 // LoginPage — форма входа администратора (ADR 0005). Error — одно общее сообщение для всех отказов.
 type LoginPage struct {
-	CSRF     string
-	Error    string
-	Username string
+	CSRF         string
+	Error        string
+	Username     string
+	PasskeyLogin bool // кнопка «Войти по ключу» (ADR 0062); пароль остаётся
 }
 
 // TOTPVerify — ввод кода из приложения или кода восстановления.

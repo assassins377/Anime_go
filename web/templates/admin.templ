@@ -32,6 +32,19 @@ templ Login(p view.Page, l view.LoginPage) {
 					<input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
 					<button type="submit">Войти</button>
 				</form>
+				if l.PasskeyLogin {
+					<p class="auth-or">или</p>
+					<section class="auth-form auth-passkey" data-passkey-discover hidden aria-labelledby="pk-discover-h">
+						<h2 id="pk-discover-h" class="visually-hidden">Вход по ключу доступа</h2>
+						<button type="button" class="auth-secondary" data-passkey-discover-start>Войти по ключу</button>
+						<p class="meta" data-passkey-discover-status role="status"></p>
+					</section>
+					<form method="post" action="/login/passkey" data-passkey-discover-form>
+						<input type="hidden" name="_csrf" value={ l.CSRF }/>
+						<input type="hidden" name="credential" value=""/>
+					</form>
+					<script src={ view.PasskeyJS() } defer></script>
+				}
 			</main>
 		</body>
 	</html>
