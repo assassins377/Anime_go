@@ -38,6 +38,7 @@ import (
 	"goanime/internal/server"
 	"goanime/internal/trending"
 	"goanime/internal/viewer"
+	"goanime/internal/viewstats"
 	"goanime/web/view"
 )
 
@@ -150,6 +151,7 @@ func run() error {
 				slog.Info("ключи доступа администратора", "rp_id", cfg.WebAuthn.RPID, "origins", len(cfg.WebAuthn.Origins))
 			}
 			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters, PublishOff: !cfg.Publication}
+			deps.ViewStats = viewstats.Service{Q: q}
 			deps.AdminRights = manage.Service{DB: pool}
 			deps.AdminStaff = manage.Service{DB: pool} // модераторов создаёт Admin (ADR 0027)
 			// AdminFeedback — после настройки почты (Mail, ContactEmail).

@@ -113,6 +113,8 @@ type Deps struct {
 	Follows EpisodeNotify
 	// Favorites — избранное (ADR 0056); маршруты только при флаге.
 	Favorites Favorites
+	// ViewStats — статистика просмотров в админке (ADR 0060); маршруты только при флаге.
+	ViewStats ViewStats
 	MailOn    bool
 	// Watch — прогресс и история просмотра (ADR 0017); nil — берётся из Viewers, если он умеет.
 	Watch WatchHistory

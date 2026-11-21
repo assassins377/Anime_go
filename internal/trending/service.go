@@ -27,14 +27,14 @@ func (s Service) Record(ctx context.Context, episodeID int64, country string, vi
 	return row.Playable, row.Recorded, nil
 }
 
-// Purge удаляет сырые события и агрегаты старше RetainDays. Возвращает числа удалённых строк.
+// Purge удаляет сырые события и агрегаты старше EventRetainDays (события) и DailyRetainDays (агрегаты). Возвращает числа удалённых строк.
 func (s Service) Purge(ctx context.Context) (events, daily int64, err error) {
 	if s.Q == nil {
 		return 0, 0, nil
 	}
-	if events, err = s.Q.DeleteOldViewEvents(ctx, RetainDays); err != nil {
+	if events, err = s.Q.DeleteOldViewEvents(ctx, EventRetainDays); err != nil {
 		return events, 0, err
 	}
-	daily, err = s.Q.DeleteOldViewDaily(ctx, RetainDays)
+	daily, err = s.Q.DeleteOldViewDaily(ctx, DailyRetainDays)
 	return events, daily, err
 }

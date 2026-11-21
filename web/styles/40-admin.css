@@ -115,3 +115,18 @@
 .feedback-item dd{margin:var(--space-1) 0 0;overflow-wrap:anywhere}
 .feedback-body{white-space:pre-wrap}
 .feedback-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+/* Статистика просмотров (ADR 0060): график без JS, в одну колонку на телефоне. */
+.admin-nav{flex-wrap:wrap}
+.admin-views{display:flex;flex-direction:column;gap:var(--space-3)}
+.admin-periods{display:flex;flex-wrap:wrap;gap:var(--space-3);margin:var(--space-2) 0}
+.admin-periods a{display:inline-flex;align-items:center;min-height:44px;padding:var(--space-2) var(--space-4);border:1px solid var(--color-line);border-radius:var(--radius-pill);text-decoration:none;color:var(--color-text)}
+.admin-periods a[aria-current="page"]{border-color:var(--color-accent);background:var(--color-accent);color:#fff}
+.admin-views-sum{margin:0}
+.admin-chart-wrap{margin:0;max-width:100%;overflow-x:auto}
+.admin-chart{display:block;width:100%;height:auto;min-height:160px}
+.admin-chart-axis{stroke:var(--color-line);stroke-width:1;fill:none}
+.admin-chart-bar{fill:var(--color-primary)}
+.admin-chart-label{fill:var(--color-text);font-size:11px;font-family:inherit}
+.admin-views-table table{width:100%;border-collapse:collapse;margin-top:var(--space-3)}
+.admin-views-table th,.admin-views-table td{text-align:left;padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--color-line)}
+.admin-views-table summary{cursor:pointer;padding:var(--space-2) 0;min-height:44px}

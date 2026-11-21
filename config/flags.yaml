@@ -91,6 +91,13 @@ flags:
     exception: docs/adr/0059-popular-sort-flag-exception.md
     exception_until: "2027-02-11"
     element: "Сортировка каталога «По популярности» (просмотры за 30 дней)"
+  view_stats:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0061.
+    default: true
+    exception: docs/adr/0061-view-stats-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Статистика просмотров в админке: график по дням, блок на тайтле, CSV"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

@@ -18,6 +18,7 @@ import (
 	"goanime/internal/db"
 	"goanime/internal/manage"
 	"goanime/internal/ratelimit"
+	"goanime/internal/viewstats"
 	"goanime/web/templates"
 	"goanime/web/view"
 )
@@ -76,7 +77,8 @@ func (k *adminKit) bar(c *echo.Context, s auth.Session, section string) view.Adm
 		ModerationOn:       k.d.Moderation != nil && k.d.Flags.Enabled("moderation") && auth.Can(s.Role, auth.CapModeration),
 		EpisodeCommentsOn:  k.d.Moderation != nil && k.d.Flags.Enabled("episode_comments") && auth.Can(s.Role, auth.CapModeration),
 		ArticlesCommentsOn: k.d.AdminArticles != nil && k.d.Flags.Enabled("articles") && auth.Can(s.Role, auth.CapModeration),
-		ProfilesOn:         profileMod(k.d) != nil && k.d.Flags.Enabled("public_profiles") && auth.Can(s.Role, auth.CapModeration)}
+		ProfilesOn:         profileMod(k.d) != nil && k.d.Flags.Enabled("public_profiles") && auth.Can(s.Role, auth.CapModeration),
+		ViewStatsOn:        k.d.Flags.Enabled("view_stats") && k.d.ViewStats != nil}
 }
 
 func (k *adminKit) actor(c *echo.Context, s auth.Session) manage.Actor {
@@ -354,6 +356,21 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		f, err := loadAnime(c, aid)
 		if err != nil {
 			return err
+		}
+		if k.d.Flags.Enabled("view_stats") && k.d.ViewStats != nil {
+			days, err := viewstats.ParsePeriod(c.QueryParam("days"))
+			if err != nil {
+				return echo.NewHTTPError(http.StatusBadRequest, "")
+			}
+			ctx, cancel := k.timeout(c)
+			defer cancel()
+			ser, err := k.d.ViewStats.Anime(ctx, aid, days)
+			if err != nil {
+				return err
+			}
+			v := adminViews(ser, fmt.Sprintf("/admin/anime/%d/stats.csv?days=%d", aid, days), fmt.Sprintf("/admin/anime/%d", aid))
+			v.Caption = "Просмотры"
+			f.Views = &v
 		}
 		return render(c, http.StatusOK, templates.AdminAnimeForm(page(f.Title), animeForm(c, s, f)))
 	}), k.mw...)

@@ -88,6 +88,7 @@ func fullAdminDeps(d *Deps) {
 	d.AdminArticles = newFakeAdminArticles()
 	d.Moderation = &fakeModerator{}
 	d.Comments = &fakeEpisodeComments{}
+	d.ViewStats = fakeViewStats{}
 }
 
 // TestAdminRouteCapsComplete — у каждого маршрута админки с повышенной сессией есть явное право,

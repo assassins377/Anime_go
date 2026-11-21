@@ -40,6 +40,9 @@
 | `/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL | да | `APP_ADMIN` | L2 | staging |
 | `/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
 | `/admin` | GET | сессия с подтверждённым TOTP (нет сессии → 303 `/login`, нет TOTP → 303 `/admin/totp` или `/admin/totp/setup`) | — | `APP_ADMIN` | L2 | staging |
+| `/admin/stats` | GET | сессия с подтверждённым TOTP; флаг `view_stats` (ADR 0060); график просмотров по дням за 7/30/90 суток UTC (весь сайт), Admin и Moderator; `days` только 7, 30 или 90 (иначе 400), по умолчанию 30 | — | `APP_ADMIN` | L3 | staging |
+| `/admin/stats.csv` | GET | то же; CSV выбранного периода (без персональных данных, экранирование формул) | — | `APP_ADMIN` | L3 | staging |
+| `/admin/anime/{id}/stats.csv` | GET | то же; CSV просмотров тайтла за период; нет тайтла → 404 | — | `APP_ADMIN` | L3 | staging |
 | `/admin/totp` | GET | сессия после пароля, TOTP включён | — | `APP_ADMIN` | L2 | staging |
 | `/admin/totp` | POST | то же; лимит кодов в PostgreSQL, защита от повтора | да | `APP_ADMIN` | L2 | staging |
 | `/admin/totp/setup` | GET | сессия после пароля, TOTP ещё не включён (обязательная настройка) | — | `APP_ADMIN` | L2 | staging |
@@ -61,7 +64,7 @@
 | `/admin/staff/{id}/enable` | POST | сессия с MFA; только Admin; свежий TOTP; CSRF; разблокировка модератора + журнал `staff.enable` (ADR 0036) | да | `APP_ADMIN` | L3 | staging |
 | `/admin/anime/new` | GET | сессия с подтверждённым TOTP (ADR 0007) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime` | POST | сессия с подтверждённым TOTP; создание черновика + запись в журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/anime/{id}` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}` | GET | сессия с подтверждённым TOTP; при флаге `view_stats` — блок просмотров, `days` = 7, 30 или 90 (иначе 400), по умолчанию 30 | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}` | POST | сессия с подтверждённым TOTP; правка + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/publish` | POST | сессия с подтверждённым TOTP; публикация + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/unpublish` | POST | сессия с подтверждённым TOTP + повторный код TOTP; снятие + журнал | да | `APP_ADMIN` | L2 | staging |

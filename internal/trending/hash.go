@@ -11,8 +11,12 @@ import (
 const (
 	// PeriodDays — окно рейтинга на главной (последние календарные сутки UTC, включая сегодня).
 	PeriodDays = 7
-	// RetainDays — сырые события и суточные агрегаты старше этого удаляются (views-purge).
-	RetainDays = 30
+	// EventRetainDays — сырые события старше этого удаляются (views-purge, ADR 0040).
+	EventRetainDays = 30
+	// DailyRetainDays — суточные агрегаты (ADR 0060: окно статистики до 90 дней).
+	DailyRetainDays = 90
+	// RetainDays сохранён как синоним EventRetainDays для старых ссылок.
+	RetainDays = EventRetainDays
 	// Limit — карточек в блоке (как у ручной подборки).
 	Limit = 6
 	// KeySize — длина APP_VIEW_KEY.

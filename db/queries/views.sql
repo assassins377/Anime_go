@@ -89,3 +89,20 @@ WHERE viewed_on < ((now() AT TIME ZONE 'UTC')::date - sqlc.arg(retain_days)::int
 -- name: DeleteOldViewDaily :execrows
 DELETE FROM anime_view_daily
 WHERE day < ((now() AT TIME ZONE 'UTC')::date - sqlc.arg(retain_days)::int);
+
+-- Статистика просмотров в админке (ADR 0060): суммы anime_view_daily за окно календарных суток UTC.
+-- Нулевые дни дополняет приложение. Сырые события не читаются.
+
+-- name: ListSiteViewDaily :many
+SELECT d.day, COALESCE(SUM(d.views), 0)::bigint AS views
+FROM anime_view_daily d
+WHERE d.day >= ((now() AT TIME ZONE 'UTC')::date - (sqlc.arg(days)::int - 1))
+GROUP BY d.day
+ORDER BY d.day;
+
+-- name: ListAnimeViewDaily :many
+SELECT d.day, d.views
+FROM anime_view_daily d
+WHERE d.anime_id = sqlc.arg(anime_id)
+  AND d.day >= ((now() AT TIME ZONE 'UTC')::date - (sqlc.arg(days)::int - 1))
+ORDER BY d.day;
