@@ -258,6 +258,155 @@ LIMIT 24 OFFSET 0`
 	}
 }
 
+func TestCatalogSortByPopular(t *testing.T) {
+	url := tempDB(t)
+	ctx := context.Background()
+	p, _ := provider(t, asRole(t, url, migratorRole))
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, dbfiles.Seed); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := catalog.Service{Q: db.New(pool), Popular: true}
+	news := allCatalogCards(t, catalog.Service{Q: db.New(pool)}, catalog.Query{Sort: "new"})
+	if len(news) < 8 {
+		t.Fatalf("нужно не меньше 8 опубликованных тайтлов, есть %d", len(news))
+	}
+
+	idOf := map[string]int64{}
+	rows, err := pool.Query(ctx, `SELECT slug, id FROM anime WHERE status = 'published'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var slug string
+		var id int64
+		if err := rows.Scan(&slug, &id); err != nil {
+			t.Fatal(err)
+		}
+		idOf[slug] = id
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	addViews := func(slug string, daysAgo, views int) {
+		t.Helper()
+		id, ok := idOf[slug]
+		if !ok {
+			t.Fatalf("нет тайтла %s", slug)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO anime_view_daily (anime_id, day, views)
+			VALUES ($1, ((now() AT TIME ZONE 'UTC')::date - $2::int), $3)`, id, daysAgo, views); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// news[0] новее news[1] (published_at DESC, id DESC).
+	// Окно 30 суток: 0 и 29 входят, 30 — за границей (today-(days-1)).
+	addViews(news[1].Slug, 0, 20) // сегодня, 20
+	addViews(news[2].Slug, 0, 10)
+	addViews(news[2].Slug, 29, 10)  // край окна, сумма 20 — ничья с news[1]
+	addViews(news[0].Slug, 15, 5)   // середина окна
+	addViews(news[3].Slug, 30, 100) // вне окна, не считается
+	// news[4+] без строк — в конце, в порядке «Новые».
+
+	got := allCatalogCards(t, svc, catalog.Query{Sort: catalog.SortPopular})
+	if len(got) != len(news) {
+		t.Fatalf("популярность: %d карточек, у new %d", len(got), len(news))
+	}
+	wantHead := []string{news[1].Slug, news[2].Slug, news[0].Slug}
+	if !slices.Equal(slugList(got[:3]), wantHead) {
+		t.Fatalf("голова: %v, хотели %v", slugList(got[:3]), wantHead)
+	}
+	wantTail := slugList(news[3:])
+	if !slices.Equal(slugList(got[3:]), wantTail) {
+		t.Fatalf("хвост без просмотров за окно: %v, хотели %v", slugList(got[3:]), wantTail)
+	}
+
+	// Пагинация LIMIT/OFFSET: две страницы по 3 без пересечений, склейка = полный порядок.
+	q := db.New(pool)
+	page := func(off int32) []string {
+		t.Helper()
+		rows, err := q.ListCatalog(ctx, db.ListCatalogParams{
+			Sort: catalog.SortPopular, SortEn: false, MinShown: 3, PopularDays: int32(catalog.PopularDays), Lim: 3, Off: off,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]string, len(rows))
+		for i, r := range rows {
+			out[i] = r.Slug
+		}
+		return out
+	}
+	p1, p2 := page(0), page(3)
+	if len(p1) != 3 || len(p2) != 3 {
+		t.Fatalf("страницы: %v / %v", p1, p2)
+	}
+	for _, s := range p1 {
+		if slices.Contains(p2, s) {
+			t.Fatalf("пересечение страниц: %v и %v", p1, p2)
+		}
+	}
+	if !slices.Equal(append(slices.Clone(p1), p2...), slugList(got[:6])) {
+		t.Fatalf("склейка страниц %v %v != %v", p1, p2, slugList(got[:6]))
+	}
+
+	offSvc := catalog.Service{Q: db.New(pool)}
+	fallback := allCatalogCards(t, offSvc, catalog.Query{Sort: catalog.SortPopular})
+	if !slices.Equal(slugList(fallback), slugList(news)) {
+		t.Fatalf("флаг выкл: sort=popular не совпал с new: %v vs %v", slugList(fallback), slugList(news))
+	}
+
+	explain := func(sort string) string {
+		t.Helper()
+		const q = `EXPLAIN (COSTS OFF)
+SELECT a.id FROM anime a
+LEFT JOIN LATERAL (
+  SELECT COALESCE(SUM(d.views), 0)::bigint AS views
+  FROM anime_view_daily d
+  WHERE d.anime_id = a.id AND $1 = 'popular'
+    AND d.day >= ((now() AT TIME ZONE 'UTC')::date - 29)
+) pv ON TRUE
+WHERE a.status = 'published'
+ORDER BY
+  CASE WHEN $1 = 'popular' THEN COALESCE(pv.views, 0) END DESC,
+  a.published_at DESC, a.id DESC
+LIMIT 24 OFFSET 0`
+		r, err := pool.Query(ctx, q, sort)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		var b strings.Builder
+		for r.Next() {
+			var line string
+			if err := r.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			b.WriteString(line)
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+	popPlan := explain("popular")
+	if !strings.Contains(popPlan, "anime_view_daily") {
+		t.Fatalf("sort=popular не обращается к просмотрам:\n%s", popPlan)
+	}
+	newPlan := explain("new")
+	if strings.Contains(newPlan, "anime_view_daily") && !strings.Contains(strings.ToLower(newPlan), "one-time filter") && !strings.Contains(newPlan, "Result") {
+		t.Fatalf("sort=new, похоже, читает просмотры без отключения:\n%s", newPlan)
+	}
+}
+
 func allCatalogCards(t *testing.T, svc catalog.Service, q catalog.Query) []view.Card {
 	t.Helper()
 	ctx := context.Background()

@@ -20,11 +20,14 @@ ORDER BY featured_rank
 LIMIT $1;
 
 -- name: ListCatalog :many
--- Сортировка только из allowlist: new | year | title | rating (параметр, а не подстановка в SQL).
+-- Сортировка только из allowlist: new | year | title | rating | popular (параметр, а не подстановка в SQL).
 -- sort=rating (ADR 0031): тайтлы с числом оценок ≥ min_shown (порог показа средней, rating.MinShown) —
 -- по средней DESC, затем по числу оценок DESC; остальные — после них, по published_at DESC, id DESC.
 -- Оценки отключённых зрителей не учитываются. JOIN по оценкам выполняется только при sort=rating
 -- (одноразовый фильтр LATERAL: при иных сортировках подзапрос не читает anime_ratings).
+-- sort=popular (ADR 0058): сумма anime_view_daily.views за последние popular_days календарных суток UTC
+-- (включая сегодня), как окно «В тренде», но 30 дней; без просмотров — в конце; ничья —
+-- published_at DESC, id DESC. Агрегат читается только при sort=popular (PK anime_id, day).
 SELECT a.id, a.slug, a.title, a.title_en, a.kind, a.year, a.age_rating, a.release_status
 FROM anime a
 LEFT JOIN LATERAL (
@@ -33,6 +36,12 @@ LEFT JOIN LATERAL (
   JOIN viewer_users v ON v.id = r.user_id AND NOT v.disabled
   WHERE r.anime_id = a.id AND sqlc.arg(sort)::text = 'rating'
 ) rs ON TRUE
+LEFT JOIN LATERAL (
+  SELECT COALESCE(SUM(d.views), 0)::bigint AS views
+  FROM anime_view_daily d
+  WHERE d.anime_id = a.id AND sqlc.arg(sort)::text = 'popular'
+    AND d.day >= ((now() AT TIME ZONE 'UTC')::date - (sqlc.arg(popular_days)::int - 1))
+) pv ON TRUE
 WHERE a.status = 'published'
   AND (sqlc.narg(kind)::anime_kind IS NULL OR a.kind = sqlc.narg(kind)::anime_kind)
   AND (sqlc.narg(year)::smallint IS NULL OR a.year = sqlc.narg(year)::smallint)
@@ -68,6 +77,7 @@ ORDER BY
   END ASC,
   CASE WHEN sqlc.arg(sort)::text = 'rating' AND COALESCE(rs.votes, 0) >= sqlc.arg(min_shown)::int THEN rs.avg_score END DESC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'rating' AND COALESCE(rs.votes, 0) >= sqlc.arg(min_shown)::int THEN rs.votes END DESC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'popular' THEN COALESCE(pv.views, 0) END DESC,
   a.published_at DESC, a.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 

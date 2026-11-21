@@ -61,7 +61,7 @@ func TestCatalogFiltersPassedAndPaged(t *testing.T) {
 }
 
 func TestCatalogBadParams400(t *testing.T) {
-	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=popular", "/catalog?kind=x", "/catalog?status=x", "/search?q=a&status=finished", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2", "/catalog?genre=drama&exclude=drama", "/catalog?year=2020&year_from=2010", "/catalog?year_from=2020&year_to=2010", "/catalog?studio=Drama", "/catalog?year_from=1949"} {
+	for _, p := range []string{"/catalog?page=501", "/catalog?page=0", "/catalog?sort=trending", "/catalog?kind=x", "/catalog?status=x", "/search?q=a&status=finished", "/catalog?year=1800", "/search?q=" + strings.Repeat("a", 101), "/catalog?page=1&page=2", "/catalog?genre=drama&exclude=drama", "/catalog?year=2020&year_from=2010", "/catalog?year_from=2020&year_to=2010", "/catalog?studio=Drama", "/catalog?year_from=1949"} {
 		if c := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodGet, p).Code; c != http.StatusBadRequest {
 			t.Errorf("%s: %d", p, c)
 		}
@@ -102,6 +102,42 @@ func TestCatalogSortRatingFlagOffFallsBack(t *testing.T) {
 	}
 }
 
+var popularOnFlags = flags.File{CurrentLevel: "L3", Flags: map[string]flags.Flag{"popular_sort": {Level: "L3", Default: true}}}
+
+func TestCatalogSortPopularFlagOn(t *testing.T) {
+	var got catalog.Query
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 50}, Flags: popularOnFlags}, http.MethodGet, "/catalog?sort=popular&genre=drama&page=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if got.Sort != catalog.SortPopular || got.Genre != "drama" || got.Page != 2 {
+		t.Fatalf("%+v", got)
+	}
+	b := rec.Body.String()
+	for _, w := range []string{`value="popular" selected`, "По популярности", "sort=popular", "page=3", "genre=drama"} {
+		if !strings.Contains(b, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+}
+
+func TestCatalogSortPopularFlagOffFallsBack(t *testing.T) {
+	var got catalog.Query
+	rec := req(t, Deps{Catalog: fakeCatalog{got: &got, total: 24}}, http.MethodGet, "/catalog?sort=popular")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if got.Sort != "new" {
+		t.Fatalf("ожидали подмену на new, получили %+v", got)
+	}
+	b := rec.Body.String()
+	for _, w := range []string{"По популярности", `value="popular"`, "sort=popular"} {
+		if strings.Contains(b, w) {
+			t.Errorf("при выключенном флаге протекло %q", w)
+		}
+	}
+}
+
 func TestSearchWithoutQueryDoesNotHitDB(t *testing.T) {
 	rec := req(t, Deps{Catalog: fakeCatalog{err: errors.New("must not be called")}}, http.MethodGet, "/search")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Введите название") {
@@ -125,7 +161,7 @@ func TestCatalogHead(t *testing.T) {
 
 func TestRatingsHiddenInCatalog(t *testing.T) {
 	b := req(t, Deps{Catalog: fakeCatalog{}}, http.MethodGet, "/catalog").Body.String()
-	for _, s := range []string{"★", "rating", "Топ по оценкам", "/articles", "/login"} {
+	for _, s := range []string{"★", "rating", "Топ по оценкам", "По популярности", `value="popular"`, "/articles", "/login"} {
 		if strings.Contains(b, s) {
 			t.Errorf("в каталоге элемент старшего уровня %q", s)
 		}

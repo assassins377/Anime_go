@@ -268,47 +268,55 @@ LEFT JOIN LATERAL (
   JOIN viewer_users v ON v.id = r.user_id AND NOT v.disabled
   WHERE r.anime_id = a.id AND $1::text = 'rating'
 ) rs ON TRUE
+LEFT JOIN LATERAL (
+  SELECT COALESCE(SUM(d.views), 0)::bigint AS views
+  FROM anime_view_daily d
+  WHERE d.anime_id = a.id AND $1::text = 'popular'
+    AND d.day >= ((now() AT TIME ZONE 'UTC')::date - ($2::int - 1))
+) pv ON TRUE
 WHERE a.status = 'published'
-  AND ($2::anime_kind IS NULL OR a.kind = $2::anime_kind)
-  AND ($3::smallint IS NULL OR a.year = $3::smallint)
-  AND ($4::release_status IS NULL OR a.release_status = $4::release_status)
-  AND ($5::text[] IS NULL OR EXISTS (
-        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-        WHERE ag.anime_id = a.id AND g.slug = ANY ($5::text[])))
-  AND ($6::text[] IS NULL OR NOT EXISTS (
+  AND ($3::anime_kind IS NULL OR a.kind = $3::anime_kind)
+  AND ($4::smallint IS NULL OR a.year = $4::smallint)
+  AND ($5::release_status IS NULL OR a.release_status = $5::release_status)
+  AND ($6::text[] IS NULL OR EXISTS (
         SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
         WHERE ag.anime_id = a.id AND g.slug = ANY ($6::text[])))
-  AND ($7::text[] IS NULL OR EXISTS (
+  AND ($7::text[] IS NULL OR NOT EXISTS (
+        SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
+        WHERE ag.anime_id = a.id AND g.slug = ANY ($7::text[])))
+  AND ($8::text[] IS NULL OR EXISTS (
         SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
-        WHERE ast.anime_id = a.id AND st.slug = ANY ($7::text[])))
-  AND ($8::smallint IS NULL OR a.year >= $8::smallint)
-  AND ($9::smallint IS NULL OR a.year <= $9::smallint)
+        WHERE ast.anime_id = a.id AND st.slug = ANY ($8::text[])))
+  AND ($9::smallint IS NULL OR a.year >= $9::smallint)
+  AND ($10::smallint IS NULL OR a.year <= $10::smallint)
   -- q — готовый шаблон ILIKE из catalog.SearchPattern: экранирован (% _ \), подстрока или префикс (короткий запрос);
   -- q_alt — тот же запрос по «Другим названиям» (catalog.AltSearchPattern), строки с ведущим \n (индекс 00012).
-  AND ($10::text IS NULL OR a.title ILIKE $10::text
-       OR a.title_en ILIKE $10::text
-       OR (E'\n' || a.alt_titles) ILIKE $11::text
+  AND ($11::text IS NULL OR a.title ILIKE $11::text
+       OR a.title_en ILIKE $11::text
+       OR (E'\n' || a.alt_titles) ILIKE $12::text
        OR EXISTS (
             SELECT 1 FROM anime_genres ag JOIN genres g ON g.id = ag.genre_id
-            WHERE ag.anime_id = a.id AND (g.name ILIKE $10::text OR g.name_en ILIKE $10::text))
+            WHERE ag.anime_id = a.id AND (g.name ILIKE $11::text OR g.name_en ILIKE $11::text))
        OR EXISTS (
             SELECT 1 FROM anime_studios ast JOIN studios st ON st.id = ast.studio_id
-            WHERE ast.anime_id = a.id AND (st.name ILIKE $10::text OR st.name_en ILIKE $10::text)))
+            WHERE ast.anime_id = a.id AND (st.name ILIKE $11::text OR st.name_en ILIKE $11::text)))
 ORDER BY
   CASE WHEN $1::text = 'year'  THEN a.year  END DESC,
-  CASE WHEN $1::text = 'title' AND NOT $12::bool THEN a.title END ASC,
-  CASE WHEN $1::text = 'title' AND $12::bool THEN COALESCE(NULLIF(btrim(a.title_en), ''), a.title) END ASC,
+  CASE WHEN $1::text = 'title' AND NOT $13::bool THEN a.title END ASC,
+  CASE WHEN $1::text = 'title' AND $13::bool THEN COALESCE(NULLIF(btrim(a.title_en), ''), a.title) END ASC,
   CASE WHEN $1::text = 'rating' THEN
-    CASE WHEN COALESCE(rs.votes, 0) >= $13::int THEN 0 ELSE 1 END
+    CASE WHEN COALESCE(rs.votes, 0) >= $14::int THEN 0 ELSE 1 END
   END ASC,
-  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $13::int THEN rs.avg_score END DESC NULLS LAST,
-  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $13::int THEN rs.votes END DESC NULLS LAST,
+  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $14::int THEN rs.avg_score END DESC NULLS LAST,
+  CASE WHEN $1::text = 'rating' AND COALESCE(rs.votes, 0) >= $14::int THEN rs.votes END DESC NULLS LAST,
+  CASE WHEN $1::text = 'popular' THEN COALESCE(pv.views, 0) END DESC,
   a.published_at DESC, a.id DESC
-LIMIT $15 OFFSET $14
+LIMIT $16 OFFSET $15
 `
 
 type ListCatalogParams struct {
 	Sort         string
+	PopularDays  int32
 	Kind         NullAnimeKind
 	Year         pgtype.Int2
 	Release      NullReleaseStatus
@@ -336,14 +344,18 @@ type ListCatalogRow struct {
 	ReleaseStatus ReleaseStatus
 }
 
-// Сортировка только из allowlist: new | year | title | rating (параметр, а не подстановка в SQL).
+// Сортировка только из allowlist: new | year | title | rating | popular (параметр, а не подстановка в SQL).
 // sort=rating (ADR 0031): тайтлы с числом оценок ≥ min_shown (порог показа средней, rating.MinShown) —
 // по средней DESC, затем по числу оценок DESC; остальные — после них, по published_at DESC, id DESC.
 // Оценки отключённых зрителей не учитываются. JOIN по оценкам выполняется только при sort=rating
 // (одноразовый фильтр LATERAL: при иных сортировках подзапрос не читает anime_ratings).
+// sort=popular (ADR 0058): сумма anime_view_daily.views за последние popular_days календарных суток UTC
+// (включая сегодня), как окно «В тренде», но 30 дней; без просмотров — в конце; ничья —
+// published_at DESC, id DESC. Агрегат читается только при sort=popular (PK anime_id, day).
 func (q *Queries) ListCatalog(ctx context.Context, arg ListCatalogParams) ([]ListCatalogRow, error) {
 	rows, err := q.db.Query(ctx, listCatalog,
 		arg.Sort,
+		arg.PopularDays,
 		arg.Kind,
 		arg.Year,
 		arg.Release,

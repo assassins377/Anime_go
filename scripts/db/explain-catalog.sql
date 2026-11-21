@@ -57,3 +57,29 @@ LEFT JOIN LATERAL (
 WHERE a.status = 'published'
 ORDER BY a.published_at DESC, a.id DESC
 LIMIT 24;
+\echo '== sort=popular (сумма anime_view_daily за 30 суток UTC, LATERAL только при popular)'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT a.id
+FROM anime a
+LEFT JOIN LATERAL (
+  SELECT COALESCE(SUM(d.views), 0)::bigint AS views
+  FROM anime_view_daily d
+  WHERE d.anime_id = a.id AND 'popular' = 'popular'
+    AND d.day >= ((now() AT TIME ZONE 'UTC')::date - 29)
+) pv ON TRUE
+WHERE a.status = 'published'
+ORDER BY COALESCE(pv.views, 0) DESC, a.published_at DESC, a.id DESC
+LIMIT 24;
+\echo '== sort=new: LATERAL-подзапрос просмотров выключен (тот же ListCatalog, sort <> popular)'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT a.id
+FROM anime a
+LEFT JOIN LATERAL (
+  SELECT COALESCE(SUM(d.views), 0)::bigint AS views
+  FROM anime_view_daily d
+  WHERE d.anime_id = a.id AND 'new' = 'popular'
+    AND d.day >= ((now() AT TIME ZONE 'UTC')::date - 29)
+) pv ON TRUE
+WHERE a.status = 'published'
+ORDER BY a.published_at DESC, a.id DESC
+LIMIT 24;

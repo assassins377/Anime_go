@@ -267,24 +267,33 @@ func ApplyFiltersFlag(q *Query, on bool) {
 	q.YearFrom, q.YearTo = 0, 0
 }
 
-// ApplySortFlag подменяет sort=rating на значение по умолчанию, если флаг ratings выключен.
-// Неизвестные значения sort по-прежнему отклоняет Parse (ErrBadParam → 400).
-func ApplySortFlag(q *Query, ratings bool) {
-	if q != nil && q.Sort == SortRating && !ratings {
+// ApplySortFlag подменяет sort=rating / sort=popular на значение по умолчанию,
+// если соответствующий флаг выключен. Неизвестные значения sort по-прежнему
+// отклоняет Parse (ErrBadParam → 400).
+func ApplySortFlag(q *Query, ratings, popular bool) {
+	if q == nil {
+		return
+	}
+	if q.Sort == SortRating && !ratings {
+		q.Sort = SortValues[0]
+	}
+	if q.Sort == SortPopular && !popular {
 		q.Sort = SortValues[0]
 	}
 }
 
-// VisibleSorts — пункты сортировки в форме: «По оценкам» только при включённом флаге ratings.
-func VisibleSorts(ratings bool) []string {
-	if ratings {
-		return SortValues
-	}
-	out := make([]string, 0, len(SortValues)-1)
+// VisibleSorts — пункты сортировки в форме: «По оценкам» и «По популярности»
+// только при включённых флагах ratings и popular_sort.
+func VisibleSorts(ratings, popular bool) []string {
+	out := make([]string, 0, len(SortValues))
 	for _, s := range SortValues {
-		if s != SortRating {
-			out = append(out, s)
+		if s == SortRating && !ratings {
+			continue
 		}
+		if s == SortPopular && !popular {
+			continue
+		}
+		out = append(out, s)
 	}
 	return out
 }

@@ -122,8 +122,8 @@ func run() error {
 			}
 			deps.ViewLimiter = ratelimit.New(1, 20, n, nil)
 		}
-		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}, Ratings: ratings}
-		deps.Pages = catalog.Service{Q: q, Ratings: ratings}
+		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}, Ratings: ratings, Popular: fl.Enabled("popular_sort")}
+		deps.Pages = catalog.Service{Q: q, Ratings: ratings, Popular: fl.Enabled("popular_sort")}
 		// Обратная связь (ADR 0019): маршруты только при флаге feedback; писем не отправляет.
 		deps.Feedback = feedback.Service{DB: pool}
 		// Статьи (ADR 0034): маршруты только при флаге articles и аккаунтах зрителей.
