@@ -14,7 +14,7 @@ import (
 	"strconv"
 )
 
-// Статистика просмотров в админке (ADR 0060): серверный SVG, без JS и без style=.
+// Статистика просмотров в админке (ADR 0060): серверный SVG, без JavaScript и без атрибута style.
 func AdminStats(p view.Page, st view.AdminStats) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
