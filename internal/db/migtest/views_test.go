@@ -169,13 +169,18 @@ func TestTrendingViewsAsAppRole(t *testing.T) {
 		t.Fatal("в запасном списке JP должен быть тайтл с правом JP")
 	}
 
-	// Старые события удаляются, свежие остаются.
+	// Сырые события старше 30 дней удаляются; агрегаты — старше 90 (ADR 0060).
 	if _, err := owner.Exec(ctx, `INSERT INTO anime_view_events (anime_id, viewed_on, viewer_hash)
 		VALUES ($1, (now() AT TIME ZONE 'UTC')::date - 31, $2)`, ww.anime, bytesRepeat(0x11, 32)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := owner.Exec(ctx, `INSERT INTO anime_view_daily (anime_id, day, views)
-		VALUES ($1, (now() AT TIME ZONE 'UTC')::date - 31, 9)`, ww.anime); err != nil {
+		VALUES ($1, (now() AT TIME ZONE 'UTC')::date - 31, 9)
+		ON CONFLICT (anime_id, day) DO UPDATE SET views = 9`, ww.anime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, `INSERT INTO anime_view_daily (anime_id, day, views)
+		VALUES ($1, (now() AT TIME ZONE 'UTC')::date - 91, 3)`, ww.anime); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := owner.Exec(ctx, `INSERT INTO anime_view_daily (anime_id, day, views)
@@ -190,15 +195,21 @@ func TestTrendingViewsAsAppRole(t *testing.T) {
 	if ev < 1 || daily < 1 {
 		t.Fatalf("purge: events=%d daily=%d", ev, daily)
 	}
-	var leftEv, leftDaily int
+	var leftEv, leftOld, leftMid int
 	if err := app.QueryRow(ctx, `SELECT count(*) FROM anime_view_events`).Scan(&leftEv); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.QueryRow(ctx, `SELECT count(*) FROM anime_view_daily WHERE day < (now() AT TIME ZONE 'UTC')::date - 30`).Scan(&leftDaily); err != nil {
+	if err := app.QueryRow(ctx, `SELECT count(*) FROM anime_view_daily WHERE day < (now() AT TIME ZONE 'UTC')::date - 90`).Scan(&leftOld); err != nil {
 		t.Fatal(err)
 	}
-	if leftDaily != 0 {
-		t.Fatalf("старые агрегаты остались: %d", leftDaily)
+	if err := app.QueryRow(ctx, `SELECT count(*) FROM anime_view_daily WHERE day = (now() AT TIME ZONE 'UTC')::date - 31`).Scan(&leftMid); err != nil {
+		t.Fatal(err)
+	}
+	if leftOld != 0 {
+		t.Fatalf("агрегаты старше 90 дней остались: %d", leftOld)
+	}
+	if leftMid != 1 {
+		t.Fatalf("агрегат за 31 день должен сохраниться: %d", leftMid)
 	}
 }
 

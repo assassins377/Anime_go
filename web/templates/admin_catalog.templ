@@ -24,6 +24,14 @@ templ adminShell(title string, b view.AdminBar) {
 								aria-current="page"
 							}
 						>Тайтлы</a>
+						if b.ViewStatsOn {
+							<a
+								href="/admin/stats"
+								if b.Section == "stats" {
+									aria-current="page"
+								}
+							>Статистика</a>
+						}
 						if b.MediaOn {
 							<a
 								href="/admin/media"
@@ -302,6 +310,7 @@ templ AdminAnimeForm(p view.Page, f view.AdminAnimeForm) {
 				<p class="meta">Эпизод публикуется и воспроизводится только при подтверждённой и действующей записи прав (на тайтл или на эпизод).</p>
 				<p><a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/rights", f.ID)) }>Записи прав</a></p>
 			</section>
+			@adminViews(f.Views)
 			@animeExtras(f)
 			<section class="admin-section" aria-labelledby="ep-h">
 				<h2 id="ep-h">Эпизоды</h2>

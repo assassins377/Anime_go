@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteOldViewDaily = `-- name: DeleteOldViewDaily :execrows
@@ -93,6 +95,44 @@ func (q *Queries) InsertUniqueView(ctx context.Context, arg InsertUniqueViewPara
 	return i, err
 }
 
+const listAnimeViewDaily = `-- name: ListAnimeViewDaily :many
+SELECT d.day, d.views
+FROM anime_view_daily d
+WHERE d.anime_id = $1
+  AND d.day >= ((now() AT TIME ZONE 'UTC')::date - ($2::int - 1))
+ORDER BY d.day
+`
+
+type ListAnimeViewDailyParams struct {
+	AnimeID int64
+	Days    int32
+}
+
+type ListAnimeViewDailyRow struct {
+	Day   pgtype.Date
+	Views int32
+}
+
+func (q *Queries) ListAnimeViewDaily(ctx context.Context, arg ListAnimeViewDailyParams) ([]ListAnimeViewDailyRow, error) {
+	rows, err := q.db.Query(ctx, listAnimeViewDaily, arg.AnimeID, arg.Days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAnimeViewDailyRow{}
+	for rows.Next() {
+		var i ListAnimeViewDailyRow
+		if err := rows.Scan(&i.Day, &i.Views); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLatestStreamableAnime = `-- name: ListLatestStreamableAnime :many
 SELECT a.id, a.slug, a.title, a.title_en, a.kind, a.year, a.age_rating, a.release_status
 FROM anime a
@@ -149,6 +189,42 @@ func (q *Queries) ListLatestStreamableAnime(ctx context.Context, arg ListLatestS
 			&i.AgeRating,
 			&i.ReleaseStatus,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSiteViewDaily = `-- name: ListSiteViewDaily :many
+
+SELECT d.day, COALESCE(SUM(d.views), 0)::bigint AS views
+FROM anime_view_daily d
+WHERE d.day >= ((now() AT TIME ZONE 'UTC')::date - ($1::int - 1))
+GROUP BY d.day
+ORDER BY d.day
+`
+
+type ListSiteViewDailyRow struct {
+	Day   pgtype.Date
+	Views int64
+}
+
+// Статистика просмотров в админке (ADR 0060): суммы anime_view_daily за окно календарных суток UTC.
+// Нулевые дни дополняет приложение. Сырые события не читаются.
+func (q *Queries) ListSiteViewDaily(ctx context.Context, days int32) ([]ListSiteViewDailyRow, error) {
+	rows, err := q.db.Query(ctx, listSiteViewDaily, days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSiteViewDailyRow{}
+	for rows.Next() {
+		var i ListSiteViewDailyRow
+		if err := rows.Scan(&i.Day, &i.Views); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

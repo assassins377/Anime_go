@@ -323,4 +323,5 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 	}, verifyPage, codeErr)
 	registerEnroll(e, k)
 	registerAdminCatalog(e, k)
+	registerAdminStats(e, k)
 }

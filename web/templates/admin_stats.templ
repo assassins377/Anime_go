@@ -1,0 +1,78 @@
+package templates
+
+import (
+	"strconv"
+	"goanime/web/view"
+)
+
+// Статистика просмотров в админке (ADR 0060): серверный SVG, без JS и без style=.
+
+templ AdminStats(p view.Page, st view.AdminStats) {
+	@adminShell(p.Title, st.Bar) {
+		<div class="admin-head">
+			<h1>Статистика просмотров</h1>
+		</div>
+		<p class="meta">Уникальные зачтённые просмотры по календарным суткам UTC. Те же данные, что у «В тренде» и «По популярности». Персональные данные не показываются.</p>
+		@adminViews(&st.Views)
+	}
+}
+
+templ adminViews(v *view.AdminViews) {
+	if v != nil {
+		<section class="admin-section admin-views" id="views">
+			<h2>{ v.Caption }</h2>
+			<nav class="admin-periods" aria-label="Период">
+				for _, p := range v.Periods {
+					<a
+						href={ templ.SafeURL(p.Href) }
+						if p.Current {
+							aria-current="page"
+						}
+					>{ p.Label }</a>
+				}
+			</nav>
+			<p class="admin-views-sum">
+				За { strconv.Itoa(v.Days) } дн.: <strong>{ strconv.FormatInt(v.Total, 10) }</strong>
+				if v.Peak > 0 {
+					; максимум { strconv.FormatInt(v.Peak, 10) } ({ v.PeakDay })
+				}
+			</p>
+			<figure class="admin-chart-wrap">
+				<svg class="admin-chart" viewBox={ v.Chart.ViewBox } role="img" aria-label={ v.Caption + ": " + strconv.FormatInt(v.Total, 10) + " за " + strconv.Itoa(v.Days) + " дн." }>
+					<line class="admin-chart-axis" x1="48" y1={ v.Chart.BaselineY } x2="628" y2={ v.Chart.BaselineY }></line>
+					for _, t := range v.Chart.YTicks {
+						<text class="admin-chart-label admin-chart-label-y" x={ t.X } y={ t.Y } text-anchor="end">{ t.Label }</text>
+					}
+					for _, b := range v.Chart.Bars {
+						<rect class="admin-chart-bar" x={ b.X } y={ b.Y } width={ b.W } height={ b.H }>
+							<title>{ b.Label + ": " + b.Value }</title>
+						</rect>
+					}
+					for _, t := range v.Chart.XTicks {
+						<text class="admin-chart-label admin-chart-label-x" x={ t.X } y={ t.Y } text-anchor="middle">{ t.Label }</text>
+					}
+				</svg>
+			</figure>
+			<p><a class="btn btn-ghost" href={ templ.SafeURL(v.CSVHref) }>Скачать CSV</a></p>
+			<details class="admin-views-table">
+				<summary>По дням</summary>
+				<table>
+					<thead>
+						<tr>
+							<th scope="col">Дата</th>
+							<th scope="col">Просмотры</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, p := range v.Points {
+							<tr>
+								<td>{ p.Day }</td>
+								<td>{ strconv.FormatInt(p.Views, 10) }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</details>
+		</section>
+	}
+}

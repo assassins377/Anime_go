@@ -28,6 +28,8 @@ type AdminBar struct {
 	ArticlesCommentsOn bool
 	// ProfilesOn — модерация публичных профилей (CapModeration, флаг public_profiles, ADR 0054).
 	ProfilesOn bool
+	// ViewStatsOn — пункт «Статистика» и блок на тайтле (ADR 0060).
+	ViewStatsOn bool
 }
 
 // AdminPasskeys — /admin/passkeys: свои ключи доступа.
@@ -124,6 +126,9 @@ type AdminAnimeForm struct {
 	RelKinds        []Option
 	LinkErrors      map[string]string
 	RelSlug         string
+
+	// Views — блок просмотров на карточке тайтла (nil, если флаг выключен).
+	Views *AdminViews
 }
 
 // Check — флажок (жанр/студия тайтла).
@@ -426,4 +431,59 @@ type AdminAppeal struct {
 	Item  AdminAppealRow
 	Error string
 	Note  string
+}
+
+// AdminViews — график и выгрузка просмотров за выбранное окно (ADR 0060).
+type AdminViews struct {
+	Days    int
+	Total   int64
+	PeakDay string
+	Peak    int64
+	CSVHref string
+	Periods []AdminPeriod
+	Points  []AdminViewPoint
+	Chart   AdminChart
+	Caption string
+}
+
+// AdminPeriod — пункт переключателя 7/30/90 дней.
+type AdminPeriod struct {
+	Days    int
+	Label   string
+	Href    string
+	Current bool
+}
+
+// AdminViewPoint — строка таблицы «по дням».
+type AdminViewPoint struct {
+	Day   string
+	Views int64
+}
+
+// AdminChart — геометрия SVG графика (без inline CSS/JS).
+type AdminChart struct {
+	ViewBox   string
+	BaselineY string
+	Bars      []AdminChartBar
+	YTicks    []AdminChartTick
+	XTicks    []AdminChartTick
+}
+
+// AdminChartBar — столбец одного дня.
+type AdminChartBar struct {
+	X, Y, W, H string
+	Label      string
+	Value      string
+}
+
+// AdminChartTick — подпись оси.
+type AdminChartTick struct {
+	X, Y  string
+	Label string
+}
+
+// AdminStats — страница /admin/stats.
+type AdminStats struct {
+	Bar   AdminBar
+	Views AdminViews
 }

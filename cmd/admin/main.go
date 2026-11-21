@@ -16,7 +16,7 @@
 //	admin list            — список (имя, заблокирована, создана, активных сессий)
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
 //	admin audit-purge     — удаление записей журнала старше AUDIT_RETENTION_DAYS (по умолчанию 365, минимум 30)
-//	admin views-purge      — удаление сырых событий и агрегатов просмотров старше 30 дней (ADR 0040)
+//	admin views-purge      — удаление сырых событий старше 30 дней и агрегатов старше 90 дней (ADR 0040, ADR 0060)
 //	admin invite <email>  — приглашение зрителя (ADR 0014): печатает одноразовую ссылку (APP_BASE_URL) для передачи
 //	                        адресату; прежние неиспользованные приглашения адреса отзываются. Письмо отправляет админка.
 //	admin publication on|off|status — выключатель публикации в БД (ADR 0028): сразу, для приложения и ручного SQL;
@@ -383,21 +383,21 @@ func run(args []string) error {
 		var events, daily int64
 		if _, err := tx("views.purge", func(qt *db.Queries) (int64, int64, map[string]any, error) {
 			var err error
-			if events, err = qt.DeleteOldViewEvents(ctx, trending.RetainDays); err != nil {
+			if events, err = qt.DeleteOldViewEvents(ctx, trending.EventRetainDays); err != nil {
 				return 0, 0, nil, err
 			}
-			if daily, err = qt.DeleteOldViewDaily(ctx, trending.RetainDays); err != nil {
+			if daily, err = qt.DeleteOldViewDaily(ctx, trending.DailyRetainDays); err != nil {
 				return 0, 0, nil, err
 			}
 			n := events + daily
 			if n == 0 {
 				n = 1 // факт проверки попадает в журнал даже при нуле удалений
 			}
-			return n, 0, map[string]any{"events": events, "daily": daily, "retention_days": trending.RetainDays}, nil
+			return n, 0, map[string]any{"events": events, "daily": daily, "event_retention_days": trending.EventRetainDays, "daily_retention_days": trending.DailyRetainDays}, nil
 		}); err != nil {
 			return err
 		}
-		fmt.Printf("просмотры: удалено событий старше %d дн.: %d, агрегатов: %d\n", trending.RetainDays, events, daily)
+		fmt.Printf("просмотры: удалено событий старше %d дн.: %d, агрегатов старше %d дн.: %d\n", trending.EventRetainDays, events, trending.DailyRetainDays, daily)
 		return nil
 	case "posters-webp":
 		// Перевод постеров, загруженных до перехода на WebP (ADR 0008): <ключ>.jpg → новый <ключ>.webp,
