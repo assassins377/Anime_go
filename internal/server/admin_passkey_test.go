@@ -48,6 +48,24 @@ func (f *fakePasskeys) Register(_ context.Context, tok, name string, body []byte
 	f.keys = append(f.keys, auth.Passkey{ID: int64(len(f.keys) + 1), Name: name})
 	return int64(len(f.keys)), nil
 }
+func (f *fakePasskeys) DiscoverOptions(_ context.Context, tok, _ string) ([]byte, string, error) {
+	if tok == "" {
+		tok = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS" // 43
+	}
+	return []byte(`{"publicKey":{"challenge":"Y2hhbGxlbmdl"}}`), tok, nil
+}
+func (f *fakePasskeys) DiscoverLogin(_ context.Context, tok string, body []byte, _ string) (string, error) {
+	switch string(body) {
+	case "good":
+		if f.fa != nil {
+			return f.fa.newTok(false), nil
+		}
+		return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS", nil
+	case "throttle":
+		return "", auth.ErrThrottled
+	}
+	return "", auth.ErrInvalid
+}
 func (f *fakePasskeys) List(context.Context, string) ([]auth.Passkey, error) { return f.keys, nil }
 func (f *fakePasskeys) Revoke(_ context.Context, tok, code string, id int64, _ auth.Actor) error {
 	if err := f.fa.Reauth(context.Background(), tok, code); err != nil {

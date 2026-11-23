@@ -291,7 +291,7 @@ func run(args []string) error {
 			if err != nil {
 				return nil, err
 			}
-			if _, err := qt.DeleteWebAuthnChallengesByUser(ctx, u.ID); err != nil {
+			if _, err := qt.DeleteWebAuthnChallengesByUser(ctx, pgtype.Int8{Int64: u.ID, Valid: true}); err != nil {
 				return nil, err
 			}
 			codes, err := qt.RevokeAdminEnrollments(ctx, u.ID)

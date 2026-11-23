@@ -98,6 +98,13 @@ flags:
     exception: docs/adr/0061-view-stats-flag-exception.md
     exception_until: "2027-02-11"
     element: "Статистика просмотров в админке: график по дням, блок на тайтле, CSV"
+  admin_passkey_login:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0063.
+    default: true
+    exception: docs/adr/0063-admin-passkey-login-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Вход в админку по ключу доступа вместо пароля (затем TOTP)"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"goanime/internal/auth"
@@ -327,7 +328,7 @@ func TestPasskeyRequiredAsAppRole(t *testing.T) {
 	if n, err := q.DeleteAdminPasskeysByUser(e.ctx, u.ID); err != nil || n != 1 {
 		t.Fatalf("ключи: %d %v", n, err)
 	}
-	if _, err := q.DeleteWebAuthnChallengesByUser(e.ctx, u.ID); err != nil {
+	if _, err := q.DeleteWebAuthnChallengesByUser(e.ctx, pgtype.Int8{Int64: u.ID, Valid: true}); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := q.RevokeAdminEnrollments(e.ctx, u.ID); err != nil || n != 1 {

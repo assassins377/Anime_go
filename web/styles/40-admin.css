@@ -130,3 +130,9 @@
 .admin-views-table table{width:100%;border-collapse:collapse;margin-top:var(--space-3)}
 .admin-views-table th,.admin-views-table td{text-align:left;padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--color-line)}
 .admin-views-table summary{cursor:pointer;padding:var(--space-2) 0;min-height:44px}
+
+/* Вход по ключу на /login (ADR 0062): кнопка под формой пароля, удобна на 320–375px. */
+.auth-or{display:flex;align-items:center;gap:var(--space-3);margin:var(--space-6) 0 var(--space-2);color:var(--color-muted);font-size:var(--fs-sm)}
+.auth-or::before,.auth-or::after{content:"";flex:1 1 auto;border-top:1px solid var(--color-line)}
+.auth-passkey{margin-top:0}
+.auth-passkey button{width:100%;min-height:44px}

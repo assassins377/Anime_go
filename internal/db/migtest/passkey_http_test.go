@@ -12,6 +12,7 @@ import (
 	"goanime/internal/auth/webauthntest"
 	"goanime/internal/catalog"
 	"goanime/internal/db"
+	"goanime/internal/flags"
 	"goanime/internal/manage"
 	"goanime/internal/server"
 )
@@ -148,5 +149,97 @@ func TestPasskeyRealStack(t *testing.T) {
 	}
 	if e.count(`SELECT count(*) FROM admin_webauthn_credentials`) != 0 || e.count(`SELECT count(*) FROM admin_audit_log WHERE action = 'auth.passkey_revoke'`) != 1 {
 		t.Fatal("отзыв или журнал")
+	}
+}
+
+func passkeyLoginFlags() flags.File {
+	return flags.File{CurrentLevel: "L1", Flags: map[string]flags.Flag{"admin_passkey_login": {Level: "L3", Default: true}}}
+}
+
+// TestPasskeyDiscoverLoginHTTP — кнопка на /login, usernameless вход, затем TOTP; флаг выключен — 404.
+func TestPasskeyDiscoverLoginHTTP(t *testing.T) {
+	e := newPKEnv(t, 100)
+	mtok := e.enroll("owner")
+	a := webauthntest.New()
+	a.Handle = e.handle("owner")
+	e.register(mtok, "owner", a)
+	app := e.pk.DB
+	h := server.New(server.Deps{Pages: catalog.Service{Q: db.New(app)}, Admin: e.svc, AdminCatalog: manage.Service{DB: app},
+		Passkeys: e.pk, Flags: passkeyLoginFlags(), BaseURL: pkOrigin})
+	b := &browser{t: t, h: h, cookies: map[string]*http.Cookie{}}
+
+	page := b.do(http.MethodGet, "/login", nil).Body.String()
+	if !strings.Contains(page, "Войти по ключу") || !strings.Contains(page, "data-passkey-discover") || !strings.Contains(page, "/static/passkey.js") {
+		t.Fatal("нет кнопки входа по ключу")
+	}
+	if !strings.Contains(page, `action="/login"`) || !strings.Contains(page, `name="password"`) {
+		t.Fatal("форма пароля пропала")
+	}
+
+	csrf := b.csrf("/login")
+	if r := b.do(http.MethodPost, "/login/passkey/options", url.Values{"code": {"x"}}); r.Code != http.StatusForbidden {
+		t.Fatalf("без CSRF: %d", r.Code)
+	}
+	r := b.do(http.MethodPost, "/login/passkey/options", url.Values{"_csrf": {csrf}})
+	var o webauthntest.Options
+	if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &o) != nil || o.PublicKey.Challenge == "" {
+		t.Fatalf("параметры: %d %s", r.Code, r.Body.String())
+	}
+	if r.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("параметры кэшируются")
+	}
+	if b.cookies["hp_admin_pk"] == nil {
+		t.Fatal("нет cookie вызова")
+	}
+
+	// Отказ: чужой Origin в ответе ключа — то же сообщение, что у пароля, без сессии.
+	bad := string(a.Get(o.PublicKey.Challenge, pkRP, "https://evil.example.com"))
+	fail := b.do(http.MethodPost, "/login/passkey", url.Values{"_csrf": {csrf}, "credential": {bad}})
+	if fail.Code != http.StatusUnauthorized || !strings.Contains(fail.Body.String(), "Неверное имя пользователя или пароль.") {
+		t.Fatalf("отказ: %d %s", fail.Code, fail.Body.String())
+	}
+	if b.cookies["hp_admin"] != nil {
+		t.Fatal("сессия после отказа")
+	}
+
+	// Вызов уже потреблён — новый.
+	r = b.do(http.MethodPost, "/login/passkey/options", url.Values{"_csrf": {b.csrf("/login")}})
+	if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &o) != nil {
+		t.Fatalf("повторные параметры: %d", r.Code)
+	}
+	good := string(a.Get(o.PublicKey.Challenge, pkRP, pkOrigin))
+	ok := b.do(http.MethodPost, "/login/passkey", url.Values{"_csrf": {b.csrf("/login")}, "credential": {good}})
+	if ok.Code != http.StatusSeeOther || ok.Header().Get("Location") != "/admin" {
+		t.Fatalf("вход: %d %s", ok.Code, ok.Header().Get("Location"))
+	}
+	if b.cookies["hp_admin"] == nil {
+		t.Fatal("нет сессии после ключа")
+	}
+	if b.cookies["hp_admin_pk"] != nil {
+		t.Fatal("cookie вызова не снята")
+	}
+	if loc := b.do(http.MethodGet, "/admin", nil).Header().Get("Location"); loc != "/admin/totp" {
+		t.Fatalf("после ключа ждали TOTP, %s", loc)
+	}
+	if e.count(`SELECT count(*) FROM admin_audit_log WHERE action = 'auth.login_passkey'`) != 1 {
+		t.Fatal("нет записи журнала")
+	}
+	if r := b.do(http.MethodPost, "/admin/totp", url.Values{"_csrf": {b.csrf("/admin/totp")}, "code": {e.code("owner")}}); r.Code != http.StatusSeeOther {
+		t.Fatalf("TOTP: %d", r.Code)
+	}
+	if r := b.do(http.MethodGet, "/admin", nil); r.Code != 200 {
+		t.Fatalf("админка после TOTP: %d", r.Code)
+	}
+
+	// Флаг выключен: маршрутов нет, кнопки нет.
+	off := server.New(server.Deps{Pages: catalog.Service{Q: db.New(app)}, Admin: e.svc, AdminCatalog: manage.Service{DB: app},
+		Passkeys: e.pk, BaseURL: pkOrigin})
+	b2 := &browser{t: t, h: off, cookies: map[string]*http.Cookie{}}
+	body := b2.do(http.MethodGet, "/login", nil).Body.String()
+	if strings.Contains(body, "Войти по ключу") || strings.Contains(body, "data-passkey-discover") {
+		t.Fatal("кнопка при выключенном флаге")
+	}
+	if r := b2.do(http.MethodPost, "/login/passkey/options", url.Values{"_csrf": {b2.csrf("/login")}}); r.Code != http.StatusNotFound {
+		t.Fatalf("options без флага: %d", r.Code)
 	}
 }

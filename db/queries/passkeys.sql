@@ -28,7 +28,7 @@ DELETE FROM admin_webauthn_credentials WHERE id = sqlc.arg(id) AND user_id = sql
 
 -- name: PutWebAuthnChallenge :exec
 INSERT INTO admin_webauthn_challenges (session_hash, purpose, user_id, data, expires_at)
-VALUES (sqlc.arg(session_hash), sqlc.arg(purpose), sqlc.arg(user_id), sqlc.arg(data), sqlc.arg(expires_at))
+VALUES (sqlc.arg(session_hash), sqlc.arg(purpose), sqlc.narg(user_id), sqlc.arg(data), sqlc.arg(expires_at))
 ON CONFLICT (session_hash, purpose) DO UPDATE SET user_id = EXCLUDED.user_id, data = EXCLUDED.data, expires_at = EXCLUDED.expires_at;
 
 -- Одноразовое потребление: вторая попытка с тем же вызовом получает 0 строк.
@@ -38,3 +38,8 @@ RETURNING user_id, data, expires_at;
 
 -- name: PurgeWebAuthnChallenges :exec
 DELETE FROM admin_webauthn_challenges WHERE expires_at < sqlc.arg(before);
+
+-- Поиск учётки по userHandle для usernameless входа (ADR 0062). disabled проверяет приложение
+-- тем же ответом, что и неизвестный handle (без перечисления учеток).
+-- name: AdminWebAuthnUserByHandle :one
+SELECT id, username, webauthn_handle, disabled FROM admin_users WHERE webauthn_handle = $1;

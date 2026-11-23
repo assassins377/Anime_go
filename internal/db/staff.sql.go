@@ -47,7 +47,7 @@ const deleteWebAuthnChallengesByUser = `-- name: DeleteWebAuthnChallengesByUser 
 DELETE FROM admin_webauthn_challenges WHERE user_id = $1
 `
 
-func (q *Queries) DeleteWebAuthnChallengesByUser(ctx context.Context, userID int64) (int64, error) {
+func (q *Queries) DeleteWebAuthnChallengesByUser(ctx context.Context, userID pgtype.Int8) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteWebAuthnChallengesByUser, userID)
 	if err != nil {
 		return 0, err
