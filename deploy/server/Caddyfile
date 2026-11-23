@@ -2,6 +2,10 @@
 # Домен — {$SITE_DOMAIN}: install.sh берёт его из SITE_DOMAIN / APP_DOMAIN / PUBLIC_URL / APP_BASE_URL
 # и записывает /etc/caddy/site-domain.env (без секретов) для systemd.
 {
+	# Admin API (аудит 2026-11-23, С2; ADR 0071): не TCP на loopback (по умолчанию; доступен любому локальному процессу,
+	# включая приложение), а unix-сокет в /run/caddy (caddy:caddy 0750, drop-in caddy-admin-socket.conf).
+	# `systemctl reload caddy` (caddy reload --config …) берёт адрес отсюда и работает через сокет.
+	admin unix//run/caddy/admin.sock
 	servers {
 		timeouts {
 			read_header 5s
@@ -20,23 +24,40 @@ www.{$SITE_DOMAIN} {
 {$SITE_DOMAIN} {
 	encode zstd gzip
 	# Загрузка постера в админке — до 5 МБ файл (internal/poster.MaxBytes) плюс поля формы; приложение
-	# проверяет размер само (posterLimit). Всё остальное — 1 МБ, как APP_BODY_LIMIT.
+	# проверяет размер само (posterLimit). Аватар — до 2 МБ (internal/avatar.MaxBytes) плюс поля формы,
+	# приложение режет на avatarBodyMax (аудит, Н1). Всё остальное — 1 МБ, как APP_BODY_LIMIT.
 	@poster {
 		method POST
 		path_regexp ^/admin/anime/[0-9]+/poster$
 	}
-	@notPoster not {
+	@avatar {
 		method POST
-		path_regexp ^/admin/anime/[0-9]+/poster$
+		path /account/profile/avatar
+	}
+	@other {
+		not {
+			method POST
+			path_regexp ^/admin/anime/[0-9]+/poster$
+		}
+		not {
+			method POST
+			path /account/profile/avatar
+		}
 	}
 	request_body @poster {
 		max_size 6MB
 	}
-	request_body @notPoster {
+	request_body @avatar {
+		max_size 3MB
+	}
+	request_body @other {
 		max_size 1MB
 	}
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		# includeSubDomains (аудит, Н2): единственный поддомен www — редирект на HTTPS. preload не ставится:
+		# попадание в preload-список браузеров почти необратимо (исключение — месяцы) и навсегда закрепляет
+		# HTTPS за всеми будущими поддоменами — решение владельца, ADR 0071.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 		-X-Powered-By
 	}

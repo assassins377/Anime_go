@@ -55,6 +55,7 @@ func release(t *testing.T, dir, ver, web string) {
 	write(t, filepath.Join(dir, "deploy/server/goanime-geoip.timer"), "[Timer]\nOnCalendar=monthly\n")
 	write(t, filepath.Join(dir, "deploy/server/maintenance.sh"), "#!/bin/sh\n")
 	write(t, filepath.Join(dir, "deploy/server/Caddyfile"), "# "+ver+"\nexample.com\n")
+	write(t, filepath.Join(dir, "deploy/server/caddy-admin-socket.conf"), "[Service]\nRuntimeDirectory=caddy\n")
 	write(t, filepath.Join(dir, "deploy/server/journald-goanime.conf"), "[Journal]\nMaxRetentionSec=14day\n")
 	write(t, filepath.Join(dir, "deploy/server/logrotate-goanime"), "/var/log/caddy/goanime.log {\n}\n")
 	write(t, filepath.Join(dir, "deploy/server/rsyslog-goanime.conf"), "if ($programname == \"goanime\") then stop\n")
@@ -103,6 +104,7 @@ func (e *env) install(t *testing.T, src string) (int, string) {
 		"SYSTEMCTL="+f+"/systemctl", "COMPOSE="+f+"/compose", "CADDY="+f+"/caddy", "SMOKE="+f+"/smoke",
 		"MIGRATE=true", "MEDIA_OWNER=", "MEDIA_GROUP=", "WORKER_UNIT="+filepath.Join(e.root, "etc/goanime-media-worker.service"), "MAINT_BIN="+filepath.Join(e.root, "lib/maintenance.sh"), "PATH="+os.Getenv("PATH"),
 		"JOURNALD_DROPIN="+filepath.Join(e.root, "etc/journald.conf.d/60-goanime-retention.conf"),
+		"CADDY_ADMIN_DROPIN="+filepath.Join(e.root, "etc/caddy.service.d/10-admin-socket.conf"),
 		"LOGROTATE_CONF="+filepath.Join(e.root, "etc/logrotate.d/goanime"), "LOGROTATE="+f+"/logrotate",
 		"RSYSLOG_DIR="+filepath.Join(e.root, "etc/rsyslog.d"), "RSYSLOGD="+f+"/rsyslogd",
 		"CADDY_LOG="+filepath.Join(e.root, "log/caddy/goanime.log"), "STATE_DIR="+filepath.Join(e.root, "state"),
@@ -340,5 +342,25 @@ func TestInstallAlertRules(t *testing.T) {
 	}
 	if calls, _ := os.ReadFile(e.log); strings.Contains(string(calls), "reload prometheus") {
 		t.Fatal("reload без изменения правил")
+	}
+}
+
+// Аудит 2026-11-23, С2 (ADR 0071): drop-in admin-сокета Caddy ставится до daemon-reload и только при изменении.
+func TestInstallCaddyAdminSocketDropin(t *testing.T) {
+	e := newEnv(t)
+	dropin := filepath.Join(e.root, "etc/caddy.service.d/10-admin-socket.conf")
+	src := filepath.Join(e.root, "rel")
+	release(t, src, "v2", "good")
+	code, out := e.install(t, src)
+	if code != 0 || !strings.Contains(out, "admin API на unix-сокете") {
+		t.Fatalf("код %d:\n%s", code, out)
+	}
+	if b, err := os.ReadFile(dropin); err != nil || !strings.Contains(string(b), "RuntimeDirectory=caddy") {
+		t.Fatalf("drop-in не установлен: %v %q", err, b)
+	}
+	src3 := filepath.Join(e.root, "rel3")
+	release(t, src3, "v3", "good")
+	if code, out := e.install(t, src3); code != 0 || strings.Contains(out, "admin API на unix-сокете") {
+		t.Fatalf("повторная установка без изменений: код %d:\n%s", code, out)
 	}
 }

@@ -34,6 +34,41 @@ SupplementaryGroups=goanime-media
 Environment=APP_HLS_DIR=/opt/anime_go/media/hls
 InaccessiblePaths=-/opt/anime_go/media/sources
 UMask=0027
+# Песочница (аудит 2026-11-23, С1; ADR 0071) — как у media-worker. Проверка до установки:
+# deploy/server/verify-hardening.sh (webp-selftest и старт bin/web с этими же свойствами через systemd-run).
+# Привилегий нет и получить нельзя.
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# WebP-кодировщик (gen2brain/webp → vpx) — чистый Go + ассемблер, без JIT: W^X не мешает (проверено selftest-ом).
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RemoveIPC=true
+KeyringMode=private
+# Админ-сокет Caddy (С2): приложению недоступен даже при ошибке прав на /run/caddy.
+InaccessiblePaths=-/run/caddy
+# Пик ~110 МБ (srv177, 2026-11): запас под загрузку постеров; при MemoryMax ядро убьёт процесс, systemd перезапустит.
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=128
+# Не включены сознательно (ADR 0071): IPAddressDeny (SMTP — внешний хост); PrivateUsers (при пустом
+# CapabilityBoundingSet выигрыш мал, а работа с SupplementaryGroups=goanime-media на сервере не проверена);
+# ProcSubset=pid (net в Go читает /proc/sys/net/core/somaxconn; при ProtectProc=invisible выигрыш мал).
 
 [Install]
 WantedBy=multi-user.target

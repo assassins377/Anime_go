@@ -1,0 +1,18 @@
+# Аудит 2026-11-23, Н4 (ADR 0071). Ставит deploy/server/harden-ssh.sh fail2ban в
+# /etc/fail2ban/jail.d/goanime-sshd.local. Журнал sshd — journald (backend=systemd).
+# ignoreip: только loopback; постоянный IP владельца добавить строкой ниже (не секрет, но в репозиторий не кладём).
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1
+banaction = nftables-multiport
+banaction_allports = nftables-allports
+
+[sshd]
+enabled = true
+backend = systemd
+mode = aggressive
+port = ssh
+maxretry = 5
+findtime = 10m
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w

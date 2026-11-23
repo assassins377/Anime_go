@@ -6,7 +6,7 @@
 # Миграции БД — только вперёд (откат их не трогает).
 # Срок хранения журналов (ADR 0009) — конфиги journald, logrotate, rsyslog — тоже вне релиза (не откатываются).
 # Переопределения для тестов: MEDIA_OWNER (пусто — без chown) MEDIA_GROUP (пусто — без пользователя/группы media-worker) WORKER_UNIT MAINT_BIN APP_DIR UNIT CADDYFILE SYSTEMCTL COMPOSE CADDY MIGRATE SMOKE LOCAL_URL PUBLIC_URL NO_ROLLBACK
-#   JOURNALD_DROPIN LOGROTATE_CONF LOGROTATE RSYSLOG_DIR RSYSLOGD CADDY_LOG STATE_DIR PROM_RULES PROMTOOL
+#   CADDY_ADMIN_DROPIN JOURNALD_DROPIN LOGROTATE_CONF LOGROTATE RSYSLOG_DIR RSYSLOGD CADDY_LOG STATE_DIR PROM_RULES PROMTOOL
 set -euo pipefail
 SRC=$(cd "${1:?каталог релиза}" && pwd)
 APP_DIR=${APP_DIR:-/opt/anime_go}
@@ -35,6 +35,8 @@ PROMTOOL=${PROMTOOL:-promtool}
 # Домен сайта для Caddyfile ({$SITE_DOMAIN}). Файл без секретов, его читает systemd-unit Caddy.
 SITE_DOMAIN_FILE=${SITE_DOMAIN_FILE:-/etc/caddy/site-domain.env}
 CADDY_DOMAIN_DROPIN=${CADDY_DOMAIN_DROPIN:-/etc/systemd/system/caddy.service.d/site-domain.conf}
+# Каталог admin-сокета Caddy (аудит 2026-11-23, С2; ADR 0071). Пусто — не ставить.
+CADDY_ADMIN_DROPIN=${CADDY_ADMIN_DROPIN-/etc/systemd/system/caddy.service.d/10-admin-socket.conf}
 UNIT_DIR=$(dirname "$UNIT")
 WORKER_UNIT=${WORKER_UNIT:-$UNIT_DIR/goanime-media-worker.service}
 ITEMS=(bin web config scripts deploy docker-compose.yml RELEASE)
@@ -227,6 +229,16 @@ configure_caddy_domain() {
     printf '[Service]\nEnvironmentFile=%s\n' "$SITE_DOMAIN_FILE" > "$CADDY_DOMAIN_DROPIN"
   fi
 }
+# Drop-in caddy.service с RuntimeDirectory=caddy (0750) для admin-сокета. Вне комплекта (не откатывается):
+# старому Caddyfile с admin на TCP он не мешает. Первый переход TCP→сокет: reload не найдёт сокет
+# (его ещё нет) — reload_caddy перейдёт к restart.
+install_caddy_admin_socket() {
+  [ -n "$CADDY_ADMIN_DROPIN" ] || return 0
+  if put_conf deploy/server/caddy-admin-socket.conf "$CADDY_ADMIN_DROPIN"; then
+    echo "Caddy: установлен $CADDY_ADMIN_DROPIN (admin API на unix-сокете) — Caddy будет перезапущен"
+  fi
+  return 0
+}
 reload_caddy() {
   if [ -f "$SITE_DOMAIN_FILE" ]; then set -a; # shellcheck disable=SC1090
     . "$SITE_DOMAIN_FILE"; set +a; fi
@@ -243,10 +255,13 @@ OLD_UNIT=$(sha "$UNIT"); OLD_CADDY=$(sha "$CADDYFILE"); OLD_COMPOSE=$(sha docker
 for i in "${ITEMS[@]}"; do
   [ -e "$SRC/$i" ] || continue
   rm -rf "$i"; cp -a "$SRC/$i" .
+  # Файлы релиза — root:root (аудит, Н5): uid сборочной машины не должен владеть бинарниками на сервере.
+  if [ "$(id -u)" = 0 ]; then chown -R root:root -- "$i"; fi
 done
 install -m 644 deploy/server/goanime.service "$UNIT"
 install -m 644 deploy/server/Caddyfile "$CADDYFILE"
 configure_caddy_domain
+install_caddy_admin_socket
 # Обслуживание по таймеру (bin/admin cleanup + audit-purge) и каталог постеров из админки (ADR 0008).
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
 install -m 644 deploy/server/goanime-backup.service deploy/server/goanime-backup.timer "$UNIT_DIR/"
