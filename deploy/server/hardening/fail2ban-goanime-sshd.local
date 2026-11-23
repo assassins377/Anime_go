@@ -9,6 +9,8 @@ banaction_allports = nftables-allports
 [sshd]
 enabled = true
 backend = systemd
+# OpenSSH 10 пишет отказы от процесса sshd-session: стандартный журнальный фильтр (_COMM=sshd) их не видит.
+journalmatch = _SYSTEMD_UNIT=ssh.service
 mode = aggressive
 port = ssh
 maxretry = 5

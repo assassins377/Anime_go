@@ -32,9 +32,10 @@ effective() { "$(sshd_bin)" -T -C user=root,host=localhost,addr=127.0.0.1 2>/dev
 check_effective() {
   local t bad=0 kv
   t=$(effective) || { echo "sshd -T не выполнился" >&2; return 1; }
+  # permitrootlogin: OpenSSH до 10.x печатает without-password, новее (Ubuntu 26.04) — prohibit-password.
   for kv in "pubkeyauthentication yes" "passwordauthentication no" "kbdinteractiveauthentication no" \
-            "permitrootlogin without-password" "maxauthtries 3" "x11forwarding no" "permitemptypasswords no"; do
-    if ! grep -qx "$kv" <<<"$t"; then
+            "permitrootlogin (without|prohibit)-password" "maxauthtries 3" "x11forwarding no" "permitemptypasswords no"; do
+    if ! grep -qxE "$kv" <<<"$t"; then
       echo "действующее значение не совпало: ожидалось «$kv», есть «$(grep -m1 "^${kv%% *} " <<<"$t" || echo нет)»" >&2; bad=1
     fi
   done
