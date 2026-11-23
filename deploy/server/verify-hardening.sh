@@ -62,12 +62,13 @@ else
 fi
 
 echo "== 3. bin/web в песочнице на 127.0.0.1:$CHECK_PORT"
-mkunit "$U2" simple "/usr/bin/env APP_ADDR=127.0.0.1:$CHECK_PORT APP_METRICS_ADDR= APP_ADMIN=false $APP_DIR/bin/web"
+# APP_ADMIN=false требует убрать и настройки, допустимые только с админкой (ключи доступа, ADR 0023).
+mkunit "$U2" simple "/usr/bin/env -u APP_WEBAUTHN_RP_ID -u APP_WEBAUTHN_ORIGINS -u APP_ADMIN_PASSKEY_REQUIRED APP_ADDR=127.0.0.1:$CHECK_PORT APP_METRICS_ADDR= APP_ADMIN=false $APP_DIR/bin/web"
 systemctl daemon-reload
 systemctl start "$U2"
 ok=0
 for _ in $(seq 1 30); do
-  if curl -fsS -o /dev/null -m 3 "http://127.0.0.1:$CHECK_PORT/readyz"; then ok=1; break; fi
+  if curl -fs -o /dev/null -m 3 "http://127.0.0.1:$CHECK_PORT/readyz"; then ok=1; break; fi
   sleep 1
 done
 if [ "$ok" = 1 ]; then
@@ -78,8 +79,11 @@ if [ "$ok" = 1 ]; then
   echo "  пик памяти: $(systemctl show -p MemoryPeak --value "$U2" 2>/dev/null || echo ?) байт; задач: $(systemctl show -p TasksCurrent --value "$U2")"
 else
   echo "bin/web не стал готов под песочницей:" >&2; fail=1
+  journalctl _SYSTEMD_INVOCATION_ID="$(systemctl show -p InvocationID --value "$U2")" -o cat --no-pager -n 20 >&2
 fi
-if journalctl -u "$U2" -o cat --no-pager | grep -iE 'operation not permitted|bad system call|SIGSYS|panic|fatal' >&2; then fail=1; fi
+# Только журнал этого запуска (прошлые проверки с тем же именем unit не в счёт).
+inv=$(systemctl show -p InvocationID --value "$U2")
+if journalctl _SYSTEMD_INVOCATION_ID="$inv" -o cat --no-pager | grep -iE 'operation not permitted|bad system call|SIGSYS|panic|fatal' >&2; then fail=1; fi
 systemctl stop "$U2" || true
 
 if [ "$fail" = 0 ]; then echo "ПЕСОЧНИЦА OK — unit можно ставить (deploy.sh)"; else echo "ПЕСОЧНИЦА: ПРОВАЛ — unit не ставить, см. выше" >&2; fi
