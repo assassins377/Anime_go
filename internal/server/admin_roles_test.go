@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -51,16 +52,27 @@ func (f *fakeEnroll) EnrollComplete(ctx context.Context, code, name string, body
 	return u, nil
 }
 
-type fakeStaff struct{ created []string }
+type fakeStaff struct {
+	created []string
+	toggles []string
+}
 
 func (f *fakeStaff) Staff(context.Context) ([]manage.StaffMember, error) {
-	return []manage.StaffMember{{ID: 1, Username: "owner", Role: auth.RoleAdmin}}, nil
+	return []manage.StaffMember{
+		{ID: 1, Username: "owner", Role: auth.RoleAdmin},
+		{ID: 2, Username: "mod1", Role: auth.RoleModerator},
+	}, nil
 }
 func (f *fakeStaff) CreateModerator(_ context.Context, _ manage.Actor, u string) (int64, string, error) {
 	f.created = append(f.created, u)
 	return 2, "pw-" + strings.Repeat("x", 21), nil
 }
-func (f *fakeStaff) SetModeratorDisabled(_ context.Context, _ manage.Actor, _ int64, _ bool) error {
+func (f *fakeStaff) SetModeratorDisabled(_ context.Context, _ manage.Actor, id int64, disabled bool) error {
+	if disabled {
+		f.toggles = append(f.toggles, "disable:"+strconv.FormatInt(id, 10))
+	} else {
+		f.toggles = append(f.toggles, "enable:"+strconv.FormatInt(id, 10))
+	}
 	return nil
 }
 
@@ -124,7 +136,12 @@ func TestAdminRouteCapsComplete(t *testing.T) {
 // CapContent и CapModeration (ADR 0036); Admin — ни одного 403 из-за роли; неизвестная роль — 403 везде.
 func TestModeratorRouteMatrix(t *testing.T) {
 	for _, role := range []string{auth.RoleModerator, auth.RoleAdmin, "intern"} {
-		c, fa := newAdminClientWith(t, false, fullAdminDeps)
+		c, fa := newAdminClientWith(t, false, func(d *Deps) {
+			fullAdminDeps(d)
+			if fp, ok := d.Passkeys.(*fakePasskeys); ok {
+				fp.has = true
+			}
+		})
 		fa.hasTOTP, fa.role = true, role
 		// Токен формы берётся до входа (страница /login), cookie CSRF остаётся.
 		csrf := csrfFrom(t, c.do(httptest.NewRequest(http.MethodGet, "/login", nil)).Body.String())
@@ -136,7 +153,8 @@ func TestModeratorRouteMatrix(t *testing.T) {
 			if method == http.MethodGet {
 				rec = c.do(httptest.NewRequest(http.MethodGet, path, nil))
 			} else {
-				rec = c.post(path, url.Values{"_csrf": {csrf}, "code": {"654321"}, "state": {"pending"}}, nil)
+				// credential=good — при включённом admin_action_passkey_confirm админ проходит шаг-up (не 403 роли).
+				rec = c.post(path, url.Values{"_csrf": {csrf}, "code": {"654321"}, "state": {"pending"}, "credential": {"good"}}, nil)
 			}
 			// Ожидание задано явно, не через auth.Can: решение владельца O1 (п. 5) и 14 ноября 2026 (ADR 0036).
 			want403 := role == "intern" || (role == auth.RoleModerator && cp != auth.CapContent && cp != auth.CapModeration)

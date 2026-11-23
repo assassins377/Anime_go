@@ -113,10 +113,11 @@ var adminRouteCaps = map[string]auth.Capability{
 	"POST /admin/profiles/:id/bio/clear":    auth.CapModeration,
 	"POST /admin/profiles/:id/avatar/clear": auth.CapModeration,
 	// Персонал — только Admin.
-	"GET /admin/staff":              auth.CapStaff,
-	"POST /admin/staff":             auth.CapStaff,
-	"POST /admin/staff/:id/disable": auth.CapStaff,
-	"POST /admin/staff/:id/enable":  auth.CapStaff,
+	"GET /admin/staff":                   auth.CapStaff,
+	"POST /admin/staff":                  auth.CapStaff,
+	"POST /admin/staff/:id/disable":      auth.CapStaff,
+	"POST /admin/staff/:id/enable":       auth.CapStaff,
+	"POST /admin/action-passkey/options": auth.CapStaff,
 }
 
 // routeCap — право маршрута запроса; нет в таблице — CapStaff (только Admin).

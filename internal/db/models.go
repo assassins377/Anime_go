@@ -288,6 +288,17 @@ type AdminUser struct {
 	Role              string
 }
 
+type AdminWebauthnActionChallenge struct {
+	SessionHash []byte
+	Purpose     string
+	UserID      int64
+	TargetType  string
+	TargetID    int64
+	ParamsHash  []byte
+	Data        []byte
+	ExpiresAt   pgtype.Timestamptz
+}
+
 type AdminWebauthnChallenge struct {
 	SessionHash []byte
 	Purpose     string

@@ -136,3 +136,7 @@
 .auth-or::before,.auth-or::after{content:"";flex:1 1 auto;border-top:1px solid var(--color-line)}
 .auth-passkey{margin-top:0}
 .auth-passkey button{width:100%;min-height:44px}
+
+/* Подтверждение действия ключом (ADR 0064): статус и кнопка удобны на 320–375px. */
+.admin-form[data-action-passkey] button{min-height:44px}
+.admin-form [data-action-passkey-status]{margin:var(--space-2) 0}

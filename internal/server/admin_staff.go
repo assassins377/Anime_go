@@ -38,6 +38,7 @@ func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(*echo.Context, au
 			return err
 		}
 		m.Bar = bar(c, s, "staff")
+		m.ActionPasskey = k.actionPasskeyOn()
 		if m.Error == "" {
 			m.Error = adminErrors[c.QueryParam("e")]
 		}
@@ -90,9 +91,6 @@ func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(*echo.Context, au
 func staffToggle(c *echo.Context, s auth.Session, k *adminKit, st AdminStaff,
 	reauth func(*echo.Context, string) (bool, error),
 	show func(*echo.Context, auth.Session, int, view.AdminStaff) error, disabled bool) error {
-	if ok, err := reauth(c, "/admin/staff"); !ok {
-		return err
-	}
 	raw := c.Param("id")
 	id := int64(0)
 	for i, ch := range raw {
@@ -103,6 +101,16 @@ func staffToggle(c *echo.Context, s auth.Session, k *adminKit, st AdminStaff,
 	}
 	if id < 1 {
 		return show(c, s, http.StatusNotFound, view.AdminStaff{Error: "Учётка не найдена."})
+	}
+	action := auth.ActionStaffEnable
+	params := map[string]any{"disabled": disabled}
+	if disabled {
+		action = auth.ActionStaffDisable
+	}
+	if ok, err := k.confirmCritical(c, action, auth.TargetAdminUser, id, params, reauth, "/admin/staff", func(code int, key string) error {
+		return show(c, s, code, view.AdminStaff{Error: adminErrors[key]})
+	}); !ok {
+		return err
 	}
 	ctx, cancel := k.timeout(c)
 	defer cancel()

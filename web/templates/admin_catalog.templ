@@ -738,11 +738,25 @@ templ AdminMedia(p view.Page, m view.AdminMedia) {
 	}
 }
 
+// actionConfirmFields — при флаге admin_action_passkey_confirm поле кода заменяется
+// скрытым ответом ключа (скрипт passkey.js, ADR 0064); иначе — код TOTP.
+templ actionConfirmFields(passkey bool, csrf, action, targetType, targetID, params string) {
+	if passkey {
+		<input type="hidden" name="credential" value=""/>
+		<p class="meta" data-action-passkey-status role="status">Подтвердите действие ключом доступа. Если ключа нет — <a href="/admin/passkeys">добавьте его</a>.</p>
+	} else {
+		@codeField()
+	}
+}
+
 // AdminViewers — приглашения и аккаунты зрителей (ADR 0014).
 templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 	@adminShell("Зрители", m.Bar) {
 		<h1>Зрители</h1>
 		@adminNotice(m.Notice, m.Error)
+		if m.ActionPasskey {
+			<p class="meta">Блокировку и разблокировку зрителя нужно подтвердить ключом доступа, не кодом из приложения.</p>
+		}
 		if m.NewLink != "" {
 			<div class="admin-notice" role="status">
 				if m.NewSent {
@@ -812,15 +826,15 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 						<div class="meta">с <time>{ v.Created }</time> · активных сессий: { fmt.Sprint(v.Sessions) }</div>
 						<div class="job-actions">
 							if v.Disabled {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/enable", v.ID)) } class="admin-form reauth">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/enable", v.ID)) } class={ "admin-form", templ.KV("reauth", !m.ActionPasskey) } data-action-passkey?={ m.ActionPasskey } data-action="viewer.enable" data-target-type="viewer_user" data-target-id={ fmt.Sprint(v.ID) } data-params="{&quot;disabled&quot;:false}">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
-									@codeField()
+									@actionConfirmFields(m.ActionPasskey, m.Bar.CSRF, "viewer.enable", "viewer_user", fmt.Sprint(v.ID), "")
 									<button type="submit" class="btn btn-ghost">Разблокировать</button>
 								</form>
 							} else {
-								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/disable", v.ID)) } class="admin-form reauth">
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/viewers/%d/disable", v.ID)) } class={ "admin-form", templ.KV("reauth", !m.ActionPasskey) } data-action-passkey?={ m.ActionPasskey } data-action="viewer.disable" data-target-type="viewer_user" data-target-id={ fmt.Sprint(v.ID) } data-params="{&quot;disabled&quot;:true}">
 									<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
-									@codeField()
+									@actionConfirmFields(m.ActionPasskey, m.Bar.CSRF, "viewer.disable", "viewer_user", fmt.Sprint(v.ID), "")
 									<button type="submit" class="btn btn-danger">Заблокировать</button>
 								</form>
 							}
@@ -834,6 +848,9 @@ templ AdminViewersPage(p view.Page, m view.AdminViewers) {
 					</li>
 				}
 			</ol>
+		}
+		if m.ActionPasskey {
+			<script src={ view.PasskeyJS() } defer></script>
 		}
 	}
 }
@@ -1067,6 +1084,9 @@ templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 			<button type="submit" class="btn">Создать модератора</button>
 		</form>
 		<h2>Учётки</h2>
+		if m.ActionPasskey {
+			<p class="meta">Блокировку и разблокировку модератора нужно подтвердить ключом доступа, не кодом из приложения.</p>
+		}
 		<ol class="admin-list">
 			for _, it := range m.Items {
 				<li>
@@ -1087,17 +1107,27 @@ templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 					</div>
 					if it.RoleKey == "moderator" && !it.Self {
 						if !it.Disabled {
-							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/disable", it.ID)) } class="admin-form">
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/disable", it.ID)) } class="admin-form" data-action-passkey?={ m.ActionPasskey } data-action="staff.disable" data-target-type="admin_user" data-target-id={ fmt.Sprint(it.ID) } data-params="{&quot;disabled&quot;:true}">
 								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
-								<label for={ fmt.Sprintf("dis-%d", it.ID) }>Код из приложения</label>
-								<input id={ fmt.Sprintf("dis-%d", it.ID) } name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+								if !m.ActionPasskey {
+									<label for={ fmt.Sprintf("dis-%d", it.ID) }>Код из приложения</label>
+									<input id={ fmt.Sprintf("dis-%d", it.ID) } name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+								} else {
+									<input type="hidden" name="credential" value=""/>
+									<p class="meta" data-action-passkey-status role="status">Подтвердите действие ключом доступа. Если ключа нет — <a href="/admin/passkeys">добавьте его</a>.</p>
+								}
 								<button type="submit">Заблокировать модератора</button>
 							</form>
 						} else {
-							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/enable", it.ID)) } class="admin-form">
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/enable", it.ID)) } class="admin-form" data-action-passkey?={ m.ActionPasskey } data-action="staff.enable" data-target-type="admin_user" data-target-id={ fmt.Sprint(it.ID) } data-params="{&quot;disabled&quot;:false}">
 								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
-								<label for={ fmt.Sprintf("en-%d", it.ID) }>Код из приложения</label>
-								<input id={ fmt.Sprintf("en-%d", it.ID) } name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+								if !m.ActionPasskey {
+									<label for={ fmt.Sprintf("en-%d", it.ID) }>Код из приложения</label>
+									<input id={ fmt.Sprintf("en-%d", it.ID) } name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required/>
+								} else {
+									<input type="hidden" name="credential" value=""/>
+									<p class="meta" data-action-passkey-status role="status">Подтвердите действие ключом доступа. Если ключа нет — <a href="/admin/passkeys">добавьте его</a>.</p>
+								}
 								<button type="submit">Разблокировать модератора</button>
 							</form>
 						}
@@ -1105,5 +1135,8 @@ templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 				</li>
 			}
 		</ol>
+		if m.ActionPasskey {
+			<script src={ view.PasskeyJS() } defer></script>
+		}
 	}
 }

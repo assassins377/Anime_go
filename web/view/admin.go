@@ -300,6 +300,8 @@ type AdminStaff struct {
 	// NewUser, NewPassword — созданная учётка и начальный пароль: показываются один раз.
 	NewUser     string
 	NewPassword string
+	// ActionPasskey — подтверждение блокировки ключом, без кода TOTP (ADR 0064).
+	ActionPasskey bool
 }
 
 // AdminStaffRow — строка списка персонала.
