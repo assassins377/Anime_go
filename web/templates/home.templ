@@ -132,11 +132,16 @@ templ cards(cs []view.Card) {
 		for _, c := range cs {
 			<li class="card">
 				<a href={ templ.SafeURL(c.URL()) }>
-					<img src={ c.CoverURL } alt="" width="200" height="300" loading="lazy"/>
-					if c.Badge != "" {
-						<span class="badge">{ c.Badge }</span>
-					}
-					<span class="age" data-age={ c.AgeRating }>{ c.AgeRating }</span>
+					<span class="card-cover">
+						<img src={ c.CoverURL } alt="" width="200" height="300" loading="lazy"/>
+						if view.IsDemoSlug(c.Slug) {
+							<span class="badge badge-demo">{ msg(ctx, "badge.demo") }</span>
+						}
+						if c.Badge != "" {
+							<span class="badge">{ c.Badge }</span>
+						}
+						<span class="age" data-age={ c.AgeRating }>{ c.AgeRating }</span>
+					</span>
 					<strong class="card-title" title={ c.Title }>{ c.Title }</strong>
 					<small>
 						{ c.KindLabel } · { strconv.Itoa(c.Year) }

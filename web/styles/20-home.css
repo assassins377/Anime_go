@@ -141,7 +141,7 @@ a{color:inherit}
 .account-follow a{font-weight:600}
 
 .history-clear-title button{min-height:44px;margin-top:var(--space-2)}
-@media (max-width:720px){.title-page{grid-template-columns:1fr}.title-cover{max-width:240px}.episode-page{grid-template-columns:96px 1fr;gap:var(--space-4)}.episode-body h1{font-size:var(--fs-lg)}.title-progress{flex-direction:column;align-items:stretch}.title-continue,.title-clear-progress,.title-follow-btn{width:100%}}
+@media (max-width:720px){.title-page{grid-template-columns:1fr}.title-cover,.title-cover-wrap{max-width:240px}.episode-page{grid-template-columns:96px 1fr;gap:var(--space-4)}.episode-body h1{font-size:var(--fs-lg)}.title-progress{flex-direction:column;align-items:stretch}.title-continue,.title-clear-progress,.title-follow-btn{width:100%}}
 
 /* Телефон: вертикальные карточки 2:3 по две в ряд (макет), «Последние серии» — горизонтальная лента. */
 @media (max-width:480px){
@@ -187,3 +187,9 @@ img{max-width:100%}
 .favorites-remove-form button{width:100%;min-height:44px}
 .profile-favorites{margin-top:var(--space-6)}
 .profile-favorites h2{margin:0 0 var(--space-4)}
+
+/* Демо-карточки каталога (ADR 0072): плашка на обложке, заметна на узком экране. */
+.card-cover,.title-cover-wrap{position:relative;display:block}
+.card-cover img,.title-cover-wrap .title-cover{display:block;width:100%}
+.badge-demo{left:0;right:0;top:auto;bottom:0;text-align:center;border-radius:0 0 var(--radius-md) var(--radius-md);background:#8a1c1c;color:#fff;font-weight:700;letter-spacing:.04em;padding:6px 8px;min-height:28px}
+.demo-note{margin:var(--space-2) 0 var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);background:#8a1c1c;color:#fff;font-weight:650}

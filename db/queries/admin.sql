@@ -158,3 +158,7 @@ DELETE FROM admin_audit_log WHERE at < now() - make_interval(days => sqlc.arg(da
 UPDATE anime SET poster_key = sqlc.arg(new_key)::text, updated_at = now()
 WHERE poster_key = sqlc.arg(old_key)::text
 RETURNING id, slug;
+
+-- name: AdminListDemoAnime :many
+SELECT id, slug, title, year, status
+FROM anime WHERE slug LIKE 'demo-%' ORDER BY slug;
