@@ -105,6 +105,9 @@ func fullAdminDeps(d *Deps) {
 	d.AdminStaff = &fakeStaff{}
 	if f, err := flags.Load("../../config/flags.yaml"); err == nil {
 		d.Flags = f
+		if f.Enabled("episode_notifications") {
+			d.Follows = &fakeFollows{}
+		}
 	}
 	d.Articles = newFakeArticles()
 	d.AdminArticles = newFakeAdminArticles()
