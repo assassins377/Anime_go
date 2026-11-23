@@ -12,9 +12,17 @@ templ Anime(p view.Page, a view.AnimePage) {
 	@Layout(p) {
 		<nav class="crumbs" aria-label={ msg(ctx, "crumbs.aria") }><a href="/">{ msg(ctx, "nav.home") }</a> / <a href="/catalog">{ msg(ctx, "nav.catalog") }</a> / <span aria-current="page">{ a.Title }</span></nav>
 		<article class="title-page">
-			<img class="title-cover" src={ a.CoverURL } alt={ msg(ctx, "title.poster", a.Title) } width="240" height="360"/>
+			<div class="title-cover-wrap">
+				<img class="title-cover" src={ a.CoverURL } alt={ msg(ctx, "title.poster", a.Title) } width="240" height="360"/>
+				if view.IsDemoSlug(a.Slug) {
+					<span class="badge badge-demo">{ msg(ctx, "badge.demo") }</span>
+				}
+			</div>
 			<div class="title-body">
 				<h1>{ a.Title }</h1>
+				if view.IsDemoSlug(a.Slug) {
+					<p class="demo-note">{ msg(ctx, "badge.demo_note") }</p>
+				}
 				if len(a.AltTitles) > 0 {
 					<p class="alt-titles"><span>{ msg(ctx, "title.alt") }</span> { strings.Join(a.AltTitles, " · ") }</p>
 				}

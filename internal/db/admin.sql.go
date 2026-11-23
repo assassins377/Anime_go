@@ -483,6 +483,45 @@ func (q *Queries) AdminListAnime(ctx context.Context, arg AdminListAnimeParams) 
 	return items, nil
 }
 
+const adminListDemoAnime = `-- name: AdminListDemoAnime :many
+SELECT id, slug, title, year, status
+FROM anime WHERE slug LIKE 'demo-%' ORDER BY slug
+`
+
+type AdminListDemoAnimeRow struct {
+	ID     int64
+	Slug   string
+	Title  string
+	Year   int16
+	Status ContentStatus
+}
+
+func (q *Queries) AdminListDemoAnime(ctx context.Context) ([]AdminListDemoAnimeRow, error) {
+	rows, err := q.db.Query(ctx, adminListDemoAnime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminListDemoAnimeRow{}
+	for rows.Next() {
+		var i AdminListDemoAnimeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Title,
+			&i.Year,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminListEpisodes = `-- name: AdminListEpisodes :many
 SELECT id, number, title, title_en, status, published_at, updated_at
 FROM episodes WHERE anime_id = $1 ORDER BY number

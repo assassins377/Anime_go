@@ -629,3 +629,8 @@ type AppealForm struct {
 	Error      string
 	Notice     string
 }
+
+// IsDemoSlug — демонстрационная карточка каталога (ADR 0072, слаг с префиксом demo-).
+func IsDemoSlug(slug string) bool {
+	return strings.HasPrefix(slug, "demo-")
+}
