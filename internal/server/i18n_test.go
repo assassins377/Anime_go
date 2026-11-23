@@ -82,6 +82,7 @@ func TestLangPostSetsCookieAndSafeNext(t *testing.T) {
 	form := url.Values{"lang": {"en"}, "next": {"/catalog?year=2020"}}
 	r := Adult(httptest.NewRequest(http.MethodPost, "/lang", strings.NewReader(form.Encode())))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	rec := httptest.NewRecorder()
 	New(d).ServeHTTP(rec, r)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/catalog?year=2020" {
@@ -103,6 +104,7 @@ func TestLangPostSetsCookieAndSafeNext(t *testing.T) {
 	bad := url.Values{"lang": {"en"}, "next": {"https://evil.example/"}}
 	r = Adult(httptest.NewRequest(http.MethodPost, "/lang", strings.NewReader(bad.Encode())))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	rec = httptest.NewRecorder()
 	New(d).ServeHTTP(rec, r)
 	if rec.Header().Get("Location") != "/" {
@@ -112,6 +114,7 @@ func TestLangPostSetsCookieAndSafeNext(t *testing.T) {
 	age := url.Values{"lang": {"en"}, "next": {"/age?next=/catalog"}}
 	r = Adult(httptest.NewRequest(http.MethodPost, "/lang", strings.NewReader(age.Encode())))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	rec = httptest.NewRecorder()
 	New(d).ServeHTTP(rec, r)
 	if rec.Header().Get("Location") != "/age?next=/catalog" {
@@ -164,4 +167,67 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// Н8 (аудит 2026-11-23, ADR 0069): смена языка — только со своего сайта.
+func TestLangCSRFOrigin(t *testing.T) {
+	d := deps()
+	d.Flags = i18nOnFlags
+	d.BaseURL = "https://lainlinux.ru"
+	post := func(h map[string]string) *httptest.ResponseRecorder {
+		form := url.Values{"lang": {"en"}, "next": {"/catalog"}}
+		r := httptest.NewRequest(http.MethodPost, "https://lainlinux.ru/lang", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for k, v := range h {
+			r.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		New(d).ServeHTTP(rec, r)
+		return rec
+	}
+	hasLang := func(rec *httptest.ResponseRecorder) bool {
+		for _, ck := range rec.Result().Cookies() {
+			if ck.Name == i18n.CookieName {
+				return true
+			}
+		}
+		return false
+	}
+	for name, h := range map[string]map[string]string{
+		"fetch-metadata": {"Sec-Fetch-Site": "same-origin"},
+		"origin":         {"Origin": "https://lainlinux.ru"},
+		"referer":        {"Referer": "https://lainlinux.ru/catalog"},
+	} {
+		if rec := post(h); rec.Code != http.StatusSeeOther || !hasLang(rec) {
+			t.Errorf("%s: свой сайт должен пройти: %d", name, rec.Code)
+		}
+	}
+	for name, h := range map[string]map[string]string{
+		"cross-site":   {"Sec-Fetch-Site": "cross-site", "Origin": "https://lainlinux.ru"},
+		"same-site":    {"Sec-Fetch-Site": "same-site"},
+		"evil-origin":  {"Origin": "https://evil.example"},
+		"null-origin":  {"Origin": "null"},
+		"evil-referer": {"Referer": "https://evil.example/x"},
+		"no-headers":   {},
+	} {
+		if rec := post(h); rec.Code != http.StatusForbidden || hasLang(rec) {
+			t.Errorf("%s: ожидался 403 без cookie, получено %d", name, rec.Code)
+		}
+	}
+	// Межсайтовый GET: переход на next без смены языка.
+	r := httptest.NewRequest(http.MethodGet, "https://lainlinux.ru/lang?lang=en&next=/catalog", nil)
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec := httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/catalog" || hasLang(rec) {
+		t.Fatalf("cross-site GET: %d %s cookie=%v", rec.Code, rec.Header().Get("Location"), hasLang(rec))
+	}
+	// Переход по ссылке из адресной строки/закладки (Sec-Fetch-Site: none) по-прежнему работает.
+	r = httptest.NewRequest(http.MethodGet, "https://lainlinux.ru/lang?lang=en&next=/catalog", nil)
+	r.Header.Set("Sec-Fetch-Site", "none")
+	rec = httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	if rec.Code != http.StatusSeeOther || !hasLang(rec) {
+		t.Fatalf("GET none: %d cookie=%v", rec.Code, hasLang(rec))
+	}
 }

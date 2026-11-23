@@ -112,7 +112,7 @@ flags:
     default: true
     exception: docs/adr/0065-admin-action-passkey-confirm-flag-exception.md
     exception_until: "2027-02-11"
-    element: "Подтверждение блокировки и разблокировки пользователей в админке ключом доступа"
+    element: "Подтверждение блокировки и разблокировки пользователей в админке ключом доступа; удаление тайтла и эпизода модератором — только ключом (ADR 0069)"
   admin_role_management:
     level: L3
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0067.

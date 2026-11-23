@@ -90,31 +90,33 @@ type AdminEpisodeRow struct {
 
 // AdminAnimeForm — /admin/anime/new и /admin/anime/{id}.
 type AdminAnimeForm struct {
-	Bar        AdminBar
-	Notice     string
-	Error      string // общая ошибка (конфликт, неверный код подтверждения)
-	ID         int64  // 0 — новый тайтл
-	Slug       string
-	Title      string
-	TitleEn    string
-	AltTitles  string // по одному в строке
-	Synopsis   string
-	SynopsisEn string
-	Kind       string
-	Year       string
-	AgeRating  string
-	Release    string
-	Errors     map[string]string
-	Published  bool
-	PublicURL  string // адрес на сайте (для опубликованного)
-	Kinds      []Option
-	Ratings    []Option
-	Releases   []Option
-	Episodes   []AdminEpisodeRow
-	NewNumber  string // предлагаемый номер следующего эпизода
-	EpErrors   map[string]string
-	EpTitle    string
-	EpTitleEn  string
+	Bar AdminBar
+	// DeletePasskey — удаление подтверждается ключом, а не кодом (модератор, ADR 0069).
+	DeletePasskey bool
+	Notice        string
+	Error         string // общая ошибка (конфликт, неверный код подтверждения)
+	ID            int64  // 0 — новый тайтл
+	Slug          string
+	Title         string
+	TitleEn       string
+	AltTitles     string // по одному в строке
+	Synopsis      string
+	SynopsisEn    string
+	Kind          string
+	Year          string
+	AgeRating     string
+	Release       string
+	Errors        map[string]string
+	Published     bool
+	PublicURL     string // адрес на сайте (для опубликованного)
+	Kinds         []Option
+	Ratings       []Option
+	Releases      []Option
+	Episodes      []AdminEpisodeRow
+	NewNumber     string // предлагаемый номер следующего эпизода
+	EpErrors      map[string]string
+	EpTitle       string
+	EpTitleEn     string
 
 	// Этап 4 (ADR 0008).
 	PostersEnabled  bool
@@ -174,17 +176,19 @@ type AdminTerms struct {
 
 // AdminEpisodeForm — /admin/episodes/{id}.
 type AdminEpisodeForm struct {
-	Bar        AdminBar
-	Notice     string
-	Error      string
-	ID         int64
-	AnimeID    int64
-	AnimeTitle string
-	Number     string
-	Title      string
-	TitleEn    string
-	Errors     map[string]string
-	Published  bool
+	Bar AdminBar
+	// DeletePasskey — удаление подтверждается ключом, а не кодом (модератор, ADR 0069).
+	DeletePasskey bool
+	Notice        string
+	Error         string
+	ID            int64
+	AnimeID       int64
+	AnimeTitle    string
+	Number        string
+	Title         string
+	TitleEn       string
+	Errors        map[string]string
+	Published     bool
 	// Source — исходное видео (ADR 0011); MediaOn=false — блок не показывается.
 	MediaOn bool
 	Source  AdminSource
