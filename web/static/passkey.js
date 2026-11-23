@@ -149,4 +149,45 @@
     });
   }
 
+
+  // Подтверждение критического действия ключом (ADR 0064): параметры, assertion, POST той же формы.
+  var actionForms = document.querySelectorAll('form[data-action-passkey]');
+  if (actionForms.length) {
+    var msgs = {
+      no_passkey: 'Чтобы подтвердить это действие, добавьте ключ доступа на странице «Ключи доступа».',
+      throttled: 'Слишком много попыток. Попробуйте позже.',
+      invalid: 'Ключ доступа не подтверждён. Действие не выполнено.'
+    };
+    actionForms.forEach(function (form) {
+      var status = form.querySelector('[data-action-passkey-status]');
+      var submit = form.querySelector('button[type="submit"]');
+      form.addEventListener('submit', function (ev) {
+        if (form.elements.credential && form.elements.credential.value) return;
+        ev.preventDefault();
+        if (submit) submit.disabled = true;
+        if (status) status.textContent = 'Подтвердите действие на устройстве…';
+        var fields = {
+          _csrf: form.elements._csrf.value,
+          action: form.getAttribute('data-action') || '',
+          target_type: form.getAttribute('data-target-type') || '',
+          target_id: form.getAttribute('data-target-id') || '',
+          params: form.getAttribute('data-params') || ''
+        };
+        post('/admin/action-passkey/options', fields).then(function (r) {
+          if (r.status === 429) { var e = new Error('throttled'); e.status = 429; e.msg = msgs.throttled; throw e; }
+          if (r.json && r.json.error === 'no_passkey') { var e2 = new Error('no_passkey'); e2.msg = msgs.no_passkey; throw e2; }
+          if (!r.ok || !r.json.publicKey) throw new Error('options');
+          return navigator.credentials.get({ publicKey: requestOptions(r.json.publicKey) });
+        }).then(function (cred) {
+          if (!cred) throw new Error('cancel');
+          form.elements.credential.value = toJSON(cred);
+          form.submit();
+        }).catch(function (e) {
+          if (submit) submit.disabled = false;
+          if (status) status.textContent = (e && e.msg) || msgs.invalid;
+        });
+      });
+    });
+  }
+
 })();

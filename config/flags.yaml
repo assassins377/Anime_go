@@ -105,6 +105,13 @@ flags:
     exception: docs/adr/0063-admin-passkey-login-flag-exception.md
     exception_until: "2027-02-11"
     element: "Вход в админку по ключу доступа вместо пароля (затем TOTP)"
+  admin_action_passkey_confirm:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0065.
+    default: true
+    exception: docs/adr/0065-admin-action-passkey-confirm-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Подтверждение блокировки и разблокировки пользователей в админке ключом доступа"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

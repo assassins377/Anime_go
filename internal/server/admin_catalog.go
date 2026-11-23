@@ -142,6 +142,9 @@ var adminErrors = map[string]string{
 	"feedback_noemail":  "Ответ по почте недоступен: адрес для ответа не указан.",
 	"feedback_throttle": "Слишком много ответов. Попробуйте через 15 минут.",
 	"feedback_mail_off": "Отправка писем не настроена.",
+	"passkey":           actionPasskeyFailMsg,
+	"no_passkey":        actionNoPasskeyMsg,
+	"passkey_throttle":  loginThrottledMsg,
 }
 
 const reauthThrottledMsg = "Слишком много неверных кодов. Войдите заново."

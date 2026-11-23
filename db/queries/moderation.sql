@@ -257,8 +257,8 @@ FROM viewer_users WHERE id = $1;
 -- name: GetAdminUserForStaff :one
 SELECT id, username, role, disabled FROM admin_users WHERE id = $1;
 
--- name: SetAdminDisabledByID :execrows
-UPDATE admin_users SET disabled = $2 WHERE id = $1 AND role = 'moderator';
+-- name: SetAdminDisabledByID :one
+SELECT admin_set_moderator_disabled(sqlc.arg(id), sqlc.arg(disabled));
 
 -- name: RevokeAdminSessionsByID :execrows
 UPDATE admin_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;

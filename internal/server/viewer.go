@@ -758,6 +758,7 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 		for _, r := range vs {
 			m.Viewers = append(m.Viewers, view.AdminViewer{ID: r.ID, Email: r.Email, Nickname: r.Nickname, Created: fmtTime(r.CreatedAt.Time), Disabled: r.Disabled, Confirmed: r.EmailConfirmed, Sessions: r.ActiveSessions})
 		}
+		m.ActionPasskey = k.actionPasskeyOn()
 		return render(c, code, templates.AdminViewersPage(page("Зрители"), m))
 	}
 	e.GET("/admin/viewers", h(func(c *echo.Context, s auth.Session) error {
@@ -782,15 +783,21 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 		}
 		return show(c, s, http.StatusOK, view.AdminViewers{NewLink: inv.Link, NewSent: inv.Sent})
 	}), k.mw...)
-	// code — действие требует повторного кода TOTP (ADR 0021).
-	act := func(do func(ctx context.Context, a viewer.Actor, id int64) error, ok string, code bool) echo.HandlerFunc {
+	// confirm — если не nil, действие требует повторного TOTP или ключа (ADR 0021 / 0064).
+	act := func(do func(ctx context.Context, a viewer.Actor, id int64) error, ok string, confirm func(int64) (action, target string, params map[string]any)) echo.HandlerFunc {
 		return h(func(c *echo.Context, s auth.Session) error {
 			vid, err := id(c, "id")
 			if err != nil {
 				return err
 			}
-			if code {
-				if okc, err := reauth(c, "/admin/viewers"); !okc {
+			if confirm != nil {
+				action, typ, params := confirm(vid)
+				if okc, err := k.confirmCritical(c, action, typ, vid, params, reauth, "/admin/viewers", func(code int, key string) error {
+					if code == http.StatusTooManyRequests {
+						c.Response().Header().Set("Retry-After", "900")
+					}
+					return redirect(c, "/admin/viewers", "e", key)
+				}); !okc {
 					return err
 				}
 			}
@@ -806,17 +813,21 @@ func registerAdminViewers(e *echo.Echo, k *adminKit,
 			return redirect(c, "/admin/viewers", "ok", ok)
 		})
 	}
-	e.POST("/admin/viewers/invites/:id/revoke", act(av.RevokeInvite, "invite_revoked", false), k.mw...)
+	e.POST("/admin/viewers/invites/:id/revoke", act(av.RevokeInvite, "invite_revoked", nil), k.mw...)
 	e.POST("/admin/viewers/:id/disable", act(func(ctx context.Context, a viewer.Actor, id int64) error {
 		return av.SetDisabled(ctx, a, id, true)
-	}, "viewer_disabled", true), k.mw...)
+	}, "viewer_disabled", func(int64) (string, string, map[string]any) {
+		return auth.ActionViewerDisable, auth.TargetViewerUser, map[string]any{"disabled": true}
+	}), k.mw...)
 	e.POST("/admin/viewers/:id/enable", act(func(ctx context.Context, a viewer.Actor, id int64) error {
 		return av.SetDisabled(ctx, a, id, false)
-	}, "viewer_enabled", true), k.mw...)
+	}, "viewer_enabled", func(int64) (string, string, map[string]any) {
+		return auth.ActionViewerEnable, auth.TargetViewerUser, map[string]any{"disabled": false}
+	}), k.mw...)
 	e.POST("/admin/viewers/:id/sessions/revoke", act(func(ctx context.Context, a viewer.Actor, id int64) error {
 		_, err := av.RevokeSessions(ctx, a, id)
 		return err
-	}, "viewer_sessions", false), k.mw...)
+	}, "viewer_sessions", nil), k.mw...)
 	registerAdminProfiles(e, k, h, id, redirect, bar, page)
 }
 

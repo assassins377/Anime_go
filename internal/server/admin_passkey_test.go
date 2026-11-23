@@ -67,6 +67,30 @@ func (f *fakePasskeys) DiscoverLogin(_ context.Context, tok string, body []byte,
 	return "", auth.ErrInvalid
 }
 func (f *fakePasskeys) List(context.Context, string) ([]auth.Passkey, error) { return f.keys, nil }
+func (f *fakePasskeys) ConfirmOptions(_ context.Context, _, action, targetType string, targetID int64, _ map[string]any, _ auth.Actor) ([]byte, error) {
+	if !f.has {
+		return nil, auth.ErrNoPasskey
+	}
+	_ = action
+	_ = targetType
+	_ = targetID
+	return []byte(`{"publicKey":{"challenge":"Y29uZmlybQ"}}`), nil
+}
+func (f *fakePasskeys) Confirm(_ context.Context, _, action, targetType string, targetID int64, _ map[string]any, body []byte, _ auth.Actor) error {
+	_ = action
+	_ = targetType
+	_ = targetID
+	if !f.has {
+		return auth.ErrNoPasskey
+	}
+	if string(body) == "good" {
+		return nil
+	}
+	if string(body) == "throttle" {
+		return auth.ErrThrottled
+	}
+	return auth.ErrInvalid
+}
 func (f *fakePasskeys) Revoke(_ context.Context, tok, code string, id int64, _ auth.Actor) error {
 	if err := f.fa.Reauth(context.Background(), tok, code); err != nil {
 		return err

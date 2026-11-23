@@ -325,6 +325,7 @@ func registerAdmin(e *echo.Echo, vf view.Flags, d Deps) {
 	k.withMFA = func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc { return withSession(true, h) }
 	// Ключ доступа — альтернатива коду на этом же шаге (ADR 0023); TOTP остаётся.
 	registerPasskeyLogin(e, k)
+	registerActionPasskey(e, k, k.withMFA)
 	registerPasskeys(e, k, func(h func(c *echo.Context, s auth.Session) error) echo.HandlerFunc {
 		return withSession(false, func(c *echo.Context, s auth.Session) error {
 			if !s.HasTOTP {

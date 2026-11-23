@@ -28,7 +28,7 @@ var expectedAppPrivs = map[string]string{
 	"table:genres":                     "SELECT,INSERT,DELETE", // + UPDATE (name, name_en — 00032; slug неизменен)
 	"table:studios":                    "SELECT,INSERT,DELETE", // + UPDATE (name, name_en — 00032; slug неизменен)
 	"table:goose_db_version":           "",
-	"table:admin_users":                "SELECT",
+	"table:admin_users":                "SELECT",        // + UPDATE (disabled — 00039, staff.disable/enable)
 	"table:admin_sessions":             "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at) — по колонкам, см. TestAdminAuthAsAppRole
 	"table:login_throttle":             "SELECT,INSERT", // + UPDATE (window_start, failures)
 	"sequence:admin_users_id_seq":      "",
@@ -66,6 +66,7 @@ var expectedAppPrivs = map[string]string{
 	"table:admin_webauthn_credentials":           "SELECT,INSERT,DELETE",
 	"sequence:admin_webauthn_credentials_id_seq": "",
 	"table:admin_webauthn_challenges":            "SELECT,INSERT,DELETE",
+	"table:admin_webauthn_action_challenges":     "SELECT,INSERT,DELETE",
 	// Коды регистрации первого ключа (00023, ADR 0027): выдаёт только bin/admin; рантайм — проверка и UPDATE (used_at).
 	"table:admin_passkey_enrollments": "SELECT",
 	// Выключатель публикации в БД (00024, ADR 0028): меняет только владелец схемы (bin/admin publication).

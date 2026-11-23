@@ -85,6 +85,8 @@ type AdminViewers struct {
 	MailOn  bool
 	Invites []AdminInvite
 	Viewers []AdminViewer
+	// ActionPasskey — подтверждение блокировки ключом, без кода TOTP (ADR 0064).
+	ActionPasskey bool
 }
 
 // AdminInvite — строка списка приглашений.

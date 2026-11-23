@@ -1094,8 +1094,8 @@ func (q *Queries) RevokeViewerSanction(ctx context.Context, arg RevokeViewerSanc
 	return result.RowsAffected(), nil
 }
 
-const setAdminDisabledByID = `-- name: SetAdminDisabledByID :execrows
-UPDATE admin_users SET disabled = $2 WHERE id = $1 AND role = 'moderator'
+const setAdminDisabledByID = `-- name: SetAdminDisabledByID :one
+SELECT admin_set_moderator_disabled($1, $2)
 `
 
 type SetAdminDisabledByIDParams struct {
@@ -1104,11 +1104,10 @@ type SetAdminDisabledByIDParams struct {
 }
 
 func (q *Queries) SetAdminDisabledByID(ctx context.Context, arg SetAdminDisabledByIDParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setAdminDisabledByID, arg.ID, arg.Disabled)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	row := q.db.QueryRow(ctx, setAdminDisabledByID, arg.ID, arg.Disabled)
+	var admin_set_moderator_disabled int64
+	err := row.Scan(&admin_set_moderator_disabled)
+	return admin_set_moderator_disabled, err
 }
 
 const softDeleteOwnEpisodeComment = `-- name: SoftDeleteOwnEpisodeComment :execrows

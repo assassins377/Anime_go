@@ -27,6 +27,8 @@ type AdminPasskeys interface {
 	Revoke(ctx context.Context, tok, code string, id int64, a auth.Actor) error
 	DiscoverOptions(ctx context.Context, tok, ipKey string) (opts []byte, cookieTok string, err error)
 	DiscoverLogin(ctx context.Context, tok string, body []byte, ipKey string) (string, error)
+	ConfirmOptions(ctx context.Context, tok, action, targetType string, targetID int64, params map[string]any, a auth.Actor) ([]byte, error)
+	Confirm(ctx context.Context, tok, action, targetType string, targetID int64, params map[string]any, body []byte, a auth.Actor) error
 }
 
 const passkeyFailMsg = "Ключ доступа не подтверждён. Попробуйте ещё раз или введите код."
