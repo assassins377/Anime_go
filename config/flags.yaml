@@ -112,6 +112,13 @@ flags:
     exception: docs/adr/0065-admin-action-passkey-confirm-flag-exception.md
     exception_until: "2027-02-11"
     element: "Подтверждение блокировки и разблокировки пользователей в админке ключом доступа"
+  admin_role_management:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0067.
+    default: true
+    exception: docs/adr/0067-admin-role-management-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Назначение и снятие роли администратора в админке"
   articles:
     level: L4
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0035.

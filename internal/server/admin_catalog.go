@@ -73,6 +73,7 @@ func (k *adminKit) bar(c *echo.Context, s auth.Session, section string) view.Adm
 		ViewersOn: k.d.AdminViewers != nil && auth.Can(s.Role, auth.CapViewers), FeedbackOn: k.d.AdminFeedback != nil,
 		ArticlesOn: k.d.AdminArticles != nil && k.d.Flags.Enabled("articles") && auth.Can(s.Role, auth.CapArticles),
 		PasskeysOn: k.d.Passkeys != nil, StaffOn: k.d.AdminStaff != nil && auth.Can(s.Role, auth.CapStaff),
+		RolesOn:          k.d.AdminStaff != nil && k.d.Flags.Enabled("admin_role_management") && auth.Can(s.Role, auth.CapStaff),
 		CanApproveRights: auth.Can(s.Role, auth.CapRightsApprove), Moderator: s.Role == auth.RoleModerator,
 		ModerationOn:       k.d.Moderation != nil && k.d.Flags.Enabled("moderation") && auth.Can(s.Role, auth.CapModeration),
 		EpisodeCommentsOn:  k.d.Moderation != nil && k.d.Flags.Enabled("episode_comments") && auth.Can(s.Role, auth.CapModeration),
@@ -126,6 +127,8 @@ var adminNotices = map[string]string{
 	"sanction_issued": "Ограничение вынесено.", "sanction_revoked": "Ограничение снято.",
 	"appeal_approved": "Апелляция удовлетворена, ограничение снято.", "appeal_rejected": "Апелляция отклонена.",
 	"staff_disabled": "Модератор заблокирован, сессии завершены.", "staff_enabled": "Модератор разблокирован.",
+	"staff_granted": "Роль администратора назначена, сессии цели завершены.", "staff_revoked": "Роль администратора снята, назначена роль модератора, сессии цели завершены.",
+	"staff_granted_nomail": "Роль администратора назначена, сессии цели завершены, но письмо отправить не удалось.", "staff_revoked_nomail": "Роль администратора снята, сессии цели завершены, но письмо отправить не удалось.",
 	"passkey_added": "Ключ доступа добавлен.", "passkey_revoked": "Ключ доступа удалён.",
 }
 var adminErrors = map[string]string{
@@ -145,6 +148,12 @@ var adminErrors = map[string]string{
 	"passkey":           actionPasskeyFailMsg,
 	"no_passkey":        actionNoPasskeyMsg,
 	"passkey_throttle":  loginThrottledMsg,
+	"staff_self":        "Нельзя изменить свою роль.",
+	"staff_last_admin":  "Нельзя снять роль с последнего действующего администратора.",
+	"staff_disabled":    "Нельзя назначить администратора заблокированной учётке. Сначала разблокируйте её в разделе «Персонал».",
+	"staff_email":       "Укажите адрес электронной почты, чтобы уведомить сотрудника.",
+	"staff_mail_off":    "Отправка писем не настроена, роль не изменена.",
+	"staff_nochange":    "У этой учётки уже такая роль.",
 }
 
 const reauthThrottledMsg = "Слишком много неверных кодов. Войдите заново."

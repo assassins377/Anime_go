@@ -22,10 +22,12 @@ import (
 
 // Действия, которые подтверждаются ключом при флаге admin_action_passkey_confirm.
 const (
-	ActionStaffDisable  = "staff.disable"
-	ActionStaffEnable   = "staff.enable"
-	ActionViewerDisable = "viewer.disable"
-	ActionViewerEnable  = "viewer.enable"
+	ActionStaffDisable     = "staff.disable"
+	ActionStaffEnable      = "staff.enable"
+	ActionViewerDisable    = "viewer.disable"
+	ActionViewerEnable     = "viewer.enable"
+	ActionStaffGrantAdmin  = "staff.grant_admin"
+	ActionStaffRevokeAdmin = "staff.revoke_admin"
 
 	TargetAdminUser  = "admin_user"
 	TargetViewerUser = "viewer_user"
@@ -49,7 +51,7 @@ func deny(reason string, err error) error {
 
 func knownAction(action, targetType string) bool {
 	switch action {
-	case ActionStaffDisable, ActionStaffEnable:
+	case ActionStaffDisable, ActionStaffEnable, ActionStaffGrantAdmin, ActionStaffRevokeAdmin:
 		return targetType == TargetAdminUser
 	case ActionViewerDisable, ActionViewerEnable:
 		return targetType == TargetViewerUser

@@ -189,6 +189,23 @@ func (q *Queries) RevokeAdminEnrollments(ctx context.Context, userID int64) (int
 	return result.RowsAffected(), nil
 }
 
+const setStaffRole = `-- name: SetStaffRole :one
+SELECT admin_set_staff_role($1, $2, $3)
+`
+
+type SetStaffRoleParams struct {
+	ActorID int64
+	ID      int64
+	Role    string
+}
+
+func (q *Queries) SetStaffRole(ctx context.Context, arg SetStaffRoleParams) (string, error) {
+	row := q.db.QueryRow(ctx, setStaffRole, arg.ActorID, arg.ID, arg.Role)
+	var admin_set_staff_role string
+	err := row.Scan(&admin_set_staff_role)
+	return admin_set_staff_role, err
+}
+
 const useAdminEnrollment = `-- name: UseAdminEnrollment :one
 UPDATE admin_passkey_enrollments SET used_at = now()
 WHERE code_hash = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()

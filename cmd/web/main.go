@@ -184,6 +184,10 @@ func run() error {
 			k, from, outbox, addr, user, pass := cfg.MailConfig()
 			sender := mail.New(mail.Config{Kind: k, From: from, Outbox: outbox, Addr: addr, User: user, Password: pass})
 			deps.AdminFeedback = manage.Service{DB: pool, Mail: sender, ContactEmail: cfg.ContactEmail}
+			if st, ok := deps.AdminStaff.(manage.Service); ok {
+				st.Mail = sender
+				deps.AdminStaff = st
+			}
 			ms := moderation.Service{DB: pool}
 			muted := func(ctx context.Context, id int64) (bool, error) {
 				return ms.Has(ctx, id, moderation.KindComments)

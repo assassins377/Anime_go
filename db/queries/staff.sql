@@ -42,3 +42,6 @@ DELETE FROM admin_webauthn_challenges WHERE user_id = $1;
 -- CLI: роль и состояние учётки.
 -- name: GetAdminUserRole :one
 SELECT id, role, disabled, (totp_secret IS NOT NULL)::boolean AS totp FROM admin_users WHERE username = $1;
+
+-- name: SetStaffRole :one
+SELECT admin_set_staff_role(sqlc.arg(actor_id), sqlc.arg(id), sqlc.arg(role));

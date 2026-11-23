@@ -17,7 +17,9 @@ type AdminBar struct {
 	PasskeysOn bool
 	// StaffOn — пункт «Персонал» (только Admin, ADR 0027); CanApproveRights — кнопка «Подтвердить права»
 	// и состояние «подтверждено» в форме новой записи (только Admin); Moderator — роль сессии.
-	StaffOn          bool
+	StaffOn bool
+	// RolesOn — пункт «Роли»: назначение и снятие администратора (только Admin, ADR 0066).
+	RolesOn          bool
 	CanApproveRights bool
 	Moderator        bool
 	// ModerationOn — жалобы, санкции, апелляции и комментарии (CapModeration, ADR 0036).
@@ -315,6 +317,28 @@ type AdminStaffRow struct {
 	Created  string
 	TOTP     bool
 	Passkeys int
+}
+
+// AdminStaffRoles — /admin/staff/roles: назначение и снятие роли администратора (ADR 0066).
+type AdminStaffRoles struct {
+	Bar    AdminBar
+	Notice string
+	Error  string
+	Email  string // адрес уведомления, если форма не принята
+	Items  []AdminStaffRoleRow
+}
+
+// AdminStaffRoleRow — строка на странице ролей.
+type AdminStaffRoleRow struct {
+	ID        int64
+	Username  string
+	Role      string
+	RoleKey   string
+	Self      bool
+	Disabled  bool
+	LastAdmin bool // единственный действующий admin: снять нельзя
+	CanGrant  bool // действующий модератор, не вы
+	CanRevoke bool // admin, не вы, и не последний действующий
 }
 
 // AdminComments — очередь комментариев к сериям (/admin/episode-comments).

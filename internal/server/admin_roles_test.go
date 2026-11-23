@@ -55,12 +55,15 @@ func (f *fakeEnroll) EnrollComplete(ctx context.Context, code, name string, body
 type fakeStaff struct {
 	created []string
 	toggles []string
+	roles   []string
+	roleErr error
 }
 
 func (f *fakeStaff) Staff(context.Context) ([]manage.StaffMember, error) {
 	return []manage.StaffMember{
 		{ID: 1, Username: "owner", Role: auth.RoleAdmin},
 		{ID: 2, Username: "mod1", Role: auth.RoleModerator},
+		{ID: 3, Username: "admin2", Role: auth.RoleAdmin},
 	}, nil
 }
 func (f *fakeStaff) CreateModerator(_ context.Context, _ manage.Actor, u string) (int64, string, error) {
@@ -73,6 +76,13 @@ func (f *fakeStaff) SetModeratorDisabled(_ context.Context, _ manage.Actor, id i
 	} else {
 		f.toggles = append(f.toggles, "enable:"+strconv.FormatInt(id, 10))
 	}
+	return nil
+}
+func (f *fakeStaff) SetStaffRole(_ context.Context, _ manage.Actor, id int64, role, notify string) error {
+	if f.roleErr != nil {
+		return f.roleErr
+	}
+	f.roles = append(f.roles, role+":"+strconv.FormatInt(id, 10)+":"+notify)
 	return nil
 }
 

@@ -140,3 +140,9 @@
 /* Подтверждение действия ключом (ADR 0064): статус и кнопка удобны на 320–375px. */
 .admin-form[data-action-passkey] button{min-height:44px}
 .admin-form [data-action-passkey-status]{margin:var(--space-2) 0}
+
+/* Назначение роли администратора (ADR 0066): поле почты и кнопки удобны на 320–375px. */
+.admin-form[action*="grant-admin"] input[type="email"],
+.admin-form[action*="revoke-admin"] input[type="email"],
+.admin-form[action*="grant-admin"] button,
+.admin-form[action*="revoke-admin"] button{min-height:44px}
