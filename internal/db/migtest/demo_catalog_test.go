@@ -60,8 +60,8 @@ func TestDemoCatalogSeedAndPurge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created != 0 || updated != len(democatalog.Titles) {
-		t.Fatalf("повторный seed: created=%d updated=%d", created, updated)
+	if created != 0 || updated != len(democatalog.Titles) || len(items) != len(democatalog.Titles) {
+		t.Fatalf("повторный seed: created=%d updated=%d items=%d", created, updated, len(items))
 	}
 
 	q := db.New(app)
