@@ -66,9 +66,10 @@ flags:
     exception_until: "2027-02-11"
   episode_notifications:
     level: L3
-    # Выключен в production: владелец включает сам (docs/adr/0052-episode-notifications.md, ADR 0053).
-    # Пока current_level L1, включение потребует письменного исключения.
-    default: false
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0068.
+    default: true
+    exception: docs/adr/0068-episode-notifications-flag-exception.md
+    exception_until: "2027-02-11"
     element: "Письма о новых сериях: кнопка «Следить» на тайтле, очередь рассылки"
   public_profiles:
     level: L3
