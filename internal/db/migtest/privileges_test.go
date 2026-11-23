@@ -28,7 +28,7 @@ var expectedAppPrivs = map[string]string{
 	"table:genres":                     "SELECT,INSERT,DELETE", // + UPDATE (name, name_en — 00032; slug неизменен)
 	"table:studios":                    "SELECT,INSERT,DELETE", // + UPDATE (name, name_en — 00032; slug неизменен)
 	"table:goose_db_version":           "",
-	"table:admin_users":                "SELECT",        // + UPDATE (disabled — 00039, staff.disable/enable)
+	"table:admin_users":                "SELECT",        // disabled — admin_set_moderator_disabled (00039); role — admin_set_staff_role (00040)
 	"table:admin_sessions":             "SELECT,INSERT", // + UPDATE (last_seen_at, revoked_at) — по колонкам, см. TestAdminAuthAsAppRole
 	"table:login_throttle":             "SELECT,INSERT", // + UPDATE (window_start, failures)
 	"sequence:admin_users_id_seq":      "",

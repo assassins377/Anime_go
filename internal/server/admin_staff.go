@@ -20,6 +20,7 @@ type AdminStaff interface {
 	Staff(ctx context.Context) ([]manage.StaffMember, error)
 	CreateModerator(ctx context.Context, a manage.Actor, username string) (int64, string, error)
 	SetModeratorDisabled(ctx context.Context, a manage.Actor, id int64, disabled bool) error
+	SetStaffRole(ctx context.Context, a manage.Actor, id int64, role, notify string) error
 }
 
 var roleLabels = map[string]string{auth.RoleAdmin: "администратор", auth.RoleModerator: "модератор"}
@@ -86,6 +87,7 @@ func registerAdminStaff(e *echo.Echo, k *adminKit, h func(func(*echo.Context, au
 	e.POST("/admin/staff/:id/enable", h(func(c *echo.Context, s auth.Session) error {
 		return staffToggle(c, s, k, st, reauth, show, false)
 	}), k.mw...)
+	registerAdminRoleManagement(e, k, h, st)
 }
 
 func staffToggle(c *echo.Context, s auth.Session, k *adminKit, st AdminStaff,

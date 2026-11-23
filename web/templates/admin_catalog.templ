@@ -116,6 +116,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Персонал</a>
 						}
+						if b.RolesOn {
+							<a
+								href="/admin/staff/roles"
+								if b.Section == "staff-roles" {
+									aria-current="page"
+								}
+							>Роли</a>
+						}
 						if b.PasskeysOn {
 							<a
 								href="/admin/passkeys"
@@ -1065,6 +1073,9 @@ templ AdminPasskeysPage(p view.Page, m view.AdminPasskeys) {
 templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 	@adminShell("Персонал", m.Bar) {
 		<h1>Персонал</h1>
+		if m.Bar.RolesOn {
+			<p class="meta"><a href="/admin/staff/roles">Назначить или снять роль администратора</a></p>
+		}
 		@adminNotice(m.Notice, m.Error)
 		if m.NewPassword != "" {
 			<div class="admin-notice" role="status">
@@ -1138,5 +1149,62 @@ templ AdminStaffPage(p view.Page, m view.AdminStaff) {
 		if m.ActionPasskey {
 			<script src={ view.PasskeyJS() } defer></script>
 		}
+	}
+}
+
+// AdminStaffRolesPage — назначение и снятие роли администратора (ADR 0066): только Admin, подтверждение ключом.
+templ AdminStaffRolesPage(p view.Page, m view.AdminStaffRoles) {
+	@adminShell("Роли администраторов", m.Bar) {
+		<h1>Роли администраторов</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">Назначить роль администратора можно существующему модератору. Снятие роли возвращает роль модератора — это единственная не-админская роль персонала. Подтверждение — только ключом доступа, без кода из приложения. Если ключа нет — <a href="/admin/passkeys">добавьте его</a>.</p>
+		if len(m.Items) == 0 {
+			<p class="meta">Учёток пока нет.</p>
+		} else {
+			<ol class="admin-list">
+				for _, it := range m.Items {
+					<li>
+						<div class="job-main">
+							<strong>{ it.Username }</strong>
+							<span>{ it.Role }</span>
+							if it.Disabled {
+								<span>заблокирован</span>
+							}
+							if it.Self {
+								<span>это вы</span>
+							}
+						</div>
+						if it.CanGrant {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/grant-admin", it.ID)) } class="admin-form" data-action-passkey data-action="staff.grant_admin" data-target-type="admin_user" data-target-id={ fmt.Sprint(it.ID) } data-params="{&quot;role&quot;:&quot;admin&quot;}">
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<label for={ "grant-email-" + fmt.Sprint(it.ID) }>Почта для уведомления</label>
+								<input id={ "grant-email-" + fmt.Sprint(it.ID) } name="email" type="email" required autocomplete="off" value={ m.Email }/>
+								@actionConfirmFields(true, m.Bar.CSRF, "staff.grant_admin", "admin_user", fmt.Sprint(it.ID), "")
+								<button type="submit" class="btn">Назначить администратором</button>
+							</form>
+						}
+						if it.CanRevoke {
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/staff/%d/revoke-admin", it.ID)) } class="admin-form" data-action-passkey data-action="staff.revoke_admin" data-target-type="admin_user" data-target-id={ fmt.Sprint(it.ID) } data-params="{&quot;role&quot;:&quot;moderator&quot;}">
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<label for={ "revoke-email-" + fmt.Sprint(it.ID) }>Почта для уведомления</label>
+								<input id={ "revoke-email-" + fmt.Sprint(it.ID) } name="email" type="email" required autocomplete="off" value={ m.Email }/>
+								@actionConfirmFields(true, m.Bar.CSRF, "staff.revoke_admin", "admin_user", fmt.Sprint(it.ID), "")
+								<button type="submit" class="btn">Снять роль администратора</button>
+							</form>
+						}
+						if it.LastAdmin && !it.Self {
+							<p class="meta">Это последний действующий администратор, роль снять нельзя.</p>
+						}
+						if it.Self {
+							<p class="meta">Свою роль снять нельзя.</p>
+						}
+						if it.Disabled && it.RoleKey == "moderator" {
+							<p class="meta">Сначала разблокируйте учётку в разделе «Персонал».</p>
+						}
+					</li>
+				}
+			</ol>
+		}
+		<script src={ view.PasskeyJS() } defer></script>
 	}
 }

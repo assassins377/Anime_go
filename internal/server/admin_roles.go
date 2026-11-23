@@ -117,6 +117,9 @@ var adminRouteCaps = map[string]auth.Capability{
 	"POST /admin/staff":                  auth.CapStaff,
 	"POST /admin/staff/:id/disable":      auth.CapStaff,
 	"POST /admin/staff/:id/enable":       auth.CapStaff,
+	"GET /admin/staff/roles":             auth.CapStaff,
+	"POST /admin/staff/:id/grant-admin":  auth.CapStaff,
+	"POST /admin/staff/:id/revoke-admin": auth.CapStaff,
 	"POST /admin/action-passkey/options": auth.CapStaff,
 }
 

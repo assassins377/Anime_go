@@ -21,8 +21,12 @@ func (k *adminKit) actionPasskeyOn() bool {
 	return k.d.Flags.Enabled("admin_action_passkey_confirm")
 }
 
+func (k *adminKit) roleManagementOn() bool {
+	return k.d.Flags.Enabled("admin_role_management")
+}
+
 func registerActionPasskey(e *echo.Echo, k *adminKit, h func(func(*echo.Context, auth.Session) error) echo.HandlerFunc) {
-	if !k.actionPasskeyOn() || k.d.Passkeys == nil {
+	if k.d.Passkeys == nil || (!k.actionPasskeyOn() && !k.roleManagementOn()) {
 		return
 	}
 	pk := k.d.Passkeys
@@ -81,6 +85,41 @@ func (k *adminKit) confirmCritical(c *echo.Context, action, targetType string, t
 	if !k.actionPasskeyOn() {
 		return reauth(c, back)
 	}
+	if k.d.Passkeys == nil {
+		slog.Warn("admin action passkey refused", "reason", "no_passkey", "action", action)
+		return false, fail(http.StatusForbidden, "no_passkey")
+	}
+	ctx, cancel := k.timeout(c)
+	defer cancel()
+	cred := c.FormValue("credential")
+	var body []byte
+	if len(cred) <= auth.PasskeyBodyMax {
+		body = []byte(cred)
+	}
+	err := k.d.Passkeys.Confirm(ctx, k.token(c), action, targetType, targetID, params, body, auth.Actor{IP: ipKey(c.Request(), k.d.TrustLoopbackProxy)})
+	var denied auth.ActionConfirmDenied
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &denied) && denied.Reason == "no_passkey", errors.Is(err, auth.ErrNoPasskey):
+		slog.Warn("admin action passkey refused", "reason", "no_passkey", "action", action)
+		return false, fail(http.StatusForbidden, "no_passkey")
+	case errors.As(err, &denied) && errors.Is(denied, auth.ErrThrottled), errors.Is(err, auth.ErrThrottled):
+		slog.Warn("admin action passkey throttled", "action", action)
+		c.Response().Header().Set("Retry-After", "900")
+		return false, fail(http.StatusTooManyRequests, "passkey_throttle")
+	case errors.Is(err, auth.ErrNoSession), errors.Is(err, auth.ErrMFAState):
+		k.setCookie(c, "", -1)
+		return false, c.Redirect(http.StatusSeeOther, "/login")
+	case err != nil:
+		slog.Warn("admin action passkey refused", "reason", "invalid", "action", action)
+		return false, fail(http.StatusForbidden, "passkey")
+	}
+	return false, err
+}
+
+// confirmPasskeyOnly — подтверждение только ключом, без запасного TOTP (ADR 0066).
+func (k *adminKit) confirmPasskeyOnly(c *echo.Context, action, targetType string, targetID int64, params map[string]any, fail func(code int, key string) error) (bool, error) {
 	if k.d.Passkeys == nil {
 		slog.Warn("admin action passkey refused", "reason", "no_passkey", "action", action)
 		return false, fail(http.StatusForbidden, "no_passkey")
