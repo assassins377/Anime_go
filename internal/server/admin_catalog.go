@@ -230,8 +230,21 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		}
 		return false, err
 	}
+	// confirmDelete — удаление тайтла/эпизода: модератор при флаге — только ключ (ADR 0069), иначе повторный код.
+	confirmDelete := func(c *echo.Context, s auth.Session, action, targetType string, targetID int64, back string) (bool, error) {
+		if !k.deletePasskey(s) {
+			return reauth(c, back)
+		}
+		return k.confirmPasskeyOnly(c, action, targetType, targetID, map[string]any{}, func(code int, key string) error {
+			if code == http.StatusTooManyRequests {
+				c.Response().Header().Set("Retry-After", "900")
+			}
+			return redirect(c, back, "e", key)
+		})
+	}
 	animeForm := func(c *echo.Context, s auth.Session, f view.AdminAnimeForm) view.AdminAnimeForm {
 		f.Bar = bar(c, s, "anime")
+		f.DeletePasskey = k.deletePasskey(s)
 		f.Kinds = optionList(manage.Kinds, kindLabels)
 		f.Ratings = optionList(manage.AgeRatings, nil)
 		f.Releases = optionList(manage.ReleaseStatuses, releaseLabels)
@@ -448,7 +461,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		if err != nil {
 			return err
 		}
-		if ok, err := reauth(c, fmt.Sprintf("/admin/anime/%d", aid)); !ok {
+		if ok, err := confirmDelete(c, s, auth.ActionAnimeDelete, auth.TargetAnime, aid, fmt.Sprintf("/admin/anime/%d", aid)); !ok {
 			return err
 		}
 		ctx, cancel := k.timeout(c)
@@ -490,6 +503,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	episodeForm := func(c *echo.Context, s auth.Session, e db.AdminGetEpisodeRow) view.AdminEpisodeForm {
 		f := view.AdminEpisodeForm{Bar: bar(c, s, "anime"), Notice: adminNotices[c.QueryParam("ok")], Error: adminErrors[c.QueryParam("e")],
 			ID: e.ID, AnimeID: e.AnimeID, AnimeTitle: e.AnimeTitle, Number: strconv.Itoa(int(e.Number)), Title: e.Title, TitleEn: e.TitleEn, Published: e.Status == db.ContentStatusPublished}
+		f.DeletePasskey = k.deletePasskey(s)
 		if am := k.d.AdminMedia; am != nil {
 			ctx, cancel := k.timeout(c)
 			defer cancel()
@@ -575,7 +589,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		if err != nil {
 			return err
 		}
-		if ok, err := reauth(c, fmt.Sprintf("/admin/episodes/%d", eid)); !ok {
+		if ok, err := confirmDelete(c, s, auth.ActionEpisodeDelete, auth.TargetEpisode, eid, fmt.Sprintf("/admin/episodes/%d", eid)); !ok {
 			return err
 		}
 		ctx, cancel := k.timeout(c)

@@ -28,10 +28,21 @@ const (
 	ActionViewerEnable     = "viewer.enable"
 	ActionStaffGrantAdmin  = "staff.grant_admin"
 	ActionStaffRevokeAdmin = "staff.revoke_admin"
+	// Удаление тайтла и эпизода модератором (ADR 0069): только ключ, без запасного кода.
+	ActionAnimeDelete   = "anime.delete"
+	ActionEpisodeDelete = "episode.delete"
 
 	TargetAdminUser  = "admin_user"
 	TargetViewerUser = "viewer_user"
+	TargetAnime      = "anime"
+	TargetEpisode    = "episode"
 )
+
+// ModeratorAction — действия, которые модератор может подтверждать ключом (ADR 0069).
+// Остальные действия подтверждает только Admin (их маршруты и так только для Admin).
+func ModeratorAction(action string) bool {
+	return action == ActionAnimeDelete || action == ActionEpisodeDelete
+}
 
 // ActionConfirmDenied — отказ в подтверждении (журнал auth.action_passkey_denied, без секретов).
 type ActionConfirmDenied struct {
@@ -55,6 +66,10 @@ func knownAction(action, targetType string) bool {
 		return targetType == TargetAdminUser
 	case ActionViewerDisable, ActionViewerEnable:
 		return targetType == TargetViewerUser
+	case ActionAnimeDelete:
+		return targetType == TargetAnime
+	case ActionEpisodeDelete:
+		return targetType == TargetEpisode
 	}
 	return false
 }

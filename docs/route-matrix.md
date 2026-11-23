@@ -67,20 +67,20 @@
 | `/admin/staff/roles` | GET | сессия с MFA; только Admin; флаг `admin_role_management` (ADR 0066); страница назначения и снятия роли администратора. Модератору 403 | — | `admin_role_management`, `APP_ADMIN` | L3 | staging |
 | `/admin/staff/{id}/grant-admin` | POST | то же; CSRF; ключ доступа (действие `staff.grant_admin`, цель, `{"role":"admin"}`), без запасного TOTP; `moderator` → `admin`; письмо без секретов; журнал `staff.grant_admin` | да | `admin_role_management`, `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
 | `/admin/staff/{id}/revoke-admin` | POST | то же; ключ (`staff.revoke_admin`, `{"role":"moderator"}`); `admin` → `moderator`; нельзя себя и последнего действующего admin; письмо; журнал `staff.revoke_admin` | да | `admin_role_management`, `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
-| `/admin/action-passkey/options` | POST | сессия с MFA; только Admin; CSRF; флаг `admin_action_passkey_confirm` или `admin_role_management` и `APP_WEBAUTHN_*` (ADR 0064/0066); JSON-параметры WebAuthn (`no-store`) для подтверждения действия: одноразовый вызов на 3 мин, привязан к сессии, действию, цели и параметрам | да | `admin_action_passkey_confirm` или `admin_role_management`, `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
+| `/admin/action-passkey/options` | POST | сессия с MFA; Admin — все действия ADR 0064/0066, Moderator — только `anime.delete`/`episode.delete` при `admin_action_passkey_confirm` (ADR 0069), иначе 403; CSRF; флаг `admin_action_passkey_confirm` или `admin_role_management` и `APP_WEBAUTHN_*` (ADR 0064/0066); JSON-параметры WebAuthn (`no-store`) для подтверждения действия: одноразовый вызов на 3 мин, привязан к сессии, действию, цели и параметрам | да | `admin_action_passkey_confirm` или `admin_role_management`, `APP_ADMIN` + `APP_WEBAUTHN_*` | L3 | staging |
 | `/admin/anime/new` | GET | сессия с подтверждённым TOTP (ADR 0007) | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime` | POST | сессия с подтверждённым TOTP; создание черновика + запись в журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}` | GET | сессия с подтверждённым TOTP; при флаге `view_stats` — блок просмотров, `days` = 7, 30 или 90 (иначе 400), по умолчанию 30 | — | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}` | POST | сессия с подтверждённым TOTP; правка + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/publish` | POST | сессия с подтверждённым TOTP; публикация + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/unpublish` | POST | сессия с подтверждённым TOTP + повторный код TOTP; снятие + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/anime/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; удаление + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/anime/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP (Admin; Moderator при выключенном флаге) или только ключ доступа (Moderator при `admin_action_passkey_confirm`, ADR 0069); удаление + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/episodes` | POST | сессия с подтверждённым TOTP; новый эпизод + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/episodes/{id}` | GET | сессия с подтверждённым TOTP | — | `APP_ADMIN` | L2 | staging |
 | `/admin/episodes/{id}` | POST | сессия с подтверждённым TOTP; правка + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/episodes/{id}/publish` | POST | сессия с подтверждённым TOTP; публикация + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/episodes/{id}/unpublish` | POST | сессия с подтверждённым TOTP + повторный код TOTP; снятие + журнал | да | `APP_ADMIN` | L2 | staging |
-| `/admin/episodes/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP; удаление + журнал | да | `APP_ADMIN` | L2 | staging |
+| `/admin/episodes/{id}/delete` | POST | сессия с подтверждённым TOTP + повторный код TOTP (Admin; Moderator при выключенном флаге) или только ключ доступа (Moderator при `admin_action_passkey_confirm`, ADR 0069); удаление + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/terms` | POST | сессия с подтверждённым TOTP; жанры и студии тайтла + журнал (ADR 0008) | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/featured` | POST | сессия с подтверждённым TOTP; позиция в «Подборке» + журнал | да | `APP_ADMIN` | L2 | staging |
 | `/admin/anime/{id}/relations` | POST | сессия с подтверждённым TOTP; новая связь + журнал | да | `APP_ADMIN` | L2 | staging |
@@ -217,8 +217,8 @@
 | `/admin/appeals/{id}/approve` | POST | сессия с MFA; `CapModeration`; CSRF; удовлетворить и снять санкцию; модератор не решает свою; журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
 | `/admin/appeals/{id}/reject` | POST | сессия с MFA; `CapModeration`; CSRF; отклонить с заметкой; журнал | да | `APP_ADMIN`, `moderation` | L4 | staging |
 | `/top` | GET | все | — | `ratings` | L4 | скрыт |
-| `/lang` | GET | все (в т.ч. без возрастного cookie): ставит cookie `lang` (`ru`/`en`) и перенаправляет на локальный `next` (ADR 0038). Без флага `i18n_en` cookie не ставится, ответ всегда ведёт себя как русский. `noindex`, `no-store`, `Vary: Cookie`. Префикса `/en/` нет. | — | `i18n_en` | L4 | есть |
-| `/lang` | POST | то же, что GET `/lang` (форма переключателя языка). | — | `i18n_en` | L4 | есть |
+| `/lang` | GET | все (в т.ч. без возрастного cookie): ставит cookie `lang` (`ru`/`en`) и перенаправляет на локальный `next` (ADR 0038); явно межсайтовый запрос (`Sec-Fetch-Site: cross-site/same-site`) ничего не меняет, язык в аккаунте не пишется (ADR 0070). Без флага `i18n_en` cookie не ставится, ответ всегда ведёт себя как русский. `noindex`, `no-store`, `Vary: Cookie`. Префикса `/en/` нет. | — | `i18n_en` | L4 | есть |
+| `/lang` | POST | то же, что GET `/lang` (форма переключателя языка), но только со своего сайта: `Sec-Fetch-Site` → `Origin` → `Referer`, иначе 403 (ADR 0070); язык зрителя сохраняется в аккаунте. | — | `i18n_en` | L4 | есть |
 
 Статусы: `есть` — зарегистрирован; `staging` — L2, регистрируется только при `APP_ADMIN=true` (закрытый staging, ADR 0005; при включённом флаге `auth_ui` в шапке кнопка «Войти», иначе вход по прямой ссылке `/account/login`); `план` — L1, ещё не реализован; `скрыт` — уровень выше текущего или флаг выключен, регистрировать нельзя.
 

@@ -120,7 +120,7 @@ var adminRouteCaps = map[string]auth.Capability{
 	"GET /admin/staff/roles":             auth.CapStaff,
 	"POST /admin/staff/:id/grant-admin":  auth.CapStaff,
 	"POST /admin/staff/:id/revoke-admin": auth.CapStaff,
-	"POST /admin/action-passkey/options": auth.CapStaff,
+	"POST /admin/action-passkey/options": auth.CapContent, // модератор — только anime/episode.delete (ADR 0069), проверка в обработчике
 }
 
 // routeCap — право маршрута запроса; нет в таблице — CapStaff (только Admin).

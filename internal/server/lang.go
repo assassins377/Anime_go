@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -46,8 +47,56 @@ func addVaryCookie(c *echo.Context) {
 	h.Add("Vary", "Cookie")
 }
 
+// langOrigin — источник запроса смены языка (аудит 2026-11-23, Н8; ADR 0069).
+// CSRF-токен здесь не годится: переключатель стоит на публично кэшируемых гостевых страницах,
+// которые не несут Set-Cookie и токена. Поэтому — проверка происхождения:
+// Sec-Fetch-Site → Origin → Referer. POST без признаков своего сайта отклоняется (fail-closed);
+// GET меняет только cookie и не меняется, если он явно межсайтовый.
+type langSource int
+
+const (
+	langSame langSource = iota
+	langCross
+	langUnknown
+)
+
+func langOrigin(r *http.Request, baseURL string) langSource {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-origin", "none":
+		return langSame
+	case "same-site", "cross-site":
+		return langCross
+	}
+	base, _ := url.Parse(baseURL)
+	same := func(raw string) langSource {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			return langCross
+		}
+		if u.Host == r.Host || (base != nil && base.Host != "" && u.Scheme+"://"+u.Host == base.Scheme+"://"+base.Host) {
+			return langSame
+		}
+		return langCross
+	}
+	if o := r.Header.Get("Origin"); o != "" {
+		if o == "null" {
+			return langCross
+		}
+		return same(o)
+	}
+	if ref := r.Header.Get("Referer"); ref != "" {
+		return same(ref)
+	}
+	return langUnknown
+}
+
 func registerLang(e *echo.Echo, vf view.Flags, d Deps) {
 	h := func(c *echo.Context) error {
+		src := langOrigin(c.Request(), d.BaseURL)
+		post := c.Request().Method == http.MethodPost
+		if post && src != langSame {
+			return echo.NewHTTPError(http.StatusForbidden, "")
+		}
 		next := i18n.SafeNext(c.FormValue("next"))
 		if next == "/" {
 			if q := c.QueryParam("next"); q != "" {
@@ -58,11 +107,13 @@ func registerLang(e *echo.Echo, vf view.Flags, d Deps) {
 		if c.FormValue("lang") == "" {
 			lang = i18n.Parse(c.QueryParam("lang"))
 		}
-		if vf.I18nEN && (c.FormValue("lang") != "" || c.QueryParam("lang") != "") {
+		// Межсайтовый GET (ссылка или картинка с чужого сайта) ничего не меняет — только переход на next.
+		if vf.I18nEN && src != langCross && (c.FormValue("lang") != "" || c.QueryParam("lang") != "") {
 			c.SetCookie(i18n.Cookie(lang, d.SecureCookies))
+			// Язык в аккаунте зрителя меняется только формой (POST, проверенный источник).
 			if setter, ok := d.Viewers.(interface {
 				SetLocale(ctx context.Context, userID int64, lang string) error
-			}); ok {
+			}); ok && post {
 				if s, ok := viewerSession(c, d); ok {
 					ctx, cancel := context.WithTimeout(c.Request().Context(), d.QueryTimeout)
 					_ = setter.SetLocale(ctx, s.UserID, string(lang))

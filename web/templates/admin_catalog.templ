@@ -192,6 +192,22 @@ templ reauthForm(action, csrf, label string, danger bool) {
 	</form>
 }
 
+// deleteForm — удаление тайтла/эпизода: повторный код или (модератор, ADR 0069) только ключ доступа.
+// Скрипт ключа — статический passkey.js (CSP без встроенного JS); без WebAuthn форма уходит без ответа
+// ключа и сервер отказывает с понятным сообщением.
+templ deleteForm(action, csrf, label string, passkey bool, act, targetType string, id int64) {
+	if passkey {
+		<form method="post" action={ templ.SafeURL(action) } class="admin-form" data-action-passkey data-action={ act } data-target-type={ targetType } data-target-id={ fmt.Sprint(id) } data-params="{}">
+			<input type="hidden" name="_csrf" value={ csrf }/>
+			@actionConfirmFields(true, csrf, act, targetType, fmt.Sprint(id), "")
+			<button type="submit" class="btn btn-danger">{ label }</button>
+		</form>
+		<script src={ view.PasskeyJS() } defer></script>
+	} else {
+		@reauthForm(action, csrf, label, true)
+	}
+}
+
 // AdminAnimeList — /admin: список тайтлов с поиском.
 templ AdminAnimeList(p view.Page, l view.AdminAnimeList) {
 	@adminShell("Тайтлы", l.Bar) {
@@ -363,7 +379,7 @@ templ AdminAnimeForm(p view.Page, f view.AdminAnimeForm) {
 			<section class="admin-section admin-danger" aria-labelledby="del-h">
 				<h2 id="del-h">Удаление</h2>
 				<p class="meta">Тайтл удаляется вместе со всеми эпизодами и связями. Действие необратимо и попадает в журнал.</p>
-				@reauthForm(fmt.Sprintf("/admin/anime/%d/delete", f.ID), f.Bar.CSRF, "Удалить тайтл", true)
+				@deleteForm(fmt.Sprintf("/admin/anime/%d/delete", f.ID), f.Bar.CSRF, "Удалить тайтл", f.DeletePasskey, "anime.delete", "anime", f.ID)
 			</section>
 		}
 	}
@@ -422,7 +438,7 @@ templ AdminEpisodeForm(p view.Page, f view.AdminEpisodeForm) {
 		</section>
 		<section class="admin-section admin-danger" aria-labelledby="del-h">
 			<h2 id="del-h">Удаление</h2>
-			@reauthForm(fmt.Sprintf("/admin/episodes/%d/delete", f.ID), f.Bar.CSRF, "Удалить эпизод", true)
+			@deleteForm(fmt.Sprintf("/admin/episodes/%d/delete", f.ID), f.Bar.CSRF, "Удалить эпизод", f.DeletePasskey, "episode.delete", "episode", f.ID)
 		</section>
 	}
 }
