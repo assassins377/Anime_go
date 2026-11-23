@@ -14,3 +14,9 @@ func TestMediaUploadsKillSwitch(t *testing.T) {
 		t.Fatalf("ожидался отказ: %v", err)
 	}
 }
+
+func TestWebpSelftest(t *testing.T) {
+	if err := webpSelftest(); err != nil {
+		t.Fatal(err)
+	}
+}
