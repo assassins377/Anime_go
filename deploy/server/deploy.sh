@@ -18,7 +18,8 @@ cp scripts/backup.sh scripts/smoke.sh scripts/restore-test.sh scripts/update-geo
 cp -r scripts/db "$STAGE/scripts/"
 # RELEASE — коммит (с пометкой -dirty при незакоммиченных изменениях), попадает в манифест.
 { git rev-parse HEAD; git diff --quiet HEAD -- || echo dirty; } 2>/dev/null | paste -sd- > "$STAGE/RELEASE" || echo unknown > "$STAGE/RELEASE"
-tar czf "$STAGE/release.tgz" -C "$STAGE" bin web config docker-compose.yml scripts deploy RELEASE
+# Владелец в архиве — root:root (аудит 2026-11-23, Н5): иначе tar от root на сервере сохранил бы uid сборщика.
+tar czf "$STAGE/release.tgz" --owner=0 --group=0 --numeric-owner -C "$STAGE" bin web config docker-compose.yml scripts deploy RELEASE
 # Медленный канал рвёт соединение: докачка rsync --partial, до UPLOAD_TRIES попыток, затем сверка sha256.
 sum=$(sha256sum "$STAGE/release.tgz" | cut -d' ' -f1)
 ok=0
@@ -39,7 +40,7 @@ ssh "$HOST" "NO_ROLLBACK=${NO_ROLLBACK:-0} PUBLIC_URL=$PUBLIC_URL SMOKE_SKIP_TIT
 set -euo pipefail
 R=$(mktemp -d /tmp/goanime-release.XXXXXX)
 trap 'rm -rf "$R" /tmp/goanime-release.tgz' EXIT
-tar xzf /tmp/goanime-release.tgz -C "$R"
+tar xzf /tmp/goanime-release.tgz --no-same-owner -C "$R"
 bash "$R/deploy/server/install.sh" "$R"
 REMOTE
 # Снаружи с машины деплоя — только предупреждение: канал до сервера бывает медленным,
