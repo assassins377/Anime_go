@@ -126,8 +126,8 @@
 | `/account/login` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL (IP и адрес); один ответ для неизвестного адреса, неверного пароля, заблокированного и неподтверждённого (ADR 0018) | да | `APP_ADMIN` | L2 | staging |
 | `/account/logout` | POST | age gate, Origin/Fetch Metadata | да | `APP_ADMIN` | L2 | staging |
 | `/account/invite` | GET | ссылка из письма (вне age gate): `?t=` переносится в HttpOnly cookie на час, 303 `/account/register` | — | `APP_ADMIN` | L2 | staging |
-| `/account/register` | GET | age gate; приглашение из cookie или (флаг `open_registration`) открытая форма; иначе 404 | — | `APP_ADMIN` | L2 | staging |
-| `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение или открытая регистрация (флаг); согласие 18+; открытая — 303 `/account/login?ok=checkmail` без cookie сессии во всех исходах (нет перечисления адресов, ADR 0018) | да | `APP_ADMIN` | L2 | staging |
+| `/account/register` | GET | age gate; приглашение из cookie или (флаг `open_registration`) открытая форма; иначе 404; флаг включён до приёмки L3 по исключению ADR 0075 | — | `APP_ADMIN` | L2 | staging |
+| `/account/register` | POST | age gate, Origin/Fetch Metadata, лимит в PostgreSQL; приглашение или открытая регистрация (флаг); согласие 18+; открытая — 303 `/account/login?ok=checkmail` без cookie сессии во всех исходах (нет перечисления адресов, ADR 0018); флаг включён до приёмки L3 по исключению ADR 0075 | да | `APP_ADMIN` | L2 | staging |
 | `/account/confirm` | GET | ссылка из письма (вне age gate): `?t=` → cookie, 303 `/account/email/confirm` (ADR 0018) | — | `APP_ADMIN` | L3 | staging |
 | `/account/email/confirm` | GET | age gate; страница с кнопкой «Подтвердить адрес» (ничего не меняет); недействительная ссылка — 404 | — | `APP_ADMIN` | L3 | staging |
 | `/account/email/confirm` | POST | age gate, Origin/Fetch Metadata, CSRF; подтверждение из cookie, прежние сессии отозваны, новая сессия, 303 `/account?ok=confirmed`; иначе 404 | да | `APP_ADMIN` | L3 | staging |
