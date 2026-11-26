@@ -16,10 +16,12 @@ Environment=APP_BACKUP_STATUS_FILE=/var/lib/goanime/backup.prom
 Environment=MEDIA_DIR=/opt/anime_go/media
 Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
 Environment=APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars
+# Шифротекст и сверка off-site — на диск в backups/.tmp, не в PrivateTmp (/tmp на srv177 — tmpfs ~445 МБ).
+Environment=BACKUP_TMPDIR=/opt/anime_go/backups/.tmp
 ExecStart=/bin/bash /opt/anime_go/scripts/backup.sh /opt/anime_go/backups
 Nice=10
 IOSchedulingClass=idle
-# Каталог копий и файл состояния метрик (пишет backup.sh).
+# Каталог копий (включая .tmp) и файл состояния метрик (пишет backup.sh).
 ReadWritePaths=/opt/anime_go/backups /var/lib/goanime /var/lib/node_exporter/textfile
 NoNewPrivileges=true
 PrivateTmp=true
