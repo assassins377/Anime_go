@@ -33,6 +33,7 @@ case "$sql" in
 esac
 case "$sql" in
   *poster_key*) printf '%s\n' ${FAKE_POSTER_KEYS:-};;
+  *anime_frames*) printf '%s\n' ${FAKE_FRAME_KEYS:-};;
   *media_sources*) printf '%s\n' "${FAKE_MEDIA_KEYS:-}" | tr ';' '\n';;
   *pg_tables*) if [ "${db#goanime_restore_test}" != "$db" ]; then printf '%s\n' ${FAKE_RESTORED_TABLES:-$FAKE_TABLES}; else printf '%s\n' $FAKE_TABLES; fi;;
   *md5*) if [ "${db#goanime_restore_test}" != "$db" ] && [ -n "${FAKE_SIG_DIFF:-}" ]; then echo "5 bbb"; else echo "5 aaa"; fi;;
@@ -334,6 +335,217 @@ func TestRestoreTestMedia(t *testing.T) {
 		e := newRestoreEnv(t)
 		if code, out := e.run(t, "FAKE_MEDIA_KEYS="+keys); code == 0 || !strings.Contains(out, "копия неполная") {
 			t.Fatalf("%d\n%s", code, out)
+		}
+	})
+}
+
+// leftoverRestoreStaging — подкаталоги/файлы текущего запуска в каталоге staging.
+func leftoverRestoreStaging(t *testing.T, tmpdir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(tmpdir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		t.Fatal(err)
+	}
+	var left []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, "goanime-restore") || strings.HasPrefix(name, "goanime-web-restore") {
+			left = append(left, name)
+		}
+	}
+	return left
+}
+
+func assertRestoreTmpdir(t *testing.T, dir string, out string) {
+	t.Helper()
+	fi, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf(".tmp не создан: %v\n%s", err, out)
+	}
+	if !fi.IsDir() {
+		t.Fatal(".tmp не каталог")
+	}
+	if fi.Mode().Perm() != 0o700 {
+		t.Fatalf("права .tmp %v, нужны 0700", fi.Mode().Perm())
+	}
+	if left := leftoverRestoreStaging(t, dir); len(left) != 0 {
+		t.Fatalf("после выхода остался staging: %v", left)
+	}
+}
+
+// TestRestoreTestTmpdirOffTmp — регрессия: крупные временные пути не на /tmp.
+func TestRestoreTestTmpdirOffTmp(t *testing.T) {
+	src, err := os.ReadFile("../../scripts/restore-test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	if regexp.MustCompile(`mktemp(\s+-[^\n]+)?\s+/tmp/`).Match(src) {
+		t.Fatal("scripts/restore-test.sh снова вызывает mktemp под /tmp")
+	}
+	if strings.Contains(s, `>"/tmp/goanime-restore-`) || strings.Contains(s, `/tmp/goanime-restore-media-`) {
+		t.Fatal("scripts/restore-test.sh снова пишет крупные временные файлы в /tmp")
+	}
+	for _, want := range []string{"RESTORE_TMPDIR", "BACKUP_TMPDIR", `backups/.tmp`, "chmod 700"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("нет %q", want)
+		}
+	}
+}
+
+// TestRestoreTestTmpdirExistingBackup — с аргументом-дампом staging по умолчанию
+// <каталог дампа>/.tmp (0700); распаковка media не в /tmp; после успеха подкаталоги
+// запуска удалены, sentinel в .tmp на месте (ротация/уборка .tmp не трогают).
+func TestRestoreTestTmpdirExistingBackup(t *testing.T) {
+	e := newRestoreEnv(t)
+	const src, hk = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+	m := filepath.Join(e.dir, "m")
+	write(t, filepath.Join(m, "sources", src), "video")
+	write(t, filepath.Join(m, "hls", hk, "master.m3u8"), "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n480p/index.m3u8\n")
+	write(t, filepath.Join(m, "hls", hk, "480p/index.m3u8"), "#EXTM3U\n#EXT-X-MAP:URI=\"init_0.mp4\"\n#EXTINF:6.0,\nseg_00000.m4s\n#EXT-X-ENDLIST\n")
+	write(t, filepath.Join(m, "hls", hk, "480p/init_0.mp4"), "init")
+	write(t, filepath.Join(m, "hls", hk, "480p/seg_00000.m4s"), "seg")
+	out, err := exec.Command("bash", "-c", "cd "+m+" && find hls sources -type f | sort | xargs sha256sum > ../x.media.sha256sums && tar -cf ../x.media.tar hls sources && cd .. && sha256sum x.media.tar x.media.sha256sums > x.media.tar.sha256").CombinedOutput()
+	if err != nil {
+		t.Fatal(string(out))
+	}
+	tmpdir := filepath.Join(e.dir, ".tmp")
+	sentinel := filepath.Join(tmpdir, "sentinel")
+	write(t, sentinel, "must-keep")
+	code, stdout := e.run(t, "FAKE_MEDIA_KEYS=s "+src+";h "+hk)
+	if code != 0 || !strings.Contains(stdout, "контрольные суммы OK") {
+		t.Fatalf("%d\n%s", code, stdout)
+	}
+	assertRestoreTmpdir(t, tmpdir, stdout)
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("уборка удалила sentinel в .tmp: %v", err)
+	}
+}
+
+// TestRestoreTestTmpdirCleanupOnFail — при сбое после распаковки media staging
+// удаляется, .tmp и чужие файлы в нём остаются.
+func TestRestoreTestTmpdirCleanupOnFail(t *testing.T) {
+	e := newRestoreEnv(t)
+	const src = "0123456789abcdef0123456789abcdef"
+	m := filepath.Join(e.dir, "m")
+	write(t, filepath.Join(m, "sources", src), "video")
+	out, err := exec.Command("bash", "-c", "cd "+m+" && find sources -type f | sort | xargs sha256sum > ../x.media.sha256sums && tar -cf ../x.media.tar sources && cd .. && sha256sum x.media.tar x.media.sha256sums > x.media.tar.sha256").CombinedOutput()
+	if err != nil {
+		t.Fatal(string(out))
+	}
+	// Опись не совпадёт с файлом — сбой после создания MEDIA_TMP.
+	out, err = exec.Command("bash", "-c", "cd "+e.dir+" && sed 's/^[0-9a-f]*/0000000000000000000000000000000000000000000000000000000000000000/' x.media.sha256sums > x.media.sha256sums.new && mv x.media.sha256sums.new x.media.sha256sums && sha256sum x.media.tar x.media.sha256sums > x.media.tar.sha256").CombinedOutput()
+	if err != nil {
+		t.Fatal(string(out))
+	}
+	tmpdir := filepath.Join(e.dir, ".tmp")
+	sentinel := filepath.Join(tmpdir, "sentinel")
+	write(t, sentinel, "must-keep")
+	code, stdout := e.run(t, "FAKE_MEDIA_KEYS=s "+src)
+	if code == 0 || !strings.Contains(stdout, "контрольные суммы различаются") {
+		t.Fatalf("ожидали провал сверки: %d\n%s", code, stdout)
+	}
+	assertRestoreTmpdir(t, tmpdir, stdout)
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("уборка при сбое удалила sentinel в .tmp: %v", err)
+	}
+	if e.tempDBExists() {
+		t.Fatal("временная БД осталась")
+	}
+}
+
+// TestRestoreTestTmpdirEnv — RESTORE_TMPDIR важнее каталога дампа; BACKUP_TMPDIR
+// используется, если RESTORE_TMPDIR не задан.
+func TestRestoreTestTmpdirEnv(t *testing.T) {
+	t.Run("RESTORE_TMPDIR", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		stage := filepath.Join(e.dir, "custom-restore")
+		code, out := e.run(t, "RESTORE_TMPDIR="+stage, "BACKUP_TMPDIR="+filepath.Join(e.dir, "ignored-backup"))
+		if code != 0 {
+			t.Fatalf("%d\n%s", code, out)
+		}
+		assertRestoreTmpdir(t, stage, out)
+		if _, err := os.Stat(filepath.Join(e.dir, ".tmp")); !os.IsNotExist(err) {
+			t.Fatalf("при RESTORE_TMPDIR не должны писать в <дамп>/.tmp: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(e.dir, "ignored-backup")); !os.IsNotExist(err) {
+			t.Fatalf("RESTORE_TMPDIR должен быть важнее BACKUP_TMPDIR: %v", err)
+		}
+	})
+	t.Run("BACKUP_TMPDIR", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		stage := filepath.Join(e.dir, "custom-backup")
+		code, out := e.run(t, "BACKUP_TMPDIR="+stage)
+		if code != 0 {
+			t.Fatalf("%d\n%s", code, out)
+		}
+		assertRestoreTmpdir(t, stage, out)
+		if _, err := os.Stat(filepath.Join(e.dir, ".tmp")); !os.IsNotExist(err) {
+			t.Fatalf("при BACKUP_TMPDIR не должны писать в <дамп>/.tmp: %v", err)
+		}
+	})
+}
+
+// TestRestoreTestFrames — архив кадров рядом с дампом (ADR 0073): для каждого key
+// есть <key>.webp и <key>-thumb.webp; повреждённый архив или его отсутствие при
+// ключах в БД — ошибка.
+func TestRestoreTestFrames(t *testing.T) {
+	k1, k2 := strings.Repeat("c", 32), strings.Repeat("d", 32)
+	mk := func(t *testing.T, e restoreEnv, keys ...string) {
+		t.Helper()
+		fd := filepath.Join(e.dir, "f")
+		for _, k := range keys {
+			write(t, filepath.Join(fd, k+".webp"), "frame")
+			write(t, filepath.Join(fd, k+"-thumb.webp"), "thumb")
+		}
+		out, err := exec.Command("bash", "-c", "cd "+e.dir+" && tar -czf x.frames.tar.gz -C f . && sha256sum x.frames.tar.gz > x.frames.tar.gz.sha256").CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out))
+		}
+	}
+	t.Run("архива нет, а ключи есть", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		if code, out := e.run(t, "FAKE_FRAME_KEYS="+k1); code != 1 || !strings.Contains(out, "копия неполная") {
+			t.Fatalf("без архива: %d\n%s", code, out)
+		}
+	})
+	t.Run("полный архив", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		mk(t, e, k1)
+		if code, out := e.run(t, "FAKE_FRAME_KEYS="+k1); code != 0 || !strings.Contains(out, "кадры: в БД 1, файлов в архиве 2 OK") {
+			t.Fatalf("архив: %d\n%s", code, out)
+		}
+	})
+	t.Run("нет превью", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		fd := filepath.Join(e.dir, "f")
+		write(t, filepath.Join(fd, k1+".webp"), "frame")
+		out, err := exec.Command("bash", "-c", "cd "+e.dir+" && tar -czf x.frames.tar.gz -C f . && sha256sum x.frames.tar.gz > x.frames.tar.gz.sha256").CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out))
+		}
+		if code, stdout := e.run(t, "FAKE_FRAME_KEYS="+k1); code != 1 || !strings.Contains(stdout, "кадр "+k1+"-thumb нет в архиве") {
+			t.Fatalf("нет превью: %d\n%s", code, stdout)
+		}
+	})
+	t.Run("нет файла", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		mk(t, e, k1)
+		if code, out := e.run(t, "FAKE_FRAME_KEYS="+k1+" "+k2); code != 1 || !strings.Contains(out, "кадр "+k2+" нет в архиве") {
+			t.Fatalf("нет файла: %d\n%s", code, out)
+		}
+	})
+	t.Run("повреждённый архив", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		mk(t, e, k1)
+		if err := os.WriteFile(filepath.Join(e.dir, "x.frames.tar.gz"), []byte("broken"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := e.run(t, "FAKE_FRAME_KEYS="+k1); code != 1 {
+			t.Fatalf("повреждён: %d\n%s", code, out)
 		}
 	})
 }

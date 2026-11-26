@@ -11,10 +11,16 @@
 #   без аргумента — свежая копия во временный каталог (удаляется после проверки);
 #   с аргументом — проверяется указанный файл (не удаляется).
 # Окружение: RESTORE_SMOKE=0 — без smoke; RESTORE_TEST_FAIL_AT=restore — намеренный сбой после
-# создания временной БД (проверка уборки). Процесс smoke, бинарник и временный дамп удаляются
-# при любом выходе (EXIT/INT/TERM/ERR), уборка идемпотентна. Удаляется только БД, созданная
-# этим процессом (CREATED=1 после успешного CREATE); чужую или существующую БД скрипт не трогает:
-# CREATE без предварительного DROP падает, если имя занято. Параллельные запуски не пересекаются.
+# создания временной БД (проверка уборки). RESTORE_TMPDIR (иначе BACKUP_TMPDIR) — каталог для
+# крупных временных файлов (распаковка media.tar, временная копия без аргумента, бинарник smoke):
+# с аргументом по умолчанию <каталог дампа>/.tmp, без аргумента — <репозиторий>/backups/.tmp
+# (на srv177: /opt/anime_go/backups/.tmp). Права 0700; не /tmp (на srv177 это tmpfs ~445 МБ,
+# а media.tar уже ~340 МБ). Подкаталоги запуска удаляются при выходе, сам .tmp и чужие файлы
+# в нём не трогаются (ротация бэкапа .tmp тоже не трогает). Процесс smoke, бинарник и временный
+# дамп удаляются при любом выходе (EXIT/INT/TERM/ERR), уборка идемпотентна. Удаляется только БД,
+# созданная этим процессом (CREATED=1 после успешного CREATE); чужую или существующую БД скрипт
+# не трогает: CREATE без предварительного DROP падает, если имя занято. Параллельные запуски
+# не пересекаются.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
@@ -22,7 +28,7 @@ T="goanime_restore_test_$(date -u +%Y%m%dt%H%M%Sz)_$$_$(od -An -N4 -tx1 /dev/ura
 [[ "$T" =~ ^[a-z0-9_]{1,63}$ ]] || { echo "restore-test: недопустимое имя БД $T" >&2; exit 1; }
 CREATED=0
 PSQL=(docker compose exec -T db psql -U "$POSTGRES_USER" -X -q -v ON_ERROR_STOP=1)
-TMPD="" pid="" WEB_TMP="" MEDIA_TMP="" cleaned=0
+TMPD="" pid="" WEB_TMP="" WEB_LOG="" MEDIA_TMP="" STAGE="" cleaned=0
 cleanup() {
   [ "$cleaned" = 1 ] && return 0
   cleaned=1
@@ -33,6 +39,7 @@ cleanup() {
       echo "restore-test: ВНИМАНИЕ: не удалось удалить $T" >&2
   fi
   if [ -n "$WEB_TMP" ]; then rm -f -- "$WEB_TMP" || true; fi
+  if [ -n "$WEB_LOG" ]; then rm -f -- "$WEB_LOG" || true; fi
   if [ -n "$MEDIA_TMP" ]; then rm -rf -- "$MEDIA_TMP" || true; fi
   if [ -n "$TMPD" ]; then rm -rf -- "$TMPD" || true; fi
   return 0
@@ -42,8 +49,30 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 1' ERR  # уборка — в обработчике EXIT
 
-if [ $# -ge 1 ]; then F=$1; else
-  TMPD=$(mktemp -d /tmp/goanime-restore-XXXXXX)
+# Крупные временные каталоги — на диск, не в /tmp (на srv177 /tmp — tmpfs ~445 МБ).
+# RESTORE_TMPDIR, иначе BACKUP_TMPDIR, иначе <каталог дампа>/.tmp или <репозиторий>/backups/.tmp.
+restore_stage_root() {
+  local root
+  if [ -n "${RESTORE_TMPDIR:-}" ]; then
+    root=$RESTORE_TMPDIR
+  elif [ -n "${BACKUP_TMPDIR:-}" ]; then
+    root=$BACKUP_TMPDIR
+  elif [ -n "${1:-}" ]; then
+    root="$(cd "$(dirname "$1")" && pwd)/.tmp"
+  else
+    root="$(pwd)/backups/.tmp"
+  fi
+  mkdir -p "$root"
+  chmod 700 "$root"
+  (cd "$root" && pwd)
+}
+
+if [ $# -ge 1 ]; then
+  F=$1
+  STAGE=$(restore_stage_root "$F")
+else
+  STAGE=$(restore_stage_root)
+  TMPD=$(mktemp -d "$STAGE/goanime-restore-XXXXXX")
   # Временная копия — не настоящий бэкап: состояние для метрик (ADR 0028) пишется во временный каталог.
   BACKUP_STATUS_FILE="$TMPD/goanime_backup.prom" BACKUP_KEEP=0 scripts/backup.sh "$TMPD" >/dev/null
   F=$(ls -1 "$TMPD"/goanime-*.dump)
@@ -129,7 +158,7 @@ MA="${F%.dump}.media.tar"
 mapfile -t MKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT 's ' || storage_key FROM media_sources UNION ALL SELECT 'h ' || hls_key FROM media_sources WHERE hls_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)
 if [ -f "$MA" ]; then
   if ( cd "$(dirname "$MA")" && sha256sum -c "$(basename "$MA").sha256" ); then
-    MEDIA_TMP=$(mktemp -d /tmp/goanime-restore-media-XXXXXX)
+    MEDIA_TMP=$(mktemp -d "$STAGE/goanime-restore-media-XXXXXX")
     tar -xf "$MA" -C "$MEDIA_TMP"
     MS="$(cd "$(dirname "$MA")" && pwd)/$(basename "${F%.dump}").media.sha256sums"
     if ( cd "$MEDIA_TMP" && sha256sum -c --quiet "$MS" ); then
@@ -169,13 +198,14 @@ if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
   [ -n "$PORT" ] || { echo "restore-test: нет свободного порта для smoke" >&2; exit 1; }
   RESTORE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:${POSTGRES_PORT:-5433}/$T?sslmode=disable"
   if command -v go >/dev/null 2>&1; then
-    WEB_TMP=$(mktemp /tmp/goanime-web-restore-XXXXXX); go build -o "$WEB_TMP" ./cmd/web; WEB=$WEB_TMP
+    WEB_TMP=$(mktemp "$STAGE/goanime-web-restore-XXXXXX"); go build -o "$WEB_TMP" ./cmd/web; WEB=$WEB_TMP
   else WEB=./bin/web; fi
-  APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" "$WEB" >"/tmp/goanime-restore-$T.log" 2>&1 &
+  WEB_LOG="$STAGE/goanime-restore-$T.log"
+  APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" "$WEB" >"$WEB_LOG" 2>&1 &
   pid=$!
   for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:$PORT/livez" >/dev/null && break; sleep 0.2; done
   # Порт мог занять параллельный запуск: отвечать должен наш процесс.
-  kill -0 "$pid" 2>/dev/null || { echo "restore-test: smoke-процесс завершился (см. /tmp/goanime-restore-$T.log)" >&2; fail=1; }
+  kill -0 "$pid" 2>/dev/null || { echo "restore-test: smoke-процесс завершился (см. $WEB_LOG)" >&2; fail=1; }
   r=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/readyz" || true)
   # Пустой каталог (контент не загружен / публикация выключена): шаблон пишет «Ничего не найдено.», без «Найдено: N».
   body=$(curl -s -b age_ok=v1 "http://127.0.0.1:$PORT/catalog" || true)
