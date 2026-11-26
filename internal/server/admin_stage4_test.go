@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/frame"
 	"goanime/internal/manage"
 	"goanime/web/view"
 )
@@ -145,6 +146,65 @@ func (f *fakeAdminCatalog) DeletePoster(_ context.Context, a manage.Actor, id in
 	return x.Slug, nil
 }
 func (f *fakeAdminCatalog) PostersEnabled() bool { return f.posters }
+
+func (f *fakeAdminCatalog) FramesEnabled() bool { return f.framesOn }
+
+func (f *fakeAdminCatalog) ListFrames(_ context.Context, animeID int64) ([]manage.FrameItem, error) {
+	return append([]manage.FrameItem(nil), f.frames[animeID]...), nil
+}
+
+func (f *fakeAdminCatalog) FramesPublicOK(_ context.Context, animeID int64) (bool, error) {
+	return f.pubOK[animeID], nil
+}
+
+func (f *fakeAdminCatalog) AddFrame(_ context.Context, a manage.Actor, animeID int64, _, _ []byte, alt string) (manage.FrameItem, error) {
+	if f.anime[animeID] != nil && len(f.anime[animeID].Slug) >= 5 && f.anime[animeID].Slug[:5] == "demo-" {
+		return manage.FrameItem{}, frame.ErrDemo
+	}
+	if len(f.frames[animeID]) >= 8 {
+		return manage.FrameItem{}, frame.ErrFull
+	}
+	f.nextFrame++
+	it := manage.FrameItem{ID: f.nextFrame, Position: len(f.frames[animeID]) + 1, Key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Alt: alt,
+		URL: "/media/frames/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp", ThumbURL: "/media/frames/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-thumb.webp"}
+	f.frames[animeID] = append(f.frames[animeID], it)
+	f.audit(a, "anime.frame_add", animeID)
+	return it, nil
+}
+
+func (f *fakeAdminCatalog) DeleteFrame(_ context.Context, a manage.Actor, animeID, frameID int64) error {
+	list := f.frames[animeID]
+	for i, it := range list {
+		if it.ID == frameID {
+			f.frames[animeID] = append(list[:i], list[i+1:]...)
+			f.audit(a, "anime.frame_delete", frameID)
+			return nil
+		}
+	}
+	return manage.ErrNotFound
+}
+
+func (f *fakeAdminCatalog) MoveFrame(_ context.Context, a manage.Actor, animeID, frameID int64, dir string) error {
+	list := f.frames[animeID]
+	for i, it := range list {
+		if it.ID != frameID {
+			continue
+		}
+		j := i - 1
+		if dir == "down" {
+			j = i + 1
+		}
+		if j < 0 || j >= len(list) {
+			return manage.ErrNoChange
+		}
+		list[i], list[j] = list[j], list[i]
+		list[i].Position, list[j].Position = i+1, j+1
+		f.frames[animeID] = list
+		f.audit(a, "anime.frame_reorder", frameID)
+		return nil
+	}
+	return manage.ErrNotFound
+}
 
 func pngBytes(t *testing.T, w, h int) []byte {
 	t.Helper()

@@ -31,17 +31,19 @@ const (
 	// Удаление тайтла и эпизода модератором (ADR 0069): только ключ, без запасного кода.
 	ActionAnimeDelete   = "anime.delete"
 	ActionEpisodeDelete = "episode.delete"
+	ActionFrameDelete   = "anime.frame_delete"
 
 	TargetAdminUser  = "admin_user"
 	TargetViewerUser = "viewer_user"
 	TargetAnime      = "anime"
 	TargetEpisode    = "episode"
+	TargetAnimeFrame = "anime_frame"
 )
 
 // ModeratorAction — действия, которые модератор может подтверждать ключом (ADR 0069).
 // Остальные действия подтверждает только Admin (их маршруты и так только для Admin).
 func ModeratorAction(action string) bool {
-	return action == ActionAnimeDelete || action == ActionEpisodeDelete
+	return action == ActionAnimeDelete || action == ActionEpisodeDelete || action == ActionFrameDelete
 }
 
 // ActionConfirmDenied — отказ в подтверждении (журнал auth.action_passkey_denied, без секретов).
@@ -70,6 +72,8 @@ func knownAction(action, targetType string) bool {
 		return targetType == TargetAnime
 	case ActionEpisodeDelete:
 		return targetType == TargetEpisode
+	case ActionFrameDelete:
+		return targetType == TargetAnimeFrame
 	}
 	return false
 }

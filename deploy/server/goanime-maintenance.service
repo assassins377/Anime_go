@@ -12,6 +12,7 @@ EnvironmentFile=/opt/anime_go/.env.migrate
 Environment=AUDIT_RETENTION_DAYS=365
 Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
 Environment=APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars
+Environment=APP_FRAME_UPLOAD_DIR=/opt/anime_go/media/uploads/frames
 Environment=USER=systemd-timer
 # Обёртка вне релиза: переживает откат на bin/admin без новых команд.
 ExecStart=/usr/local/lib/goanime/maintenance.sh

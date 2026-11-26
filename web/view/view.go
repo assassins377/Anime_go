@@ -33,6 +33,7 @@ type Flags struct {
 	PublicProfiles       bool // L3: публичные профили /u/{код} (ADR 0054)
 	Favorites            bool // L3: избранное (ADR 0056)
 	PopularSort          bool // L3: сортировка каталога «По популярности» (ADR 0058)
+	TitleFrames          bool // L3: галерея кадров на странице тайтла (ADR 0073)
 }
 
 // Card — карточка тайтла.
@@ -418,6 +419,13 @@ type AnimePage struct {
 	Follow TitleFollow
 	// Favorite — кнопка «В избранное» (флаг favorites, ADR 0056); On=false — блока нет.
 	Favorite TitleFavorite
+	// Frames — галерея кадров (флаг title_frames, ADR 0073); пусто — секции нет.
+	Frames []TitleFrame
+}
+
+// TitleFrame — кадр на странице тайтла (уменьшенная копия и полный файл).
+type TitleFrame struct {
+	URL, ThumbURL, Alt string
 }
 
 // EpisodePage — страница эпизода (только метаданные, видео в L1 нет).
@@ -565,6 +573,9 @@ func PasskeyJS() string {
 // PlayerVersion — короткий хеш web/static/player.js (задаётся при старте сервера).
 var PlayerVersion string
 
+// FramesVersion — короткий хеш web/static/frames.js (задаётся при старте сервера).
+var FramesVersion string
+
 // PlayerJS — адрес скрипта плеера с версией (сброс кэша после деплоя).
 func PlayerJS() string {
 	if PlayerVersion == "" {
@@ -577,6 +588,15 @@ func PlayerJS() string {
 var PWAVersion string
 
 // PWAJS — адрес скрипта регистрации service worker с версией (ADR 0048).
+
+// FramesJS — адрес скрипта лайтбокса кадров с версией (сброс кэша после деплоя).
+func FramesJS() string {
+	if FramesVersion == "" {
+		return "/static/frames.js"
+	}
+	return "/static/frames.js?v=" + FramesVersion
+}
+
 func PWAJS() string {
 	if PWAVersion == "" {
 		return "/static/pwa.js"

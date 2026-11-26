@@ -146,3 +146,9 @@
 .admin-form[action*="revoke-admin"] input[type="email"],
 .admin-form[action*="grant-admin"] button,
 .admin-form[action*="revoke-admin"] button{min-height:44px}
+
+.admin-frames{display:flex;flex-wrap:wrap;gap:var(--space-3);margin:0 0 var(--space-3)}
+.admin-frame{display:flex;flex-direction:column;gap:var(--space-2);width:min(220px,100%);padding:var(--space-2);border:1px solid var(--color-line);border-radius:var(--radius-sm)}
+.admin-frame img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--radius-sm)}
+.admin-frame-actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.admin-frame-actions form{margin:0}

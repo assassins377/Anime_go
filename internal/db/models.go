@@ -349,6 +349,15 @@ type AnimeFollow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type AnimeFrame struct {
+	ID        int64
+	AnimeID   int64
+	Position  int16
+	Key       string
+	Alt       string
+	CreatedAt pgtype.Timestamptz
+}
+
 type AnimeGenre struct {
 	AnimeID int64
 	GenreID int64

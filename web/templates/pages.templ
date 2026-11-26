@@ -87,7 +87,41 @@ templ Anime(p view.Page, a view.AnimePage) {
 				}
 			</div>
 		</article>
+		if len(a.Frames) > 0 {
+			@titleFrames(a)
+		}
 	}
+}
+
+templ titleFrames(a view.AnimePage) {
+	<section class="frames" id="t-frames" aria-labelledby="frames-title">
+		<h2 id="frames-title">{ msg(ctx, "title.frames") }</h2>
+		<div class="frame-row">
+			for i, fr := range a.Frames {
+				<button class="frame" type="button" data-frame data-full={ fr.URL } aria-label={ frameAlt(ctx, fr, i) }>
+					<img src={ fr.ThumbURL } alt={ frameAlt(ctx, fr, i) } width="426" height="240" loading="lazy"/>
+				</button>
+			}
+		</div>
+		<dialog id="lightbox" aria-labelledby="frames-title">
+			<div class="light-toolbar">
+				<button class="dialog-close" type="button" id="light-close">{ msg(ctx, "title.frames_close") }</button>
+				if len(a.Frames) > 1 {
+					<button class="light-nav" type="button" id="light-prev">{ msg(ctx, "title.frames_prev") }</button>
+					<button class="light-nav" type="button" id="light-next">{ msg(ctx, "title.frames_next") }</button>
+				}
+			</div>
+			<div id="light-body"><img id="light-img" alt="" width="1280" height="720"/></div>
+		</dialog>
+		<script src={ view.FramesJS() } defer></script>
+	</section>
+}
+
+func frameAlt(ctx context.Context, fr view.TitleFrame, i int) string {
+	if fr.Alt != "" {
+		return fr.Alt
+	}
+	return msg(ctx, "title.frame_n", i+1)
 }
 
 templ titleFavorite(a view.AnimePage) {

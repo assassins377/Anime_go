@@ -18,7 +18,9 @@ import (
 // Любая новая таблица, представление или последовательность без записи здесь роняет тест:
 // права решаются явно, в миграции и в этом списке. Пустая строка — «никаких прав».
 var expectedAppPrivs = map[string]string{
-	"table:anime":                      "SELECT,INSERT,DELETE", // + UPDATE по колонкам (00010, админка; без slug/featured_rank)
+	"table:anime":                      "SELECT,INSERT,DELETE",        // + UPDATE по колонкам (00010, админка; без slug/featured_rank)
+	"table:anime_frames":               "SELECT,INSERT,UPDATE,DELETE", // 00042, ADR 0073
+	"sequence:anime_frames_id_seq":     "",
 	"table:anime_genres":               "SELECT,INSERT,DELETE",
 	"table:anime_relations":            "SELECT,INSERT,DELETE",
 	"table:anime_studios":              "SELECT,INSERT,DELETE",

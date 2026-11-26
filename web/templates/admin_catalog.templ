@@ -504,6 +504,61 @@ templ animeExtras(f view.AdminAnimeForm) {
 			<p class="meta">Загрузка постеров выключена (APP_POSTER_UPLOAD_DIR не задан).</p>
 		}
 	</section>
+	if f.FramesOn {
+		<section class="admin-section" aria-labelledby="frames-h">
+			<h2 id="frames-h">Кадры</h2>
+			if f.FramesDemo {
+				<p class="meta">Для демо-карточек (слаг demo-*) кадры не добавляются.</p>
+			} else {
+				if !f.FramesPub {
+					<p class="meta">На сайте кадры будут видны только после действующей записи прав тайтла со способом «promo».</p>
+				}
+				if len(f.Frames) > 0 {
+					<div class="admin-frames">
+						for _, fr := range f.Frames {
+							<article class="admin-frame">
+								<img src={ fr.ThumbURL } alt={ fr.Alt } width="220" height="124"/>
+								<div class="admin-frame-actions">
+									if fr.Position > 1 {
+										<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/frames/%d/move", f.ID, fr.ID)) }>
+											<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+											<input type="hidden" name="dir" value="up"/>
+											<button type="submit" class="btn btn-ghost">Вверх</button>
+										</form>
+									}
+									if fr.Position < len(f.Frames) {
+										<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/frames/%d/move", f.ID, fr.ID)) }>
+											<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+											<input type="hidden" name="dir" value="down"/>
+											<button type="submit" class="btn btn-ghost">Вниз</button>
+										</form>
+									}
+								</div>
+								@deleteForm(fmt.Sprintf("/admin/anime/%d/frames/%d/delete", f.ID, fr.ID), f.Bar.CSRF, "Удалить кадр", f.DeletePasskey, "anime.frame_delete", "anime_frame", fr.ID)
+							</article>
+						}
+					</div>
+				} else {
+					<p class="meta">Кадров пока нет. Не больше 8.</p>
+				}
+				if len(f.Frames) < 8 {
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/anime/%d/frames", f.ID)) } enctype="multipart/form-data" class="admin-form">
+						<input type="hidden" name="_csrf" value={ f.Bar.CSRF }/>
+						<label>
+							Файл JPEG, PNG или WebP, до { f.FrameMax }, сторона от 200 px
+							<input name="frame" type="file" accept="image/jpeg,image/png,image/webp" required/>
+						</label>
+						<label>
+							Подпись (необязательно, до 200 символов, для alt)
+							<input name="alt" type="text" maxlength="200"/>
+						</label>
+						<p class="meta">Кадр обрезается в 16:9 и перекодируется в WebP до 1280×720, метаданные удаляются.</p>
+						<button type="submit" class="btn">Загрузить кадр</button>
+					</form>
+				}
+			}
+		</section>
+	}
 	<section class="admin-section" aria-labelledby="feat-h">
 		<h2 id="feat-h">Подборка на главной</h2>
 		if f.FeaturedRetired {

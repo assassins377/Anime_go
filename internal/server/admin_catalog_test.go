@@ -30,11 +30,15 @@ type fakeAdminCatalog struct {
 	noRights bool
 	// publishOff — SetAnimePublished/SetEpisodePublished(true) отвечают ErrPublishOff (ADR 0020).
 	publishOff bool
+	framesOn   bool
+	frames     map[int64][]manage.FrameItem
+	nextFrame  int64
+	pubOK      map[int64]bool
 }
 
 func newFakeAdminCatalog() *fakeAdminCatalog {
 	return &fakeAdminCatalog{anime: map[int64]*db.AdminGetAnimeRow{}, eps: map[int64]*db.AdminGetEpisodeRow{},
-		terms: map[manage.TermKind][]manage.Term{}, links: map[int64]*manage.Links{}, posters: true}
+		terms: map[manage.TermKind][]manage.Term{}, links: map[int64]*manage.Links{}, posters: true, framesOn: true, frames: map[int64][]manage.FrameItem{}, pubOK: map[int64]bool{}}
 }
 
 func (f *fakeAdminCatalog) audit(a manage.Actor, action string, id int64) {

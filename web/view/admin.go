@@ -133,6 +133,22 @@ type AdminAnimeForm struct {
 
 	// Views — блок просмотров на карточке тайтла (nil, если флаг выключен).
 	Views *AdminViews
+
+	// FramesOn — флаг title_frames и каталог загрузок (ADR 0073).
+	FramesOn   bool
+	FramesDemo bool // слаг demo-*: загрузка запрещена
+	Frames     []AdminFrame
+	FrameMax   string // «5 МБ»
+	FramesPub  bool   // действующие права promo — кадры будут видны на сайте
+}
+
+// AdminFrame — кадр в редакторе тайтла.
+type AdminFrame struct {
+	ID       int64
+	Position int
+	URL      string
+	ThumbURL string
+	Alt      string
 }
 
 // Check — флажок (жанр/студия тайтла).

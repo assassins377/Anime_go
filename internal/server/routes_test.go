@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"goanime/internal/flags"
+	"goanime/internal/frame"
 )
 
 // Сверка маршрутов Echo с реестром docs/route-matrix.md (срез 4).
@@ -57,6 +58,14 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	public := Deps{Flags: fl}
 	if fl.Enabled("feedback") {
 		public.Feedback = newFakeFeedback()
+	}
+	if fl.Enabled("title_frames") {
+		st, err := frame.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		public.FrameUploads = st
+		public.Frames = fakePublicFrames{}
 	}
 	adminDeps := public
 	adminDeps.Admin = &fakeAdmin{sessions: map[string]bool{}}
