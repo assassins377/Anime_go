@@ -273,9 +273,9 @@ install_log_retention
 setup_state_dir
 setup_geoip_dir
 install_alert_rules
-mkdir -p media/uploads/posters media/uploads/avatars
+mkdir -p media/uploads/posters media/uploads/avatars media/uploads/frames
 if [ -n "$MEDIA_OWNER" ]; then
-  chown "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads media/uploads/posters media/uploads/avatars && chmod 750 media/uploads media/uploads/posters media/uploads/avatars
+  chown "$MEDIA_OWNER:$MEDIA_OWNER" media/uploads media/uploads/posters media/uploads/avatars media/uploads/frames && chmod 750 media/uploads media/uploads/posters media/uploads/avatars media/uploads/frames
 fi
 setup_media_worker
 snapshot .current.new && rm -rf .current && mv .current.new .current  # манифест установленного комплекта

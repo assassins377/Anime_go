@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"goanime/internal/db"
+	"goanime/internal/frame"
 	"goanime/internal/mail"
 	"goanime/internal/mediasrc"
 	"goanime/internal/poster"
@@ -60,6 +61,7 @@ type DB interface {
 type Service struct {
 	DB      DB
 	Posters *poster.Store   // nil — загрузка постеров выключена (APP_POSTER_UPLOAD_DIR не задан)
+	Frames  *frame.Store    // nil — загрузка кадров выключена (APP_FRAME_UPLOAD_DIR не задан)
 	Media   *mediasrc.Store // nil — хранилище исходного видео не настроено (только bin/admin, ADR 0011)
 	// PublishOff — выключатель публикации (APP_PUBLICATION=false, ADR 0020): запрещает только перевод
 	// тайтла и эпизода в published; снятие, удаление и отзыв прав не затрагивает.
@@ -388,7 +390,13 @@ func (s Service) SetAnimePublished(ctx context.Context, a Actor, id int64, publi
 // DeleteAnime удаляет тайтл с эпизодами и связями (каскад).
 func (s Service) DeleteAnime(ctx context.Context, a Actor, id int64) error {
 	var oldPoster string
+	var frameKeys []string
 	err := s.tx(ctx, func(q *db.Queries) error {
+		keys, err := q.ListFrameKeysForAnime(ctx, id)
+		if err != nil {
+			return err
+		}
+		frameKeys = keys
 		r, err := q.AdminDeleteAnime(ctx, id)
 		if err != nil {
 			return err
@@ -398,6 +406,7 @@ func (s Service) DeleteAnime(ctx context.Context, a Actor, id int64) error {
 	})
 	if err == nil {
 		s.removePoster(oldPoster)
+		s.removeFrames(frameKeys)
 	}
 	return err
 }

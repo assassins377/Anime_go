@@ -35,6 +35,7 @@ var samples = map[string][]sample{
 	"GET /static*":         {{"/static/app.css", 200, "static"}, {"/static/placeholders/cover-01.svg", 200, "static"}, {"/static/nope.css", 404, "missing"}},
 	"GET /media/posters/*": {{"/media/posters/frieren.webp", 404, "missing"}, {"/media/posters/..%2Fx.webp", 404, "missing"}}, // без APP_POSTERS_DIR; выдача и барьер — internal/server/media_test.go
 	"GET /media/avatars/*": {{"/media/avatars/0123456789abcdef0123456789abcdef.webp", 404, "missing"}, {"/media/avatars/..%2Fx.webp", 404, "missing"}},
+	"GET /media/frames/*":  {{"/media/frames/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp", 404, "missing"}, {"/media/frames/..%2Fx.webp", 404, "missing"}},
 	"GET /u/{code}":        {{"/u/0123456789abcdef0123456789abcdef", 404, "missing"}, {"/u/not-a-code", 404, "bad"}},
 	"GET /":                {{"/", 200, "published"}},
 	"GET /age":             {{"/age", 200, "static"}},

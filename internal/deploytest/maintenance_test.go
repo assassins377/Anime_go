@@ -57,7 +57,7 @@ func TestMaintenanceUnits(t *testing.T) {
 			t.Errorf("таймер: нет %q", w)
 		}
 	}
-	for _, w := range []string{"ExecStart=/usr/local/lib/goanime/maintenance.sh", "User=goanime", "ReadWritePaths=/opt/anime_go/media/uploads", "APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters", "APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars"} {
+	for _, w := range []string{"ExecStart=/usr/local/lib/goanime/maintenance.sh", "User=goanime", "ReadWritePaths=/opt/anime_go/media/uploads", "APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters", "APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars", "APP_FRAME_UPLOAD_DIR=/opt/anime_go/media/uploads/frames"} {
 		if !strings.Contains(sv, w) {
 			t.Errorf("сервис: нет %q", w)
 		}

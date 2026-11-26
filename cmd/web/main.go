@@ -25,6 +25,7 @@ import (
 	"goanime/internal/favorite"
 	"goanime/internal/feedback"
 	"goanime/internal/flags"
+	"goanime/internal/frame"
 	"goanime/internal/geoip"
 	"goanime/internal/home"
 	"goanime/internal/logsafe"
@@ -91,6 +92,7 @@ func run() error {
 		pgPool = pool
 		q := db.New(pool)
 		var posters *poster.Store
+		var frames *frame.Store
 		if cfg.PosterUploadDir != "" {
 			if posters, err = poster.Open(cfg.PosterUploadDir); err != nil {
 				return err
@@ -111,6 +113,14 @@ func run() error {
 			deps.Avatars = avatars
 			slog.Info("каталог аватаров", "dir", cfg.AvatarUploadDir)
 		}
+		if cfg.FrameUploadDir != "" {
+			frames, err = frame.Open(cfg.FrameUploadDir)
+			if err != nil {
+				return err
+			}
+			deps.FrameUploads = frames
+			slog.Info("каталог кадров", "dir", cfg.FrameUploadDir)
+		}
 		// Оценки (ADR 0031): средняя и «Топ по оценкам» только при флаге ratings (L4, по умолчанию выключен).
 		ratings := fl.Enabled("ratings")
 		deps.Home = home.Service{Q: q, Ratings: ratings, Trending: fl.Enabled("trending_auto")}
@@ -125,6 +135,7 @@ func run() error {
 		}
 		deps.Catalog = catalog.Service{Q: q, Facets: &catalog.FacetCache{TTL: cfg.FacetTTL}, Ratings: ratings, Popular: fl.Enabled("popular_sort")}
 		deps.Pages = catalog.Service{Q: q, Ratings: ratings, Popular: fl.Enabled("popular_sort")}
+		deps.Frames = manage.Service{DB: pool}
 		// Обратная связь (ADR 0019): маршруты только при флаге feedback; писем не отправляет.
 		deps.Feedback = feedback.Service{DB: pool}
 		// Статьи (ADR 0034): маршруты только при флаге articles и аккаунтах зрителей.
@@ -150,7 +161,7 @@ func run() error {
 				deps.PasskeyRequired = cfg.PasskeyRequired
 				slog.Info("ключи доступа администратора", "rp_id", cfg.WebAuthn.RPID, "origins", len(cfg.WebAuthn.Origins))
 			}
-			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters, PublishOff: !cfg.Publication}
+			deps.AdminCatalog = manage.Service{DB: pool, Posters: posters, Frames: frames, PublishOff: !cfg.Publication}
 			deps.ViewStats = viewstats.Service{Q: q}
 			deps.AdminRights = manage.Service{DB: pool}
 			deps.AdminStaff = manage.Service{DB: pool} // модераторов создаёт Admin (ADR 0027)
@@ -281,7 +292,7 @@ func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
 	reg := metrics.New()
 	reg.BackupFile = cfg.BackupStatusFile // L3 O4: свежесть бэкапа (ADR 0028)
 	reg.Disks = map[string]string{}
-	for name, dir := range map[string]string{"hls": cfg.HLSDir, "posters": cfg.PosterUploadDir, "avatars": cfg.AvatarUploadDir} {
+	for name, dir := range map[string]string{"hls": cfg.HLSDir, "posters": cfg.PosterUploadDir, "avatars": cfg.AvatarUploadDir, "frames": cfg.FrameUploadDir} {
 		if dir != "" {
 			reg.Disks[name] = dir
 		}

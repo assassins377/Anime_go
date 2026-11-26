@@ -21,6 +21,7 @@ import (
 	"goanime/internal/catalog"
 	"goanime/internal/config"
 	"goanime/internal/flags"
+	"goanime/internal/frame"
 	"goanime/internal/geoip"
 	"goanime/internal/i18n"
 	"goanime/internal/logsafe"
@@ -103,6 +104,10 @@ type Deps struct {
 	PosterUploads *os.Root
 	// Avatars — каталог аватаров <key>.webp (APP_AVATAR_UPLOAD_DIR; nil — загрузка выключена; ADR 0054).
 	Avatars *poster.Store
+	// FrameUploads — каталог кадров тайтла (APP_FRAME_UPLOAD_DIR; nil — загрузка выключена; ADR 0073).
+	FrameUploads *frame.Store
+	// Frames — чтение кадров и проверка публичных прав (ADR 0073); nil — блока и выдачи нет.
+	Frames PublicFrames
 	// QueryTimeout — предел времени на загрузку данных страницы (по умолчанию 3 с).
 	QueryTimeout time.Duration
 	// Viewers — аккаунты зрителей (ADR 0014; только вместе с Admin); AdminViewers — приглашения в админке;
@@ -173,6 +178,7 @@ func ViewFlags(f flags.File) view.Flags {
 		PublicProfiles:       f.Enabled("public_profiles"),
 		Favorites:            f.Enabled("favorites"),
 		PopularSort:          f.Enabled("popular_sort"),
+		TitleFrames:          f.Enabled("title_frames"),
 	}
 }
 
@@ -199,6 +205,10 @@ func New(d Deps) *echo.Echo {
 	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "pwa.js")); err == nil {
 		sum := sha256.Sum256(b)
 		view.PWAVersion = hex.EncodeToString(sum[:5])
+	}
+	if b, err := os.ReadFile(filepath.Join(d.StaticDir, "frames.js")); err == nil {
+		sum := sha256.Sum256(b)
+		view.FramesVersion = hex.EncodeToString(sum[:5])
 	}
 	if d.QueryTimeout <= 0 {
 		d.QueryTimeout = 3 * time.Second
@@ -398,6 +408,7 @@ func New(d Deps) *echo.Echo {
 		fillTitleProgress(c, d, vf, &a)
 		fillTitleFollow(c, d, vf, &a)
 		fillTitleFavorite(c, d, vf, &a)
+		fillTitleFrames(c, d, vf, &a)
 		setPWAPublicCache(c, vf.PWA)
 		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
 	})
@@ -451,6 +462,7 @@ func New(d Deps) *echo.Echo {
 	registerPWA(e, vf, d)
 	e.Static("/static", d.StaticDir)
 	registerPosters(e, d.PostersDir, d.PosterUploads)
+	registerFrames(e, vf, d)
 	registerPublicProfiles(e, vf, d)
 	if vf.PublicProfiles {
 		registerAvatars(e, d.Avatars)

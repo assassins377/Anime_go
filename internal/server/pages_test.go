@@ -29,7 +29,7 @@ func (f fakePages) Anime(_ context.Context, slug string) (view.AnimePage, error)
 	if slug != "lantern" {
 		return view.AnimePage{}, catalog.ErrNotFound
 	}
-	return view.AnimePage{Slug: "lantern", Title: "Фонарь <i>", AltTitles: []string{"Lantern <i>", "Tōrō"}, KindLabel: "OVA", Year: 2021, AgeRating: "18+", CoverURL: view.CoverURL(1),
+	return view.AnimePage{ID: 1, Slug: "lantern", Title: "Фонарь <i>", AltTitles: []string{"Lantern <i>", "Tōrō"}, KindLabel: "OVA", Year: 2021, AgeRating: "18+", CoverURL: view.CoverURL(1),
 		Genres: []view.Named{{Slug: "drama", Name: "Драма"}}, Episodes: []view.EpisodeRef{{Number: 1, URL: "/anime/lantern/episodes/1"},
 			{Number: 2, Title: "Огни <i>", Date: "02.01.2026", URL: "/anime/lantern/episodes/2"}},
 		Status: "ongoing", StatusLabel: "Выходит", Related: []view.Card{{Slug: "lantern-2", Title: "Фонарь 2 <i>", KindLabel: "ТВ-сериал", Year: 2022,

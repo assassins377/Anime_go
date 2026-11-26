@@ -99,6 +99,13 @@ flags:
     exception: docs/adr/0061-view-stats-flag-exception.md
     exception_until: "2027-02-11"
     element: "Статистика просмотров в админке: график по дням, блок на тайтле, CSV"
+  title_frames:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0074.
+    default: true
+    exception: docs/adr/0074-title-frames-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Галерея «Кадры» на странице тайтла (до 8 кадров, лайтбокс)"
   admin_passkey_login:
     level: L3
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0063.

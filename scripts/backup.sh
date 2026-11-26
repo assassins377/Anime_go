@@ -4,6 +4,8 @@
 # если есть) → backups/goanime-<UTC>.posters.tar.gz + .sha256 (без недописанных .tmp-*);
 # и аватаров зрителей (ADR 0054): AVATAR_DIR (по умолчанию APP_AVATAR_UPLOAD_DIR или media/uploads/avatars,
 # если есть) → backups/goanime-<UTC>.avatars.tar.gz + .sha256;
+# и кадров тайтла (ADR 0073): FRAME_DIR (по умолчанию APP_FRAME_UPLOAD_DIR или media/uploads/frames,
+# если есть) → backups/goanime-<UTC>.frames.tar.gz + .sha256 (без недописанных .tmp-*);
 # и видео (ADR 0011/0012): MEDIA_DIR (по умолчанию APP_MEDIA_DIR) — каталоги hls/ и sources/ →
 # backups/goanime-<UTC>.media.tar + .sha256 и опись goanime-<UTC>.media.sha256sums (sha256 каждого файла).
 # Видео уже сжато — tar без gzip. BACKUP_MEDIA_SOURCES=0 — без исходников (только HLS).
@@ -160,6 +162,7 @@ offsite_upload() {
   for src in "$dir/goanime-$ts.dump" "$dir/goanime-$ts.dump.sha256" \
              "$dir/goanime-$ts.posters.tar.gz" "$dir/goanime-$ts.posters.tar.gz.sha256" \
              "$dir/goanime-$ts.avatars.tar.gz" "$dir/goanime-$ts.avatars.tar.gz.sha256" \
+             "$dir/goanime-$ts.frames.tar.gz" "$dir/goanime-$ts.frames.tar.gz.sha256" \
              "$dir/goanime-$ts.media.tar" "$dir/goanime-$ts.media.tar.sha256" \
              "$dir/goanime-$ts.media.sha256sums"; do
     [ -f "$src" ] || continue
@@ -225,6 +228,14 @@ if [ -d "$AD" ]; then
   ( cd "$OUT" && sha256sum "$(basename "$A")" > "$(basename "$A").sha256" )
   echo "$A ($(du -h "$A" | cut -f1), файлов: $(tar -tzf "$A" | grep -cE '\.webp$' || true))"
 fi
+FD=${FRAME_DIR:-${APP_FRAME_UPLOAD_DIR:-media/uploads/frames}}
+if [ -d "$FD" ]; then
+  FR="$OUT/goanime-$TS.frames.tar.gz"
+  tar -czf "$FR.part" -C "$FD" --exclude='.tmp-*' .
+  mv "$FR.part" "$FR"
+  ( cd "$OUT" && sha256sum "$(basename "$FR")" > "$(basename "$FR").sha256" )
+  echo "$FR ($(du -h "$FR" | cut -f1), файлов: $(tar -tzf "$FR" | grep -cE '\.webp$' || true))"
+fi
 MD=${MEDIA_DIR:-${APP_MEDIA_DIR:-}}
 if [ -n "$MD" ] && [ -d "$MD" ]; then
   M="$OUT/goanime-$TS.media"
@@ -248,6 +259,7 @@ if [ "$KEEP" -gt 0 ]; then
     case "$(basename "$(dirname "$old")")" in .tmp|.tmp*) continue ;; esac
     rm -f -- "$old" "$old.sha256" "${old%.dump}.posters.tar.gz" "${old%.dump}.posters.tar.gz.sha256" \
       "${old%.dump}.avatars.tar.gz" "${old%.dump}.avatars.tar.gz.sha256" \
+      "${old%.dump}.frames.tar.gz" "${old%.dump}.frames.tar.gz.sha256" \
       "${old%.dump}.media.tar" "${old%.dump}.media.tar.sha256" "${old%.dump}.media.sha256sums"; echo "ротация: удалена $old"
   done
 fi

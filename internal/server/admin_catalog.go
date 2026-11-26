@@ -51,6 +51,13 @@ type AdminCatalog interface {
 	SetPoster(ctx context.Context, a manage.Actor, id int64, img []byte, size int) (manage.PosterResult, error)
 	DeletePoster(ctx context.Context, a manage.Actor, id int64) (string, error)
 	PostersEnabled() bool
+	// Кадры (ADR 0073).
+	ListFrames(ctx context.Context, animeID int64) ([]manage.FrameItem, error)
+	AddFrame(ctx context.Context, a manage.Actor, animeID int64, full, thumb []byte, alt string) (manage.FrameItem, error)
+	DeleteFrame(ctx context.Context, a manage.Actor, animeID, frameID int64) error
+	MoveFrame(ctx context.Context, a manage.Actor, animeID, frameID int64, dir string) error
+	FramesEnabled() bool
+	FramesPublicOK(ctx context.Context, animeID int64) (bool, error)
 }
 
 // adminKit — общие части входа, нужные страницам админки.
@@ -114,7 +121,7 @@ func (k *adminKit) logAuth(c *echo.Context, tok, action string) {
 var adminNotices = map[string]string{
 	"created": "Создано.", "saved": "Сохранено.", "published": "Опубликовано.", "unpublished": "Снято с публикации.",
 	"deleted": "Удалено.", "ep_created": "Эпизод добавлен.", "nochange": "Изменений нет.",
-	"poster": "Постер загружен.", "poster_deleted": "Постер удалён.", "featured": "Позиция в подборке сохранена.",
+	"poster": "Постер загружен.", "poster_deleted": "Постер удалён.", "frame": "Кадр загружен.", "frame_deleted": "Кадр удалён.", "frame_moved": "Порядок кадров сохранён.", "featured": "Позиция в подборке сохранена.",
 	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
 	"job_retry": "Задача снова в очереди.", "rights_created": "Запись прав добавлена.", "rights_approve": "Права подтверждены.",
 	"rights_reject": "Запись отклонена.", "rights_revoke": "Права отозваны: публикация и просмотр закрыты.", "job_cancel": "Задача отменена.",
@@ -135,7 +142,11 @@ var adminErrors = map[string]string{
 	"code": codeFailMsg + " Действие не выполнено.", "conflict": "Такой номер эпизода уже есть.", "nochange": "Статус уже такой.",
 	"poster_format": "Файл не распознан как изображение JPEG, PNG или WebP.", "poster_big": "Файл или изображение слишком большие (до 5 МБ и 24 Мпикс).",
 	"poster_small": "Изображение слишком маленькое (сторона от 200 px).", "poster_busy": "Сейчас обрабатывается другой постер, повторите через минуту.",
-	"poster_none": "Выберите файл.", "poster_off": "Загрузка постеров выключена.", "in_use": "Нельзя удалить: используется в тайтлах.",
+	"poster_none": "Выберите файл.", "poster_off": "Загрузка постеров выключена.", "frame_format": "Файл не распознан как изображение JPEG, PNG или WebP.", "frame_big": "Файл или изображение слишком большие (до 5 МБ и 16 Мпикс).",
+	"frame_small": "Изображение слишком маленькое (сторона от 200 px).", "frame_busy": "Сейчас обрабатывается другой кадр, повторите через минуту.",
+	"frame_none": "Выберите файл.", "frame_off": "Загрузка кадров выключена.", "frame_demo": "Для демо-карточек кадры не добавляются.",
+	"frame_full": "У тайтла уже 8 кадров.", "frame_alt": "Подпись длиннее 200 символов или содержит недопустимые знаки.",
+	"in_use":         "Нельзя удалить: используется в тайтлах.",
 	"featured_taken": "Эта позиция в подборке уже занята другим тайтлом.", "related_dup": "Такая связь уже есть.", "related_self": "Нельзя связать тайтл с самим собой.",
 	"job_state":     "Состояние задачи уже изменилось, действие не выполнено.",
 	"publish_off":   "Публикация выключена (APP_PUBLICATION=false или bin/admin publication off): опубликовать нельзя, снятие и удаление работают.",
@@ -274,6 +285,17 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		f.PostersEnabled, f.PosterMax = mc.PostersEnabled(), "5 МБ"
 		if a.PosterKey.Valid {
 			f.PosterURL = "/media/posters/" + a.PosterKey.String + ".webp"
+		}
+		if k.d.Flags.Enabled("title_frames") && mc.FramesEnabled() && f.ID != 0 {
+			f.FramesOn, f.FrameMax, f.FramesDemo = true, "5 МБ", view.IsDemoSlug(a.Slug)
+			if items, err := mc.ListFrames(ctx, aid); err == nil {
+				for _, it := range items {
+					f.Frames = append(f.Frames, view.AdminFrame{ID: it.ID, Position: it.Position, URL: it.URL, ThumbURL: it.ThumbURL, Alt: it.Alt})
+				}
+			}
+			if ok, err := mc.FramesPublicOK(ctx, aid); err == nil {
+				f.FramesPub = ok
+			}
 		}
 		if a.FeaturedRank.Valid {
 			f.Featured = strconv.Itoa(int(a.FeaturedRank.Int16))
@@ -636,6 +658,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 		return render(c, http.StatusOK, templates.AdminAudit(page("Журнал действий"), a))
 	}), k.mw...)
 	registerAdminStage4(e, k, h, id, notFound, redirect, reauth, loadAnime, animeForm, bar, page)
+	registerAdminFrames(e, k, h, id, notFound, redirect, confirmDelete)
 	registerAdminMedia(e, k, h, id, notFound, redirect, bar, page)
 	registerAdminRights(e, k, h, id, notFound, redirect, reauth, bar, page)
 	registerAdminViewers(e, k, h, id, redirect, bar, page, reauth)

@@ -21,8 +21,8 @@ func (k *adminKit) actionPasskeyOn() bool {
 	return k.d.Flags.Enabled("admin_action_passkey_confirm")
 }
 
-// deletePasskey — удаление тайтла/эпизода подтверждается ключом: только для модератора при флаге
-// admin_action_passkey_confirm (ADR 0069). Admin подтверждает удаление повторным кодом, как раньше.
+// deletePasskey — удаление тайтла, эпизода и кадра подтверждается ключом: только для модератора при флаге
+// admin_action_passkey_confirm (ADR 0069/0073). Admin подтверждает удаление повторным кодом, как раньше.
 func (k *adminKit) deletePasskey(s auth.Session) bool {
 	return k.actionPasskeyOn() && s.Role == auth.RoleModerator
 }
@@ -49,7 +49,7 @@ func registerActionPasskey(e *echo.Echo, k *adminKit, h func(func(*echo.Context,
 		if err != nil {
 			return jsonErr(c, http.StatusUnprocessableEntity, "invalid")
 		}
-		// Маршрут открыт модератору только ради удаления тайтла/эпизода (ADR 0069);
+		// Маршрут открыт модератору только ради удаления тайтла/эпизода/кадра (ADR 0069/0073);
 		// прочие действия (блокировки, роли) подтверждает только Admin.
 		if s.Role != auth.RoleAdmin && (!k.actionPasskeyOn() || !auth.ModeratorAction(action)) {
 			slog.Warn("admin action passkey options forbidden by role", "role", s.Role, "action", action)
