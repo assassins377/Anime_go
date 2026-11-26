@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -13,8 +12,6 @@ import (
 	"goanime/internal/frame"
 	"goanime/internal/manage"
 )
-
-var frameUploadPath = regexp.MustCompile(`^/admin/anime/[0-9]+/frames$`)
 
 const frameBodyMax = frame.MaxBytes + 64<<10
 
