@@ -150,7 +150,10 @@ flags:
     exception_until: "2027-02-11"
   open_registration:
     level: L3
-    default: false
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0075.
+    default: true
+    exception: docs/adr/0075-open-registration-flag-exception.md
+    exception_until: "2027-02-11"
     element: "Открытая регистрация (без приглашения); до включения — только invite"
 
 
