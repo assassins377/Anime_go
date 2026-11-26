@@ -25,7 +25,8 @@ func TestBackupStatusFile(t *testing.T) {
 	run := func(env ...string) (int, string) {
 		cmd := exec.Command("bash", filepath.Join(root, "scripts/backup.sh"), filepath.Join(root, "backups"))
 		cmd.Env = append(os.Environ(), append([]string{"PATH=" + filepath.Join(root, "bin") + ":" + os.Getenv("PATH"),
-			"POSTGRES_USER=u", "POSTGRES_DB=d", "BACKUP_STATUS_FILE=" + status, "APP_MEDIA_DIR=", "MEDIA_DIR="}, env...)...)
+			"POSTGRES_USER=u", "POSTGRES_DB=d", "BACKUP_STATUS_FILE=" + status, "APP_MEDIA_DIR=", "MEDIA_DIR=",
+			"BACKUP_OFFSITE_ENV=" + filepath.Join(root, "no-such-offsite.env"), "BACKUP_OFFSITE=0"}, env...)...)
 		out, _ := cmd.CombinedOutput()
 		return cmd.ProcessState.ExitCode(), string(out)
 	}

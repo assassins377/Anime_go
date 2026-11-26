@@ -19,16 +19,25 @@
 # иначе <каталог>/goanime_backup.prom) — textfile Prometheus: время последнего успеха и провала, размер копии,
 # и те же числа для off-site. Пишется атомарно (0644): успех — в конце, провал — при любом ненулевом выходе
 # (время успеха сохраняется).
+# Временные каталоги шифрования и сверки off-site: BACKUP_TMPDIR (по умолчанию <каталог>/.tmp, права 0700),
+# не /tmp — на srv177 /tmp это tmpfs ~445 МБ, а media.tar уже больше. Ротация и размер копии смотрят
+# только файлы goanime-* в самом каталоге копий и игнорируют .tmp*.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
 # Несекретные настройки off-site (бакет, endpoint). Секрет S3 — отдельный файл, mode 600.
-if [ -f /etc/goanime/backup-offsite.env ]; then set -a; . /etc/goanime/backup-offsite.env; set +a; fi
+# BACKUP_OFFSITE_ENV позволяет тестам не подхватывать серверный /etc/goanime/backup-offsite.env.
+BACKUP_OFFSITE_ENV=${BACKUP_OFFSITE_ENV:-/etc/goanime/backup-offsite.env}
+if [ -f "$BACKUP_OFFSITE_ENV" ]; then set -a; # shellcheck source=/dev/null
+  . "$BACKUP_OFFSITE_ENV"; set +a; fi
 OUT=${1:-backups}
 mkdir -p "$OUT"
 STATUS=${BACKUP_STATUS_FILE:-${APP_BACKUP_STATUS_FILE:-$OUT/goanime_backup.prom}}
 TEXTFILE_DIR=${BACKUP_TEXTFILE_DIR:-}
+# Крупные временные файлы off-site — на диск, рядом с копиями (или BACKUP_TMPDIR).
+BACKUP_TMPDIR=${BACKUP_TMPDIR:-$OUT/.tmp}
+STAGING_DIRS=()
 
 # read_metric <имя> — прежнее значение из файла состояния (0, если нет).
 read_metric() {
@@ -83,8 +92,27 @@ write_status() {
 }
 
 LOCAL_OK=0
+
+# prepare_backup_tmpdir — каталог 0700 на диске (по умолчанию <каталог копий>/.tmp, не /tmp).
+prepare_backup_tmpdir() {
+  mkdir -p "$BACKUP_TMPDIR"
+  chmod 700 "$BACKUP_TMPDIR"
+  BACKUP_TMPDIR=$(cd "$BACKUP_TMPDIR" && pwd)
+}
+
+cleanup_staging() {
+  local d
+  if [ "${#STAGING_DIRS[@]}" -gt 0 ]; then
+    for d in "${STAGING_DIRS[@]}"; do
+      rm -rf -- "$d"
+    done
+  fi
+  STAGING_DIRS=()
+}
+
 on_exit() {
   local rc=$?
+  cleanup_staging
   if [ "$rc" -ne 0 ]; then
     if [ "$LOCAL_OK" = 1 ]; then
       write_status "" "" "" "" "$(date +%s)" "" || true
@@ -121,10 +149,11 @@ offsite_upload() {
   set +a
   [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] || { echo "off-site: пустые реквизиты S3" >&2; return 1; }
 
-  local tmp
-  tmp=$(mktemp -d /tmp/goanime-offsite-XXXXXX)
-  # shellcheck disable=SC2064
-  trap "rm -rf -- '$tmp'" RETURN
+  prepare_backup_tmpdir || return 1
+
+  local tmp chk
+  tmp=$(mktemp -d "$BACKUP_TMPDIR/goanime-offsite-XXXXXX")
+  STAGING_DIRS+=("$tmp")
 
   local src name
   : > "$tmp/manifest.sha256"
@@ -144,12 +173,11 @@ offsite_upload() {
 
   rclone copy "$tmp" "$remote" --config "$conf" --s3-acl private --retries 3 --low-level-retries 5 \
     --include '*.age' --include 'ciphertext.sha256' --checksum
-  # Сверка: размер и контрольная сумма шифротекста (скачивание во временный каталог).
-  local chk
-  chk=$(mktemp -d /tmp/goanime-offsite-check-XXXXXX)
+  # Сверка: размер и контрольная сумма шифротекста (скачивание во временный каталог на диске).
+  chk=$(mktemp -d "$BACKUP_TMPDIR/goanime-offsite-check-XXXXXX")
+  STAGING_DIRS+=("$chk")
   rclone copy "$remote" "$chk" --config "$conf" --retries 3
-  ( cd "$chk" && sha256sum -c "$tmp/ciphertext.sha256" ) || { echo "off-site: сверка загрузки не совпала" >&2; rm -rf -- "$chk"; return 1; }
-  rm -rf -- "$chk"
+  ( cd "$chk" && sha256sum -c "$tmp/ciphertext.sha256" ) || { echo "off-site: сверка загрузки не совпала" >&2; return 1; }
 
   local osz
   osz=$(find "$tmp" -maxdepth 1 -type f \( -name '*.age' -o -name 'ciphertext.sha256' \) -printf '%s\n' | awk '{s+=$1} END {print s+0}')
@@ -172,6 +200,7 @@ offsite_upload() {
   fi
   # вернуть размер через глобальную, чтобы write_status снаружи знал
   OFFSITE_SIZE=$osz
+  cleanup_staging
 }
 
 TS=$(date -u +%Y%m%dT%H%M%SZ)
@@ -214,12 +243,15 @@ fi
 KEEP=${BACKUP_KEEP:-7}
 case "$KEEP" in ''|*[!0-9]*) echo "BACKUP_KEEP должен быть числом" >&2; exit 1;; esac
 if [ "$KEEP" -gt 0 ]; then
+  # Только файлы в корне каталога копий: служебный .tmp (и любые .tmp*) в ротацию не входят.
   ls -1t "$OUT"/goanime-*.dump 2>/dev/null | tail -n +"$((KEEP + 1))" | while read -r old; do
+    case "$(basename "$(dirname "$old")")" in .tmp|.tmp*) continue ;; esac
     rm -f -- "$old" "$old.sha256" "${old%.dump}.posters.tar.gz" "${old%.dump}.posters.tar.gz.sha256" \
       "${old%.dump}.avatars.tar.gz" "${old%.dump}.avatars.tar.gz.sha256" \
       "${old%.dump}.media.tar" "${old%.dump}.media.tar.sha256" "${old%.dump}.media.sha256sums"; echo "ротация: удалена $old"
   done
 fi
+# Размер — только файлы этой метки в корне каталога, без .tmp.
 SIZE=$(find "$OUT" -maxdepth 1 -type f -name "goanime-$TS.*" -printf '%s\n' | awk '{s+=$1} END {print s+0}')
 write_status "$(date +%s)" "" "$SIZE"
 LOCAL_OK=1
