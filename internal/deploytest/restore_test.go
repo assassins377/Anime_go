@@ -549,3 +549,108 @@ func TestRestoreTestFrames(t *testing.T) {
 		}
 	})
 }
+
+// TestRestoreTestSmokeOverridesMetricsAddr — регрессия: smoke запускает bin/web
+// с пустым APP_METRICS_ADDR, чтобы не занять 127.0.0.1:9101 живого сервиса.
+func TestRestoreTestSmokeOverridesMetricsAddr(t *testing.T) {
+	src, err := os.ReadFile("../../scripts/restore-test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	launch := regexp.MustCompile(`(?m)^[ \t]*APP_ENV=dev APP_ADDR=.*APP_METRICS_ADDR='' "\$WEB"`)
+	if !launch.MatchString(s) {
+		t.Fatal("smoke-запуск bin/web должен задавать пустой APP_METRICS_ADDR вместе с APP_ADDR")
+	}
+}
+
+// TestRestoreTestSmokeDoesNotInheritMetricsAddr — при APP_METRICS_ADDR=127.0.0.1:9101
+// в окружении (как на srv177 из .env) smoke-процесс получает пустое значение и стартует.
+func TestRestoreTestSmokeDoesNotInheritMetricsAddr(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("нет python3")
+	}
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("нет curl")
+	}
+	e := newRestoreEnv(t)
+	write(t, filepath.Join(e.dir, "bin/go"), `#!/usr/bin/env bash
+set -euo pipefail
+out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ -n "$out" ]
+cp "${FAKE_WEB_SRC:?}" "$out"
+chmod +x "$out"
+`)
+	write(t, filepath.Join(e.dir, "fakeweb.sh"), `#!/usr/bin/env bash
+set -euo pipefail
+{
+  printf 'APP_METRICS_ADDR=%s\n' "${APP_METRICS_ADDR-unset}"
+  printf 'APP_ADDR=%s\n' "${APP_ADDR-}"
+} > "${STATE:?}/web.env"
+exec python3 -c '
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+addr = os.environ.get("APP_ADDR", "127.0.0.1:18081")
+host, port = addr.rsplit(":", 1)
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path in ("/livez", "/readyz"):
+            body = b"ok"
+            self.send_response(200)
+        elif path == "/catalog":
+            body = "Найдено: 1".encode()
+            self.send_response(200)
+        else:
+            body = b""
+            self.send_response(404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+HTTPServer((host, int(port)), H).serve_forever()
+'
+`)
+	cmd := exec.Command("bash", "../../scripts/restore-test.sh", filepath.Join(e.dir, "x.dump"))
+	cmd.Env = []string{
+		"PATH=" + filepath.Join(e.dir, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"STATE=" + e.state,
+		"FAKE_WEB_SRC=" + filepath.Join(e.dir, "fakeweb.sh"),
+		"POSTGRES_USER=u",
+		"POSTGRES_PASSWORD=x",
+		"POSTGRES_DB=goanime",
+		"POSTGRES_PORT=5433",
+		"RESTORE_SMOKE=1",
+		"FAKE_TABLES=anime",
+		"APP_METRICS_ADDR=127.0.0.1:9101",
+		"HOME=" + e.dir,
+	}
+	out, _ := cmd.CombinedOutput()
+	if cmd.ProcessState.ExitCode() != 0 {
+		t.Fatalf("smoke: %d\n%s", cmd.ProcessState.ExitCode(), out)
+	}
+	if !strings.Contains(string(out), "smoke: /readyz 200") {
+		t.Fatalf("нет успешного smoke:\n%s", out)
+	}
+	got, err := os.ReadFile(filepath.Join(e.state, "web.env"))
+	if err != nil {
+		t.Fatalf("smoke не записал окружение: %v\n%s", err, out)
+	}
+	env := string(got)
+	if !strings.Contains(env, "APP_METRICS_ADDR=\n") && !strings.Contains(env, "APP_METRICS_ADDR=\r\n") {
+		t.Fatalf("smoke унаследовал метрики: %q\n%s", env, out)
+	}
+	if strings.Contains(env, "127.0.0.1:9101") {
+		t.Fatalf("APP_METRICS_ADDR не сброшен: %q", env)
+	}
+	if e.tempDBExists() {
+		t.Fatal("временная БД осталась")
+	}
+}
