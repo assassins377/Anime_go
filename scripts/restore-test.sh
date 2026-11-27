@@ -11,8 +11,10 @@
 #   без аргумента — свежая копия во временный каталог (удаляется после проверки);
 #   с аргументом — проверяется указанный файл (не удаляется).
 # Окружение: RESTORE_SMOKE=0 — без smoke; RESTORE_TEST_FAIL_AT=restore — намеренный сбой после
-# создания временной БД (проверка уборки). Для smoke второй bin/web получает свободный APP_ADDR
-# и пустой APP_METRICS_ADDR (метрики выключены, не занимают 127.0.0.1:9101 живого сервиса).
+# создания временной БД (проверка уборки). Для smoke второй bin/web получает свободный APP_ADDR,
+# пустой APP_METRICS_ADDR (метрики выключены, не занимают 127.0.0.1:9101 живого сервиса)
+# и пустые APP_MAIL / APP_SMTP_* / APP_MAIL_FROM / APP_MAIL_OUTBOX (почта выключена: иначе
+# из .env наследуется APP_SMTP_USER без APP_SMTP_PASSWORD из unit-файла и процесс не стартует).
 # RESTORE_TMPDIR (иначе BACKUP_TMPDIR) — каталог для
 # крупных временных файлов (распаковка media.tar, временная копия без аргумента, бинарник smoke):
 # с аргументом по умолчанию <каталог дампа>/.tmp, без аргумента — <репозиторий>/backups/.tmp
@@ -195,6 +197,9 @@ if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
   # APP_METRICS_ADDR пустой: иначе второй процесс наследует 127.0.0.1:9101 из .env и
   # не стартует на живом сервере (порт уже слушает goanime.service). Других слушателей
   # у bin/web нет (только APP_ADDR и метрики).
+  # Почта выключена (APP_MAIL пустой — loadMail сразу выходит). Иначе с живого .env
+  # приходит APP_SMTP_USER без APP_SMTP_PASSWORD (пароль в /root/goanime-smtp.env у
+  # goanime.service), и конфиг падает: «задаются вместе». Писем smoke не шлёт.
   PORT=""
   for _ in $(seq 1 50); do
     p=$(( 18081 + RANDOM % 919 ))
@@ -206,7 +211,7 @@ if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
     WEB_TMP=$(mktemp "$STAGE/goanime-web-restore-XXXXXX"); go build -o "$WEB_TMP" ./cmd/web; WEB=$WEB_TMP
   else WEB=./bin/web; fi
   WEB_LOG="$STAGE/goanime-restore-$T.log"
-  APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" APP_METRICS_ADDR='' "$WEB" >"$WEB_LOG" 2>&1 &
+  APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" APP_METRICS_ADDR='' APP_MAIL='' APP_MAIL_FROM='' APP_MAIL_OUTBOX='' APP_SMTP_ADDR='' APP_SMTP_USER='' APP_SMTP_PASSWORD='' "$WEB" >"$WEB_LOG" 2>&1 &
   pid=$!
   for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:$PORT/livez" >/dev/null && break; sleep 0.2; done
   # Порт мог занять параллельный запуск: отвечать должен наш процесс.
