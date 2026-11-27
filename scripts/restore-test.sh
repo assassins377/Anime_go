@@ -11,7 +11,9 @@
 #   без аргумента — свежая копия во временный каталог (удаляется после проверки);
 #   с аргументом — проверяется указанный файл (не удаляется).
 # Окружение: RESTORE_SMOKE=0 — без smoke; RESTORE_TEST_FAIL_AT=restore — намеренный сбой после
-# создания временной БД (проверка уборки). RESTORE_TMPDIR (иначе BACKUP_TMPDIR) — каталог для
+# создания временной БД (проверка уборки). Для smoke второй bin/web получает свободный APP_ADDR
+# и пустой APP_METRICS_ADDR (метрики выключены, не занимают 127.0.0.1:9101 живого сервиса).
+# RESTORE_TMPDIR (иначе BACKUP_TMPDIR) — каталог для
 # крупных временных файлов (распаковка media.tar, временная копия без аргумента, бинарник smoke):
 # с аргументом по умолчанию <каталог дампа>/.tmp, без аргумента — <репозиторий>/backups/.tmp
 # (на srv177: /opt/anime_go/backups/.tmp). Права 0700; не /tmp (на srv177 это tmpfs ~445 МБ,
@@ -190,6 +192,9 @@ fi
 if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
   # Smoke: приложение на копии (свободный порт из 18081–18999 — параллельные запуски не делят порт),
   # /readyz и каталог. Без go — готовый bin/web (сервер).
+  # APP_METRICS_ADDR пустой: иначе второй процесс наследует 127.0.0.1:9101 из .env и
+  # не стартует на живом сервере (порт уже слушает goanime.service). Других слушателей
+  # у bin/web нет (только APP_ADDR и метрики).
   PORT=""
   for _ in $(seq 1 50); do
     p=$(( 18081 + RANDOM % 919 ))
@@ -201,7 +206,7 @@ if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
     WEB_TMP=$(mktemp "$STAGE/goanime-web-restore-XXXXXX"); go build -o "$WEB_TMP" ./cmd/web; WEB=$WEB_TMP
   else WEB=./bin/web; fi
   WEB_LOG="$STAGE/goanime-restore-$T.log"
-  APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" "$WEB" >"$WEB_LOG" 2>&1 &
+  APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" APP_METRICS_ADDR='' "$WEB" >"$WEB_LOG" 2>&1 &
   pid=$!
   for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:$PORT/livez" >/dev/null && break; sleep 0.2; done
   # Порт мог занять параллельный запуск: отвечать должен наш процесс.
