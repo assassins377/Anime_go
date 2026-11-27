@@ -550,6 +550,11 @@ func TestRestoreTestFrames(t *testing.T) {
 	})
 }
 
+// smokeLaunchAssigns reports whether the restore-test smoke command sets name to an empty value.
+func smokeLaunchAssigns(src, name string) bool {
+	return regexp.MustCompile(`(?m)^[ \t]*APP_ENV=dev APP_ADDR=.*` + regexp.QuoteMeta(name) + `=''`).MatchString(src)
+}
+
 // TestRestoreTestSmokeOverridesMetricsAddr — регрессия: smoke запускает bin/web
 // с пустым APP_METRICS_ADDR, чтобы не занять 127.0.0.1:9101 живого сервиса.
 func TestRestoreTestSmokeOverridesMetricsAddr(t *testing.T) {
@@ -558,40 +563,40 @@ func TestRestoreTestSmokeOverridesMetricsAddr(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(src)
-	launch := regexp.MustCompile(`(?m)^[ \t]*APP_ENV=dev APP_ADDR=.*APP_METRICS_ADDR='' "\$WEB"`)
-	if !launch.MatchString(s) {
+	if !smokeLaunchAssigns(s, "APP_METRICS_ADDR") {
 		t.Fatal("smoke-запуск bin/web должен задавать пустой APP_METRICS_ADDR вместе с APP_ADDR")
 	}
 }
 
-// TestRestoreTestSmokeDoesNotInheritMetricsAddr — при APP_METRICS_ADDR=127.0.0.1:9101
-// в окружении (как на srv177 из .env) smoke-процесс получает пустое значение и стартует.
-func TestRestoreTestSmokeDoesNotInheritMetricsAddr(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("нет python3")
+// TestRestoreTestSmokeClearsMailEnv — регрессия: smoke обнуляет APP_MAIL и APP_SMTP_*,
+// чтобы не унаследовать с живого .env пользователя SMTP без пароля из unit-файла.
+func TestRestoreTestSmokeClearsMailEnv(t *testing.T) {
+	src, err := os.ReadFile("../../scripts/restore-test.sh")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := exec.LookPath("curl"); err != nil {
-		t.Skip("нет curl")
+	s := string(src)
+	for _, name := range []string{"APP_MAIL", "APP_MAIL_FROM", "APP_MAIL_OUTBOX", "APP_SMTP_ADDR", "APP_SMTP_USER", "APP_SMTP_PASSWORD"} {
+		if !smokeLaunchAssigns(s, name) {
+			t.Fatalf("smoke-запуск bin/web должен задавать пустой %s", name)
+		}
 	}
-	e := newRestoreEnv(t)
-	write(t, filepath.Join(e.dir, "bin/go"), `#!/usr/bin/env bash
-set -euo pipefail
-out=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -o) out=$2; shift 2 ;;
-    *) shift ;;
-  esac
-done
-[ -n "$out" ]
-cp "${FAKE_WEB_SRC:?}" "$out"
-chmod +x "$out"
-`)
-	write(t, filepath.Join(e.dir, "fakeweb.sh"), `#!/usr/bin/env bash
+	if !regexp.MustCompile(`(?m)^[ \t]*APP_ENV=dev APP_ADDR=.*APP_METRICS_ADDR=''.*APP_MAIL=''.*APP_SMTP_USER=''.*APP_SMTP_PASSWORD=''.* "\$WEB"`).MatchString(s) {
+		t.Fatal("пустые переменные почты должны стоять в той же команде запуска, что и APP_ADDR")
+	}
+}
+
+const fakeSmokeWeb = `#!/usr/bin/env bash
 set -euo pipefail
 {
   printf 'APP_METRICS_ADDR=%s\n' "${APP_METRICS_ADDR-unset}"
   printf 'APP_ADDR=%s\n' "${APP_ADDR-}"
+  printf 'APP_MAIL=%s\n' "${APP_MAIL-unset}"
+  printf 'APP_MAIL_FROM=%s\n' "${APP_MAIL_FROM-unset}"
+  printf 'APP_MAIL_OUTBOX=%s\n' "${APP_MAIL_OUTBOX-unset}"
+  printf 'APP_SMTP_ADDR=%s\n' "${APP_SMTP_ADDR-unset}"
+  printf 'APP_SMTP_USER=%s\n' "${APP_SMTP_USER-unset}"
+  printf 'APP_SMTP_PASSWORD=%s\n' "${APP_SMTP_PASSWORD-unset}"
 } > "${STATE:?}/web.env"
 exec python3 -c '
 import os
@@ -617,9 +622,38 @@ class H(BaseHTTPRequestHandler):
         pass
 HTTPServer((host, int(port)), H).serve_forever()
 '
-`)
+`
+
+const fakeSmokeGo = `#!/usr/bin/env bash
+set -euo pipefail
+out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ -n "$out" ]
+cp "${FAKE_WEB_SRC:?}" "$out"
+chmod +x "$out"
+`
+
+func writeFakeSmokeWeb(t *testing.T, e restoreEnv) {
+	t.Helper()
+	write(t, filepath.Join(e.dir, "bin/go"), fakeSmokeGo)
+	write(t, filepath.Join(e.dir, "fakeweb.sh"), fakeSmokeWeb)
+}
+
+func runRestoreSmoke(t *testing.T, e restoreEnv, extraEnv ...string) (int, string) {
+	t.Helper()
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("нет python3")
+	}
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("нет curl")
+	}
 	cmd := exec.Command("bash", "../../scripts/restore-test.sh", filepath.Join(e.dir, "x.dump"))
-	cmd.Env = []string{
+	cmd.Env = append([]string{
 		"PATH=" + filepath.Join(e.dir, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"STATE=" + e.state,
 		"FAKE_WEB_SRC=" + filepath.Join(e.dir, "fakeweb.sh"),
@@ -629,14 +663,29 @@ HTTPServer((host, int(port)), H).serve_forever()
 		"POSTGRES_PORT=5433",
 		"RESTORE_SMOKE=1",
 		"FAKE_TABLES=anime",
-		"APP_METRICS_ADDR=127.0.0.1:9101",
 		"HOME=" + e.dir,
-	}
+	}, extraEnv...)
 	out, _ := cmd.CombinedOutput()
-	if cmd.ProcessState.ExitCode() != 0 {
-		t.Fatalf("smoke: %d\n%s", cmd.ProcessState.ExitCode(), out)
+	return cmd.ProcessState.ExitCode(), string(out)
+}
+
+func requireEmptySmokeEnv(t *testing.T, env, name, out string) {
+	t.Helper()
+	if !strings.Contains(env, name+"=\n") && !strings.Contains(env, name+"=\r\n") {
+		t.Fatalf("smoke не обнулил %s: %q\n%s", name, env, out)
 	}
-	if !strings.Contains(string(out), "smoke: /readyz 200") {
+}
+
+// TestRestoreTestSmokeDoesNotInheritMetricsAddr — при APP_METRICS_ADDR=127.0.0.1:9101
+// в окружении (как на srv177 из .env) smoke-процесс получает пустое значение и стартует.
+func TestRestoreTestSmokeDoesNotInheritMetricsAddr(t *testing.T) {
+	e := newRestoreEnv(t)
+	writeFakeSmokeWeb(t, e)
+	code, out := runRestoreSmoke(t, e, "APP_METRICS_ADDR=127.0.0.1:9101")
+	if code != 0 {
+		t.Fatalf("smoke: %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "smoke: /readyz 200") {
 		t.Fatalf("нет успешного smoke:\n%s", out)
 	}
 	got, err := os.ReadFile(filepath.Join(e.state, "web.env"))
@@ -644,11 +693,47 @@ HTTPServer((host, int(port)), H).serve_forever()
 		t.Fatalf("smoke не записал окружение: %v\n%s", err, out)
 	}
 	env := string(got)
-	if !strings.Contains(env, "APP_METRICS_ADDR=\n") && !strings.Contains(env, "APP_METRICS_ADDR=\r\n") {
-		t.Fatalf("smoke унаследовал метрики: %q\n%s", env, out)
-	}
+	requireEmptySmokeEnv(t, env, "APP_METRICS_ADDR", out)
 	if strings.Contains(env, "127.0.0.1:9101") {
 		t.Fatalf("APP_METRICS_ADDR не сброшен: %q", env)
+	}
+	if e.tempDBExists() {
+		t.Fatal("временная БД осталась")
+	}
+}
+
+// TestRestoreTestSmokeDoesNotInheritSMTPUser — как на srv177: APP_SMTP_USER (и APP_MAIL=smtp)
+// есть в окружении, APP_SMTP_PASSWORD нет. Smoke должен стартовать с выключенной почтой
+// и ответить /readyz 200, не унаследовав пользователя SMTP.
+func TestRestoreTestSmokeDoesNotInheritSMTPUser(t *testing.T) {
+	e := newRestoreEnv(t)
+	writeFakeSmokeWeb(t, e)
+	code, out := runRestoreSmoke(t, e,
+		"APP_MAIL=smtp",
+		"APP_MAIL_FROM=Hentaiplus <noreply@example.test>",
+		"APP_SMTP_ADDR=smtp.example.test:465",
+		"APP_SMTP_USER=u",
+		// APP_SMTP_PASSWORD намеренно не задан
+	)
+	if code != 0 {
+		t.Fatalf("smoke: %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "smoke: /readyz 200") {
+		t.Fatalf("нет успешного smoke:\n%s", out)
+	}
+	got, err := os.ReadFile(filepath.Join(e.state, "web.env"))
+	if err != nil {
+		t.Fatalf("smoke не записал окружение: %v\n%s", err, out)
+	}
+	env := string(got)
+	for _, name := range []string{"APP_MAIL", "APP_MAIL_FROM", "APP_MAIL_OUTBOX", "APP_SMTP_ADDR", "APP_SMTP_USER", "APP_SMTP_PASSWORD"} {
+		requireEmptySmokeEnv(t, env, name, out)
+	}
+	if strings.Contains(env, "smtp.example.test") || strings.Contains(env, "noreply@example.test") {
+		t.Fatalf("параметры почты не сброшены: %q", env)
+	}
+	if strings.Contains(env, "APP_SMTP_USER=u") {
+		t.Fatalf("APP_SMTP_USER унаследован: %q", env)
 	}
 	if e.tempDBExists() {
 		t.Fatal("временная БД осталась")
