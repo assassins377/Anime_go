@@ -1,0 +1,12 @@
+[Unit]
+Description=GO_anime_1: еженедельная проверка восстановления (scripts/run-restore-test.sh)
+
+[Timer]
+# Воскресенье 05:30 Якутск = Asia/Chita (UTC+9): после ночного бэкапа (03:15 + до 10 мин)
+# и обслуживания (04:30 + до 15 мин). RandomizedDelaySec не пересекает утро.
+OnCalendar=Sun *-*-* 05:30:00 Asia/Yakutsk
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

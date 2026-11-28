@@ -95,6 +95,17 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 ```bash
 cd /opt/anime_go && scripts/restore-test.sh /opt/anime_go/backups/goanime-<UTC>.dump
 ```
+
+## Плановая проверка (ADR 0078)
+
+Таймер `goanime-restore-test.timer` — каждое воскресенье в 05:30 Asia/Yakutsk (это же Asia/Chita, UTC+9), `RandomizedDelaySec=10min`, после ночного бэкапа (03:15) и обслуживания (04:30). Сервис `goanime-restore-test.service` — oneshot, тот же пользователь, что у бэкапа (root), `Nice=10`, `IOSchedulingClass=idle`. `scripts/run-restore-test.sh` выбирает самый новый локальный `goanime-*.dump` (метка UTC в имени) и вызывает `restore-test.sh` с этим файлом (новую копию не снимает). Временные файлы — `RESTORE_TMPDIR` / `BACKUP_TMPDIR` = `/opt/anime_go/backups/.tmp`. Живую БД проверка только читает для сверки, пишет во временную `goanime_restore_test_*` и удаляет её при выходе; порты живого `goanime.service` не занимает, почта smoke выключена.
+
+Пересечение с бэкапом: `Conflicts=` не используется (остановило бы бэкап). Скрипт ждёт, пока `goanime-backup.service` активен, и берёт общий `flock` (`<tmpdir>/goanime-job.lock`, его же берёт `scripts/backup.sh`, ожидание до часа).
+
+Место: если свободно (минимум из ФС `.tmp` и, если есть, `/var/lib/docker`) меньше, чем размер `media.tar` + трёхкратный размер сжатых архивов + запас на временную БД (не меньше 64 МиБ) + 512 МиБ, запуск пропускается, пишется метрика провала, диск не заполняется. На srv177 при ~73% из 14 ГБ свободно ≈ 3,8 ГБ, текущий комплект копии ≈ 0,36 ГБ; охрана сработает, когда медиа или занятость диска вырастут.
+
+Метрики: `/var/lib/goanime/restore-test.prom` и копия `/var/lib/node_exporter/textfile/goanime_restore_test.prom` (успех, провал, длительность, возраст дампа на момент проверки). Алерты — `docs/runbooks/monitoring.md`. Ручной запуск того же unit: `systemctl start goanime-restore-test.service`. Журнал: `journalctl -u goanime-restore-test`. Состояние: `cat /var/lib/goanime/restore-test.prom`.
+
 Без аргумента скрипт сам снимет временную копию в `backups/.tmp` и удалит её после проверки. `RESTORE_SMOKE=0` — без второго процесса `web`.
 
 ### Журнал: локально на ПК владельца, 2026-11-05

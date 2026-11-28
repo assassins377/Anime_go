@@ -266,6 +266,7 @@ install_caddy_admin_socket
 install -m 644 deploy/server/goanime-maintenance.service deploy/server/goanime-maintenance.timer "$UNIT_DIR/"
 install -m 644 deploy/server/goanime-backup.service deploy/server/goanime-backup.timer "$UNIT_DIR/"
 install -m 644 deploy/server/goanime-geoip.service deploy/server/goanime-geoip.timer "$UNIT_DIR/"
+install -m 644 deploy/server/goanime-restore-test.service deploy/server/goanime-restore-test.timer "$UNIT_DIR/"
 install_backup_offsite
 # Обёртка таймера — вне релиза (не откатывается): пропускает команды, которых нет в bin/admin.
 install -D -m 755 deploy/server/maintenance.sh "$MAINT_BIN"
@@ -293,6 +294,7 @@ $SYSTEMCTL daemon-reload </dev/null &&
   { $SYSTEMCTL enable --now goanime-maintenance.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер обслуживания не включён" >&2; } &&
   { $SYSTEMCTL enable --now goanime-backup.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер бэкапа не включён" >&2; } &&
   { $SYSTEMCTL enable --now goanime-geoip.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер GeoIP не включён" >&2; } &&
+  { $SYSTEMCTL enable --now goanime-restore-test.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер restore-test не включён" >&2; } &&
   start_media_worker &&
   reload_caddy || ok=0
 

@@ -53,6 +53,8 @@ func release(t *testing.T, dir, ver, web string) {
 	write(t, filepath.Join(dir, "deploy/server/goanime-backup.timer"), "[Timer]\nOnCalendar=daily\n")
 	write(t, filepath.Join(dir, "deploy/server/goanime-geoip.service"), "[Service]\nType=oneshot\n")
 	write(t, filepath.Join(dir, "deploy/server/goanime-geoip.timer"), "[Timer]\nOnCalendar=monthly\n")
+	write(t, filepath.Join(dir, "deploy/server/goanime-restore-test.service"), "[Service]\nType=oneshot\n")
+	write(t, filepath.Join(dir, "deploy/server/goanime-restore-test.timer"), "[Timer]\nOnCalendar=weekly\n")
 	write(t, filepath.Join(dir, "deploy/server/maintenance.sh"), "#!/bin/sh\n")
 	write(t, filepath.Join(dir, "deploy/server/Caddyfile"), "# "+ver+"\nexample.com\n")
 	write(t, filepath.Join(dir, "deploy/server/caddy-admin-socket.conf"), "[Service]\nRuntimeDirectory=caddy\n")
