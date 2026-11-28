@@ -190,14 +190,29 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 						<div class="account-avatar-ph" aria-hidden="true">{ h.AvatarInitial }</div>
 					}
 				</div>
+				if h.AvatarPending {
+					<p class="meta account-avatar-pending" role="status">{ msg(ctx, "account.avatar_pending") }</p>
+				}
+				if h.AvatarRejectReason != "" {
+					<div class="account-avatar-rejected" role="alert">
+						<p class="auth-error">{ msg(ctx, "account.avatar_rejected") } { h.AvatarRejectReason }</p>
+						<form method="post" action="/account/profile/avatar/dismiss" class="auth-form">
+							<input type="hidden" name="_csrf" value={ h.CSRF }/>
+							<button type="submit" class="auth-secondary">{ msg(ctx, "account.avatar_dismiss") }</button>
+						</form>
+					</div>
+				}
 				<form method="post" action="/account/profile/avatar" class="auth-form" enctype="multipart/form-data">
 					<input type="hidden" name="_csrf" value={ h.CSRF }/>
 					<label for="avatar">{ msg(ctx, "account.avatar_file") }</label>
 					<input id="avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required/>
 					<p class="meta">{ msg(ctx, "account.avatar_hint") }</p>
+					if h.AvatarPremod {
+						<p class="meta">{ msg(ctx, "account.avatar_premod_hint") }</p>
+					}
 					<button type="submit">{ msg(ctx, "account.avatar_upload") }</button>
 				</form>
-				if h.AvatarURL != "" {
+				if h.AvatarURL != "" || h.AvatarPending {
 					<form method="post" action="/account/profile/avatar/delete" class="auth-form">
 						<input type="hidden" name="_csrf" value={ h.CSRF }/>
 						<button type="submit" class="auth-secondary">{ msg(ctx, "account.avatar_delete") }</button>

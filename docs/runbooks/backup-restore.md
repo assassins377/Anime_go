@@ -80,7 +80,7 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 ## Видео и постеры в копии (L2, 2026-11-05)
 `scripts/backup.sh` после дампа БД кладёт рядом:
 - `goanime-<UTC>.posters.tar.gz` — каталог `POSTER_DIR` (по умолчанию `APP_POSTER_UPLOAD_DIR`, иначе `media/uploads/posters`);
-- `goanime-<UTC>.avatars.tar.gz` — каталог `AVATAR_DIR` (по умолчанию `APP_AVATAR_UPLOAD_DIR`, иначе `media/uploads/avatars`), если каталог есть;
+- `goanime-<UTC>.avatars.tar.gz` — каталог `AVATAR_DIR` (по умолчанию `APP_AVATAR_UPLOAD_DIR`, иначе `media/uploads/avatars`), если каталог есть; в архив входит подкаталог `pending/` — аватары на проверке (ADR 0076); `restore-test.sh` сверяет `<key>.webp` для каждого `avatar_key` и `pending/<key>.webp` для каждого `avatar_pending_key`;
 - `goanime-<UTC>.frames.tar.gz` — каталог `FRAME_DIR` (по умолчанию `APP_FRAME_UPLOAD_DIR`, иначе `media/uploads/frames`), если каталог есть (ADR 0073); `restore-test.sh` сверяет sha256 и что для каждого `anime_frames.key` есть `<key>.webp` и `<key>-thumb.webp`;
 - `goanime-<UTC>.media.tar` — `hls/` и `sources/` из `MEDIA_DIR` (по умолчанию `APP_MEDIA_DIR`), без временных `.tmp-*`; tar без сжатия (видео уже сжато); `BACKUP_MEDIA_SOURCES=0` — без исходников;
 - `goanime-<UTC>.media.sha256sums` — опись sha256 каждого файла; `goanime-<UTC>.media.tar.sha256` — суммы архива и описи.

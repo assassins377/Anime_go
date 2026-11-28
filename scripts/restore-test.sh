@@ -124,18 +124,21 @@ elif [ "${#PKEYS[@]}" -gt 0 ]; then
   echo "постеры: в БД ${#PKEYS[@]}, архива $PA нет — копия неполная"; fail=1
 fi
 
-# Аватары (ADR 0054): каждый avatar_key копии — файл <key>.webp в архиве рядом с дампом (если каталог был).
+# Аватары (ADR 0054, 0076): каждый avatar_key копии — файл <key>.webp, каждая заявка avatar_pending_key — файл
+# pending/<key>.webp в архиве рядом с дампом (если каталог был). В копии до миграции 00043 столбца заявок нет — список пуст.
 AA="${F%.dump}.avatars.tar.gz"
 mapfile -t AKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT avatar_key FROM viewer_users WHERE avatar_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)
+mapfile -t APKEYS < <("${PSQL[@]}" -d "$T" -tA -c "SELECT avatar_pending_key FROM viewer_users WHERE avatar_pending_key IS NOT NULL ORDER BY 1" 2>/dev/null | grep -v '^$' || true)
 if [ -f "$AA" ]; then
   if ( cd "$(dirname "$AA")" && sha256sum -c "$(basename "$AA").sha256" ) && AFILES=$(tar -tzf "$AA"); then
     miss=0
     for k in "${AKEYS[@]}"; do [ -z "$k" ] && continue; printf '%s\n' "$AFILES" | grep -qxE -- "\./$k\.webp" || { echo "аватар $k нет в архиве"; miss=1; }; done
-    echo "аватары: в БД ${#AKEYS[@]}, файлов в архиве $(printf '%s\n' "$AFILES" | grep -cE '\.webp$' || true) $([ $miss = 0 ] && echo OK || echo РАЗЛИЧИЕ)"
+    for k in "${APKEYS[@]}"; do [ -z "$k" ] && continue; printf '%s\n' "$AFILES" | grep -qxE -- "\./pending/$k\.webp" || { echo "аватар на проверке $k нет в архиве"; miss=1; }; done
+    echo "аватары: в БД ${#AKEYS[@]}, на проверке ${#APKEYS[@]}, файлов в архиве $(printf '%s\n' "$AFILES" | grep -cE '\.webp$' || true) $([ $miss = 0 ] && echo OK || echo РАЗЛИЧИЕ)"
     [ $miss = 0 ] || fail=1
   else echo "аватары: архив повреждён ($AA)"; fail=1; fi
-elif [ "${#AKEYS[@]}" -gt 0 ]; then
-  echo "аватары: в БД ${#AKEYS[@]}, архива $AA нет — копия неполная"; fail=1
+elif [ "${#AKEYS[@]}" -gt 0 ] || [ "${#APKEYS[@]}" -gt 0 ]; then
+  echo "аватары: в БД ${#AKEYS[@]}, на проверке ${#APKEYS[@]}, архива $AA нет — копия неполная"; fail=1
 fi
 
 

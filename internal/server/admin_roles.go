@@ -115,6 +115,11 @@ var adminRouteCaps = map[string]auth.Capability{
 	"POST /admin/profiles/:id/name/clear":   auth.CapModeration,
 	"POST /admin/profiles/:id/bio/clear":    auth.CapModeration,
 	"POST /admin/profiles/:id/avatar/clear": auth.CapModeration,
+	// Премодерация аватаров — Admin и модератор (CapModeration, ADR 0076).
+	"GET /admin/avatars":              auth.CapModeration,
+	"GET /admin/avatars/pending/:key": auth.CapModeration,
+	"POST /admin/avatars/:id/approve": auth.CapModeration,
+	"POST /admin/avatars/:id/reject":  auth.CapModeration,
 	// Персонал — только Admin.
 	"GET /admin/staff":                   auth.CapStaff,
 	"POST /admin/staff":                  auth.CapStaff,

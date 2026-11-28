@@ -127,6 +127,7 @@ func TestAdminRouteCapsComplete(t *testing.T) {
 		d.AdminMedia = newFakeAdminMedia()
 		d.AdminRights = &fakeAdminRights{}
 		fullAdminDeps(&d)
+		d.Avatars = mustOpen(t, t.TempDir()) // очередь аватаров (ADR 0076) регистрируется при каталоге аватаров
 		return d
 	}()).Router().Routes() {
 		key := r.Method + " " + r.Path
@@ -151,6 +152,7 @@ func TestModeratorRouteMatrix(t *testing.T) {
 	for _, role := range []string{auth.RoleModerator, auth.RoleAdmin, "intern"} {
 		c, fa := newAdminClientWith(t, false, func(d *Deps) {
 			fullAdminDeps(d)
+			d.Avatars = mustOpen(t, t.TempDir())
 			if fp, ok := d.Passkeys.(*fakePasskeys); ok {
 				fp.has = true
 			}

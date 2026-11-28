@@ -8,6 +8,7 @@ import (
 
 	"goanime/internal/flags"
 	"goanime/internal/frame"
+	"goanime/internal/poster"
 )
 
 // Сверка маршрутов Echo с реестром docs/route-matrix.md (срез 4).
@@ -94,6 +95,13 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	}
 	if fl.Enabled("view_stats") {
 		adminDeps.ViewStats = fakeViewStats{}
+	}
+	if fl.Enabled("avatar_premoderation") {
+		st, err := poster.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		adminDeps.Avatars = st
 	}
 	withAdmin := map[string]bool{}
 	for _, r := range New(adminDeps).Router().Routes() {

@@ -40,13 +40,17 @@ type AccountHome struct {
 	Follows        []AccountFollow
 	NotifyOptedOut bool
 	// Поля публичного профиля (ADR 0054); заполняются только при флаге public_profiles.
-	ProfilePublic   bool
-	PublicID        string
-	Bio             string
-	AvatarURL       string
-	AvatarInitial   string
-	ProfileError    string
-	FavoritesPublic bool
+	ProfilePublic bool
+	PublicID      string
+	Bio           string
+	AvatarURL     string
+	AvatarInitial string
+	ProfileError  string
+	// AvatarPending — новый аватар на проверке; AvatarRejectReason — причина отклонения (ADR 0076).
+	AvatarPremod       bool // флаг avatar_premoderation: подсказка «появится после проверки»
+	AvatarPending      bool
+	AvatarRejectReason string
+	FavoritesPublic    bool
 }
 
 // AccountFollow — строка списка отслеживаемых тайтлов (ADR 0052).
@@ -139,6 +143,24 @@ type AdminProfiles struct {
 	Notice string
 	Error  string
 	Items  []AdminProfile
+}
+
+// AdminAvatars — очередь премодерации аватаров (ADR 0076), без почты.
+type AdminAvatars struct {
+	Bar    AdminBar
+	Notice string
+	Error  string
+	Items  []AdminAvatar
+}
+
+// AdminAvatar — заявка на аватар: ImageURL — маршрут персонала, не публичный.
+type AdminAvatar struct {
+	UserID      int64
+	Nickname    string
+	Key         string
+	ImageURL    string
+	Since       string
+	HasApproved bool
 }
 
 // AdminProfile — строка списка профилей.

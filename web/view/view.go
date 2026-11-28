@@ -31,6 +31,7 @@ type Flags struct {
 	FeedbackReplies      bool // L3: ответ на обращение из админки (ADR 0050)
 	EpisodeNotifications bool // L3: письма о новых сериях, кнопка «Следить» (ADR 0052)
 	PublicProfiles       bool // L3: публичные профили /u/{код} (ADR 0054)
+	AvatarPremoderation  bool // L3: новый аватар виден после одобрения персоналом (ADR 0076); действует при PublicProfiles
 	Favorites            bool // L3: избранное (ADR 0056)
 	PopularSort          bool // L3: сортировка каталога «По популярности» (ADR 0058)
 	TitleFrames          bool // L3: галерея кадров на странице тайтла (ADR 0073)

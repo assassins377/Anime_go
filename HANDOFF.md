@@ -28,11 +28,11 @@
 | `PLAN_L0_L1.md` | Закрытые срезы L0 и L1 |
 | `docs/STATUS.md` | Прогресс, открытые решения, на чём остановились |
 | `docs/spec/` | Спецификация (источник правды). Индекс: `docs/spec/README.md`. Всегда `rules.md`; макет — `design.md`, `matrix-1.3.md` |
-| `docs/adr/` | Принятые решения. Последний на 2026-11-27: ADR 0075 |
+| `docs/adr/` | Принятые решения. Последний на 2026-11-28: ADR 0077 |
 | `config/flags.yaml` | Feature flags и `current_level` |
 | `deploy/server/` | Выкладка, unit-файлы, Caddyfile, runbook аудита 2026-11-23 |
 | `scripts/` | Бэкап, restore-test, smoke, GeoIP и проверки правил |
-| `db/migrations/` | goose; актуальная схема — `00042_title_frames.sql` (версия 42) |
+| `db/migrations/` | goose; актуальная схема — `00043_avatar_premoderation.sql` (версия 43) |
 | `docs/runbooks/` | Эксплуатация: деплой, бэкап/восстановление, мониторинг |
 | `preview/` | Официальный HTML-макет |
 | `docs/acceptance/L3.md` | Приёмка L3 (не закрыта) |
@@ -41,14 +41,14 @@
 ## Текущее состояние (2026-11-27)
 
 - В `config/flags.yaml` **`current_level: L1`**. L0–L2 закрыты технически; идёт работа над функциями L3/L4, но приёмка L3 не закрыта, к публичному запуску сайт не готов (`docs/acceptance/L3.md`). В `CLAUDE.md` формулировка «текущий уровень L3» означает работу над L3, а не значение `current_level`.
-- Схема БД: **версия 42**, последняя миграция `db/migrations/00042_title_frames.sql` (ADR 0073).
-- Последний ADR: **0075** (исключение для открытой регистрации).
+- Схема БД: **версия 43**, последняя миграция `db/migrations/00043_avatar_premoderation.sql` (ADR 0076).
+- Последний ADR: **0077** (исключение для премодерации аватаров; дизайн — 0076).
 - Флаг **`site_notice`** (L1) выключен, исключения нет.
 - Остальные флаги в `config/flags.yaml` включены (`default: true`) по письменным исключениям **до 2027-02-11** или до закрытия приёмки L3; без исключения `internal/flags` и `internal/policy` их не загружают:
 
-  `auth_ui`, `feedback` (ADR 0033); `i18n_en` (0039); `i18n_en_content` (0043); `watch_progress` (0045); `catalog_filters` (0047); `pwa` (0049); `feedback_replies` (0051); `episode_notifications` (0068); `public_profiles` (0055); `favorites` (0057); `popular_sort` (0059); `view_stats` (0061); `title_frames` (0074); `admin_passkey_login` (0063); `admin_action_passkey_confirm` (0065, удаление модератором — также ADR 0069); `admin_role_management` (0067); `articles` (0035); `trending_auto` (0041); `ratings` (0032); `open_registration` (0075); `episode_comments`, `moderation` (0037).
+  `auth_ui`, `feedback` (ADR 0033); `i18n_en` (0039); `i18n_en_content` (0043); `watch_progress` (0045); `catalog_filters` (0047); `pwa` (0049); `feedback_replies` (0051); `episode_notifications` (0068); `public_profiles` (0055); `favorites` (0057); `popular_sort` (0059); `view_stats` (0061); `title_frames` (0074); `admin_passkey_login` (0063); `admin_action_passkey_confirm` (0065, удаление модератором — также ADR 0069); `admin_role_management` (0067); `articles` (0035); `trending_auto` (0041); `ratings` (0032); `open_registration` (0075); `avatar_premoderation` (0077, дизайн 0076); `episode_comments`, `moderation` (0037).
 
-Новый флаг выше `current_level` включать только с письменным ADR-исключением и `exception_until` (как в PR с ADR 0068 / 0075). `current_level` без решения владельца не поднимать.
+Новый флаг выше `current_level` включать только с письменным ADR-исключением и `exception_until` (как в PR с ADR 0068 / 0075 / 0077). `current_level` без решения владельца не поднимать.
 
 ## Процесс разработки и выкладки
 
