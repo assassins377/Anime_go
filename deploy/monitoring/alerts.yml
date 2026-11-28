@@ -112,3 +112,9 @@ groups:
         for: 1h
         labels: {severity: warning}
         annotations: {summary: "Нет успешного restore-test > 8 суток — scripts/run-restore-test.sh (docs/runbooks/backup-restore.md)"}
+
+      - alert: GoanimeAvatarPendingStale
+        expr: goanime_avatar_pending_old > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "В очереди аватаров есть заявки старше 7 суток — /admin/avatars (ADR 0079)"}

@@ -17,6 +17,8 @@
 //	admin cleanup         — удаление старых сессий и счётчиков неудачных входов
 //	admin audit-purge     — удаление записей журнала старше AUDIT_RETENTION_DAYS (по умолчанию 365, минимум 30)
 //	admin views-purge      — удаление сырых событий старше 30 дней и агрегатов старше 90 дней (ADR 0040, ADR 0060)
+//	admin avatars-gc      — удаление осиротевших файлов в avatars/pending/ старше суток (ADR 0079);
+//	                        заявки с живой строкой не трогает, печатает число заявок старше 7 суток
 //	admin invite <email>  — приглашение зрителя (ADR 0014): печатает одноразовую ссылку (APP_BASE_URL) для передачи
 //	                        адресату; прежние неиспользованные приглашения адреса отзываются. Письмо отправляет админка.
 //	admin publication on|off|status — выключатель публикации в БД (ADR 0028): сразу, для приложения и ручного SQL;
@@ -60,13 +62,14 @@ import (
 	"goanime/internal/migrate"
 	"goanime/internal/poster"
 	"goanime/internal/trending"
+	"goanime/internal/viewer"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | notify-status | demo-seed | demo-purge [--dry-run|--yes] | webp-selftest | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | avatars-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | notify-status | demo-seed | demo-purge [--dry-run|--yes] | webp-selftest | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check", "notify-status", "demo-seed", "demo-purge", "webp-selftest"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "avatars-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check", "notify-status", "demo-seed", "demo-purge", "webp-selftest"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -132,7 +135,7 @@ func run(args []string) error {
 		if name, ok = auth.NormalizeUsername(args[1]); !ok {
 			return errors.New("имя: 3–32 символа a-z 0-9 . _ -, начинается с буквы или цифры")
 		}
-	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge" && cmd != "views-purge" && cmd != "posters-gc" && cmd != "posters-webp") {
+	} else if len(args) != 1 || (cmd != "list" && cmd != "cleanup" && cmd != "audit-purge" && cmd != "views-purge" && cmd != "posters-gc" && cmd != "avatars-gc" && cmd != "posters-webp") {
 		return errors.New(usage)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -493,6 +496,66 @@ func run(args []string) error {
 			}
 		}
 		fmt.Printf("постеры: удалено файлов без ссылки (старше %s): %d\n", orphanGrace, len(removed))
+		return nil
+	case "avatars-gc":
+		dir := os.Getenv("APP_AVATAR_UPLOAD_DIR")
+		if dir == "" {
+			fmt.Println("аватары: APP_AVATAR_UPLOAD_DIR не задан — пропуск")
+			return nil
+		}
+		st, err := poster.Open(dir)
+		if err != nil {
+			return err
+		}
+		defer st.Root.Close()
+		// Сначала список файлов, затем ключи из БД: файл, привязанный после листинга, уже в БД.
+		cands, err := st.StalePending(orphanGrace, time.Now())
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListPendingAvatarKeys(ctx)
+		if err != nil {
+			return err
+		}
+		used := make(map[string]bool, len(rows))
+		for _, k := range rows {
+			used[k] = true
+		}
+		var removed []string
+		for _, c := range cands {
+			if c.Key != "" && used[c.Key] {
+				continue
+			}
+			// Повторная проверка строки перед unlink: заявка могла появиться после листинга.
+			if c.Key != "" {
+				ok, err := q.PendingAvatarKeyExists(ctx, c.Key)
+				if err != nil {
+					return err
+				}
+				if ok {
+					continue
+				}
+			}
+			if err := st.RemovePendingFile(c.Name); err != nil {
+				return fmt.Errorf("удаление %s: %w", c.Name, err)
+			}
+			removed = append(removed, c.Name)
+		}
+		if len(removed) > 0 {
+			det := map[string]any{"deleted": len(removed), "grace_hours": int(orphanGrace.Hours())}
+			if len(removed) <= 100 {
+				det["files"] = removed
+			}
+			if _, err := tx("viewer.avatar_pending_gc", func(*db.Queries) (int64, int64, map[string]any, error) { return 1, 0, det, nil }); err != nil {
+				return err
+			}
+		}
+		fmt.Printf("аватары: удалено файлов без заявки (старше %s): %d\n", orphanGrace, len(removed))
+		oldN, err := q.CountOldPendingAvatars(ctx, pgtype.Timestamptz{Time: time.Now().Add(-viewer.PendingStaleAge), Valid: true})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("аватары: заявок в очереди старше %s: %d\n", viewer.PendingStaleAge, oldN)
 		return nil
 	}
 	return errors.New(usage)

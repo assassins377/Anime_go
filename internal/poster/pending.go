@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
+	"time"
 )
 
 // PendingDir — подкаталог файлов на проверке.
@@ -103,6 +105,52 @@ func (s *Store) RemovePending(key string) error {
 		return nil
 	}
 	if err := s.Root.Remove(pendingName(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// pendingFileRe — только имена в pending/: готовый <ключ>.webp или недописанный .tmp-<ключ>.
+// Посторонние имена, каталоги и симлинки не трогаются (ADR 0079).
+var pendingFileRe = regexp.MustCompile(`^(?:([0-9a-f]{32})\.webp|\.tmp-([0-9a-f]{32}))$`)
+
+// StalePending — файлы в pending/ старше minAge (запас против гонки с идущей загрузкой:
+// файл пишется до транзакции в БД). Только обычные файлы внутри pending/; симлинки и
+// путь с «..» сюда не попадают (os.Root). Нет каталога — пустой список, не ошибка.
+func (s *Store) StalePending(minAge time.Duration, now time.Time) ([]Candidate, error) {
+	d, err := s.Root.Open(PendingDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer d.Close()
+	es, err := d.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	var out []Candidate
+	for _, e := range es {
+		m := pendingFileRe.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsRegular() {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || now.Sub(fi.ModTime()) < minAge {
+			continue
+		}
+		out = append(out, Candidate{Name: e.Name(), Key: m[1]})
+	}
+	return out, nil
+}
+
+// RemovePendingFile удаляет файл, ранее возвращённый StalePending (только имя в pending/, без пути).
+func (s *Store) RemovePendingFile(name string) error {
+	if !pendingFileRe.MatchString(name) || path.Base(name) != name {
+		return errors.New("poster: недопустимое имя файла заявки")
+	}
+	if err := s.Root.Remove(path.Join(PendingDir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil

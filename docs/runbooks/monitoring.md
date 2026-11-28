@@ -25,6 +25,7 @@
 | GoanimeBackupOffsiteFailed / OffsiteStale | `journalctl -u goanime-backup`, наличие `/root/goanime-s3.env` и `/etc/goanime/backup-age.pub`, `rclone lsf twc:…/goanime/` (секрет не печатать) |
 | GoanimeBackupStatusDown / StatusAbsent | нет `APP_BACKUP_STATUS_FILE` в `.env`, нет файла (бэкап ещё не делался) или он испорчен: `cat /var/lib/goanime/backup.prom` |
 | GoanimeGeoIPUpdateFailed / UpdateStale | `journalctl -u goanime-geoip`, `ls -l /opt/anime_go/geoip/`, `bin/admin geoip-check /opt/anime_go/geoip/dbip-country-lite.mmdb 8.8.8.8=US 77.88.8.8=RU`; вручную `systemctl start goanime-geoip.service`; таймер 3-го числа 05:15 Якутск; метрика `cat /var/lib/goanime/geoip.prom` или `curl -s http://127.0.0.1:9100/metrics | grep goanime_geoip` |
+| GoanimeAvatarPendingStale | в очереди `/admin/avatars` заявки старше 7 суток (ADR 0079); разобрать вручную, заявки сами не истекают; метрика `goanime_avatar_pending_old` на 127.0.0.1:9101/metrics |
 | GoanimeRestoreTestFailed / RestoreTestStale | `journalctl -u goanime-restore-test`, `ls -lt /opt/anime_go/backups`, `df -h / /opt/anime_go/backups /var/lib/docker`; вручную `systemctl start goanime-restore-test.service`; таймер воскресенье 05:30 Якутск/Чита; метрика `cat /var/lib/goanime/restore-test.prom` или `curl -s http://127.0.0.1:9100/metrics | grep goanime_restore_test` |
 
 
