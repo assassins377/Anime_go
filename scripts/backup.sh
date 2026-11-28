@@ -15,7 +15,7 @@
 # age (открытый ключ BACKUP_AGE_RECIPIENT) и загружаются в S3 (rclone, env_auth). Секретный ключ age
 # на сервере не хранится. Провал выгрузки не удаляет локальные копии, пишет offsite-провал и завершает с кодом ≠ 0.
 # Использование: scripts/backup.sh [каталог]   (по умолчанию backups/, в .gitignore)
-# Ротация: хранится BACKUP_KEEP последних локальных копий (по умолчанию 7); 0 — не удалять.
+# Ротация: хранится BACKUP_KEEP последних локальных копий (по умолчанию 3, ADR 0082); 0 — не удалять.
 # Off-site хранение: BACKUP_OFFSITE_KEEP_DAYS (по умолчанию 30), prune префиксов goanime/<UTC>/.
 # Состояние для метрик (L3 O4, ADR 0028): BACKUP_STATUS_FILE (по умолчанию APP_BACKUP_STATUS_FILE из .env,
 # иначе <каталог>/goanime_backup.prom) — textfile Prometheus: время последнего успеха и провала, размер копии,
@@ -136,6 +136,69 @@ _timeout=${BACKUP_LOCK_TIMEOUT:-3600}
 exec 9>"$_lock"
 if ! flock -w "$_timeout" 9; then
   echo "бэкап: не удалось взять блокировку $_lock за ${_timeout}с (идёт restore-test?)" >&2
+  exit 1
+fi
+
+# Место на диске (ADR 0082), до записи файлов копии.
+# size = max(размер последней локальной копии goanime-<UTC>.* в корне каталога,
+#            сумма живых каталогов media/posters/avatars/frames; 0, если нет ни того ни другого)
+# need = 3 * size + BACKUP_DISK_MARGIN
+# BACKUP_DISK_MARGIN по умолчанию 536870912 (512 МиБ).
+# 3× — новая локальная копия + шифротекст off-site + повторная скачка для сверки (ADR 0028).
+# Формула одна и при BACKUP_OFFSITE=0 (консервативно). Ротация старых копий ещё не выполнена:
+# already-on-disk слоты в need не входят.
+# avail — минимум свободного на ФС каталога копий и BACKUP_TMPDIR (df, байты, без -P).
+# BACKUP_DISK_NEED / BACKUP_DISK_AVAIL — подмена для тестов.
+# Если avail < need — выход ≠ 0, метрика провала (trap), файлы новой копии не пишутся.
+backup_fs_avail() {
+  df -B1 --output=avail -- "$1" 2>/dev/null | awk 'NR==2{gsub(/ /,""); print; found=1} END{exit !found}'
+}
+backup_last_size() {
+  local newest base
+  newest=$(ls -1t "$OUT"/goanime-*.dump 2>/dev/null | head -n 1 || true)
+  [ -n "$newest" ] || { echo 0; return; }
+  base=$(basename "$newest" .dump)
+  find "$OUT" -maxdepth 1 -type f -name "$base.*" -printf '%s\n' | awk '{t+=$1} END {print t+0}'
+}
+backup_live_estimate() {
+  local s=0 d bytes
+  for d in \
+    "${MEDIA_DIR:-${APP_MEDIA_DIR:-}}" \
+    "${POSTER_DIR:-${APP_POSTER_UPLOAD_DIR:-media/uploads/posters}}" \
+    "${AVATAR_DIR:-${APP_AVATAR_UPLOAD_DIR:-media/uploads/avatars}}" \
+    "${FRAME_DIR:-${APP_FRAME_UPLOAD_DIR:-media/uploads/frames}}"; do
+    [ -n "$d" ] && [ -d "$d" ] || continue
+    bytes=$(du -sb "$d" 2>/dev/null | awk '{print $1+0}')
+    s=$((s + ${bytes:-0}))
+  done
+  echo "$s"
+}
+
+MARGIN=${BACKUP_DISK_MARGIN:-536870912}
+case "$MARGIN" in ''|*[!0-9]*) echo "BACKUP_DISK_MARGIN должен быть числом" >&2; exit 1;; esac
+_last=$(backup_last_size)
+_est=$(backup_live_estimate)
+_size=$_last
+[ "$_est" -gt "$_size" ] && _size=$_est
+if [ -n "${BACKUP_DISK_NEED:-}" ]; then
+  _need=$BACKUP_DISK_NEED
+else
+  _need=$((3 * _size + MARGIN))
+fi
+case "$_need" in ''|*[!0-9]*) echo "BACKUP_DISK_NEED должен быть числом" >&2; exit 1;; esac
+if [ -n "${BACKUP_DISK_AVAIL:-}" ]; then
+  _avail=$BACKUP_DISK_AVAIL
+else
+  _out_abs=$(cd "$OUT" && pwd)
+  _avail=$(backup_fs_avail "$_out_abs") || _avail=""
+  _tmp_avail=$(backup_fs_avail "$BACKUP_TMPDIR") || _tmp_avail=""
+  if [ -n "$_tmp_avail" ] && [ -n "$_avail" ] && [ "$_tmp_avail" -lt "$_avail" ]; then
+    _avail=$_tmp_avail
+  fi
+fi
+case "$_avail" in ''|*[!0-9]*) echo "бэкап: не удалось узнать свободное место" >&2; exit 1;; esac
+if [ "$_avail" -lt "$_need" ]; then
+  echo "бэкап: мало места (свободно $_avail байт, нужно $_need байт; формула 3×${_size} + запас ${MARGIN}) — прерван, диск не заполняем" >&2
   exit 1
 fi
 
@@ -263,7 +326,7 @@ if [ -n "$MD" ] && [ -d "$MD" ]; then
     echo "$M.tar ($(du -h "$M.tar" | cut -f1), файлов: $(wc -l < "$M.sha256sums"))"
   fi
 fi
-KEEP=${BACKUP_KEEP:-7}
+KEEP=${BACKUP_KEEP:-3}
 case "$KEEP" in ''|*[!0-9]*) echo "BACKUP_KEEP должен быть числом" >&2; exit 1;; esac
 if [ "$KEEP" -gt 0 ]; then
   # Только файлы в корне каталога копий: служебный .tmp (и любые .tmp*) в ротацию не входят.

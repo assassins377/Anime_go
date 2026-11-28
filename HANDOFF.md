@@ -28,11 +28,11 @@
 | `PLAN_L0_L1.md` | Закрытые срезы L0 и L1 |
 | `docs/STATUS.md` | Прогресс, открытые решения, на чём остановились |
 | `docs/spec/` | Спецификация (источник правды). Индекс: `docs/spec/README.md`. Всегда `rules.md`; макет — `design.md`, `matrix-1.3.md` |
-| `docs/adr/` | Принятые решения. Последний на 2026-11-28: ADR 0081 |
+| `docs/adr/` | Принятые решения. Последний на 2026-11-28: ADR 0082 |
 | `config/flags.yaml` | Feature flags и `current_level` |
 | `deploy/server/` | Выкладка, unit-файлы, Caddyfile, runbook аудита 2026-11-23 |
 | `scripts/` | Бэкап, restore-test, smoke, GeoIP и проверки правил |
-| `db/migrations/` | goose; актуальная схема — `00043_avatar_premoderation.sql` (версия 43) |
+| `db/migrations/` | goose; актуальная схема — `00044_watchlist.sql` (версия 44) |
 | `docs/runbooks/` | Эксплуатация: деплой, бэкап/восстановление, мониторинг |
 | `preview/` | Официальный HTML-макет |
 | `docs/acceptance/L3.md` | Приёмка L3 (не закрыта) |

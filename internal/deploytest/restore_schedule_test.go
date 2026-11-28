@@ -201,18 +201,25 @@ func TestRunRestoreTestFailureMetric(t *testing.T) {
 	}
 }
 
-// TestRunRestoreTestSkipsWhenDiskLow — мало места: пропуск, метрика провала, restore-test.sh не вызывается.
+// TestRunRestoreTestSkipsWhenDiskLow — мало места: пропуск (код 2), метрика last_skip, не last_failure (ADR 0082).
 func TestRunRestoreTestSkipsWhenDiskLow(t *testing.T) {
 	root, backups, status, _, env := setupRestoreRun(t)
 	writeDumpSet(t, backups, "20261128T033343Z", 1024)
 	write(t, filepath.Join(root, "scripts/restore-test.sh"), "#!/bin/bash\necho RAN >&2\nexit 0\n")
+	write(t, status, "goanime_restore_test_last_success_timestamp_seconds 100\ngoanime_restore_test_last_failure_timestamp_seconds 0\ngoanime_restore_test_last_duration_seconds 1\ngoanime_restore_test_dump_age_seconds 2\ngoanime_restore_test_last_skip_timestamp_seconds 0\n")
 	env = append(env, "RESTORE_TEST_DISK_AVAIL=100", "RESTORE_TEST_DISK_NEED=1000")
 	code, out := runRestoreSchedule(t, root, backups, env)
-	if code == 0 || !strings.Contains(out, "мало места") || strings.Contains(out, "RAN") {
-		t.Fatalf("код %d\n%s", code, out)
+	if code != 2 || !strings.Contains(out, "мало места") || strings.Contains(out, "RAN") {
+		t.Fatalf("код %d (ждали 2)\n%s", code, out)
 	}
-	if metric(t, status, "goanime_restore_test_last_failure_timestamp_seconds") == "0" {
-		t.Fatalf("нет метрики провала:\n%s", mustRead(t, status))
+	if metric(t, status, "goanime_restore_test_last_failure_timestamp_seconds") != "0" {
+		t.Fatalf("пропуск не должен писать провал:\n%s", mustRead(t, status))
+	}
+	if metric(t, status, "goanime_restore_test_last_success_timestamp_seconds") != "100" {
+		t.Fatalf("успех затёрт:\n%s", mustRead(t, status))
+	}
+	if metric(t, status, "goanime_restore_test_last_skip_timestamp_seconds") == "0" {
+		t.Fatalf("нет метрики пропуска:\n%s", mustRead(t, status))
 	}
 }
 
