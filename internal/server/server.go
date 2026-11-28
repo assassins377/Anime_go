@@ -176,6 +176,7 @@ func ViewFlags(f flags.File) view.Flags {
 		FeedbackReplies:      f.Enabled("feedback_replies"),
 		EpisodeNotifications: f.Enabled("episode_notifications"),
 		PublicProfiles:       f.Enabled("public_profiles"),
+		AvatarPremoderation:  f.Enabled("avatar_premoderation"),
 		Favorites:            f.Enabled("favorites"),
 		PopularSort:          f.Enabled("popular_sort"),
 		TitleFrames:          f.Enabled("title_frames"),

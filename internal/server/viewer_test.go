@@ -46,7 +46,10 @@ type fakeViewers struct {
 	profID    map[string]string             // email → public_id (ADR 0054)
 	profOn    map[string]bool               // email → profile_public
 	bios      map[string]string             // email → bio
-	avKeys    map[string]string             // email → avatar_key
+	avKeys    map[string]string             // email → avatar_key (одобренный)
+	avPend    map[string]string             // email → avatar_pending_key (ADR 0076)
+	avWhy     map[string]string             // email → avatar_reject_reason
+	avLog     []string                      // журнал решений по аватарам
 	clears    []string                      // журнал очистки профиля
 	joined    map[string]time.Time          // email → created_at
 	favPub    map[string]bool               // email → favorites_public (ADR 0056)

@@ -711,6 +711,10 @@ type ViewerUser struct {
 	Bio                   pgtype.Text
 	AvatarKey             pgtype.Text
 	FavoritesPublic       bool
+	AvatarPendingKey      pgtype.Text
+	AvatarPendingAt       pgtype.Timestamptz
+	AvatarRejectReason    pgtype.Text
+	AvatarRejectedAt      pgtype.Timestamptz
 }
 
 type ViewerWatchProgress struct {

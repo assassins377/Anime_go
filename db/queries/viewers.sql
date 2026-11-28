@@ -203,9 +203,6 @@ WHERE id = $1 AND NOT disabled AND (
 -- name: SetViewerBio :exec
 UPDATE viewer_users SET bio = NULLIF($2::text, '') WHERE id = $1 AND NOT disabled;
 
--- name: SetViewerAvatarKey :exec
-UPDATE viewer_users SET avatar_key = NULLIF($2::text, '') WHERE id = $1 AND NOT disabled;
-
 -- name: RotateViewerPublicID :execrows
 UPDATE viewer_users SET public_id = $2::text
 WHERE id = $1 AND NOT disabled AND $2::text ~ '^[0-9a-f]{32}$';
@@ -213,7 +210,9 @@ WHERE id = $1 AND NOT disabled AND $2::text ~ '^[0-9a-f]{32}$';
 -- name: GetViewerProfileByID :one
 SELECT id, coalesce(public_id, '')::text AS public_id, profile_public, favorites_public,
        coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
-       coalesce(avatar_key, '')::text AS avatar_key, disabled
+       coalesce(avatar_key, '')::text AS avatar_key, disabled,
+       (avatar_pending_key IS NOT NULL)::bool AS avatar_pending,
+       coalesce(avatar_reject_reason, '')::text AS avatar_reject_reason
 FROM viewer_users WHERE id = $1;
 
 -- name: ClearViewerNicknameAdmin :execrows
@@ -234,3 +233,42 @@ SELECT id, coalesce(public_id, '')::text AS public_id, profile_public,
 FROM viewer_users
 ORDER BY id DESC
 LIMIT 200;
+
+-- Премодерация аватаров (ADR 0076). avatar_key — одобренный (публичный), avatar_pending_key — на проверке.
+-- name: GetViewerAvatarStateForUpdate :one
+SELECT coalesce(avatar_key, '')::text AS avatar_key, coalesce(avatar_pending_key, '')::text AS pending_key
+FROM viewer_users WHERE id = $1 FOR UPDATE;
+
+-- Без премодерации (флаг выключен) и удаление: сразу меняет одобренный аватар, заявка и отказ сбрасываются.
+-- name: SetViewerAvatarApproved :exec
+UPDATE viewer_users SET avatar_key = NULLIF($2::text, ''), avatar_pending_key = NULL, avatar_pending_at = NULL,
+       avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND NOT disabled;
+
+-- name: SetViewerAvatarPending :exec
+UPDATE viewer_users SET avatar_pending_key = $2::text, avatar_pending_at = now(),
+       avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND NOT disabled;
+
+-- name: DismissViewerAvatarRejection :exec
+UPDATE viewer_users SET avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND NOT disabled;
+
+-- name: ListPendingAvatars :many
+SELECT id, coalesce(nickname, '')::text AS nickname, avatar_pending_key::text AS pending_key,
+       avatar_pending_at, (avatar_key IS NOT NULL AND avatar_key <> '')::bool AS has_approved
+FROM viewer_users
+WHERE avatar_pending_key IS NOT NULL AND NOT disabled
+ORDER BY avatar_pending_at, id
+LIMIT 100;
+
+-- Одобрение: только если заявка всё ещё та же (key) — иначе 0 строк (владелец успел заменить файл).
+-- name: ApproveViewerAvatar :execrows
+UPDATE viewer_users SET avatar_key = avatar_pending_key, avatar_pending_key = NULL, avatar_pending_at = NULL,
+       avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND avatar_pending_key = $2::text AND NOT disabled;
+
+-- name: RejectViewerAvatar :execrows
+UPDATE viewer_users SET avatar_pending_key = NULL, avatar_pending_at = NULL,
+       avatar_reject_reason = $3::text, avatar_rejected_at = now()
+WHERE id = $1 AND avatar_pending_key = $2::text;

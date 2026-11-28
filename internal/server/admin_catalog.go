@@ -86,6 +86,7 @@ func (k *adminKit) bar(c *echo.Context, s auth.Session, section string) view.Adm
 		EpisodeCommentsOn:  k.d.Moderation != nil && k.d.Flags.Enabled("episode_comments") && auth.Can(s.Role, auth.CapModeration),
 		ArticlesCommentsOn: k.d.AdminArticles != nil && k.d.Flags.Enabled("articles") && auth.Can(s.Role, auth.CapModeration),
 		ProfilesOn:         profileMod(k.d) != nil && k.d.Flags.Enabled("public_profiles") && auth.Can(s.Role, auth.CapModeration),
+		AvatarsOn:          avatarMod(k.d) != nil && k.d.Flags.Enabled("public_profiles") && k.d.Flags.Enabled("avatar_premoderation") && k.d.Avatars != nil && auth.Can(s.Role, auth.CapModeration),
 		ViewStatsOn:        k.d.Flags.Enabled("view_stats") && k.d.ViewStats != nil}
 }
 
@@ -125,7 +126,7 @@ var adminNotices = map[string]string{
 	"terms": "Жанры и студии сохранены.", "related": "Связь добавлена.", "unrelated": "Связь убрана.", "renamed": "Переименовано.",
 	"job_retry": "Задача снова в очереди.", "rights_created": "Запись прав добавлена.", "rights_approve": "Права подтверждены.",
 	"rights_reject": "Запись отклонена.", "rights_revoke": "Права отозваны: публикация и просмотр закрыты.", "job_cancel": "Задача отменена.",
-	"invite_revoked": "Приглашение отозвано.", "feedback_state": "Состояние обращения изменено.", "feedback_note": "Заметка сохранена.", "feedback_reply": "Ответ отправлен.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.", "profile_cleared": "Поле профиля очищено.",
+	"invite_revoked": "Приглашение отозвано.", "feedback_state": "Состояние обращения изменено.", "feedback_note": "Заметка сохранена.", "feedback_reply": "Ответ отправлен.", "viewer_disabled": "Аккаунт заблокирован, сессии завершены.", "viewer_enabled": "Аккаунт разблокирован.", "viewer_sessions": "Сессии зрителя завершены.", "profile_cleared": "Поле профиля очищено.", "avatar_approved": "Аватар одобрен.", "avatar_rejected": "Аватар отклонён, причина показана владельцу.",
 	"article_created": "Статья создана.", "article_saved": "Статья сохранена.", "article_published": "Статья опубликована.",
 	"article_scheduled": "Публикация запланирована.", "article_archived": "Статья в архиве.", "article_draft": "Статья возвращена в черновик.",
 	"article_restored": "Текст восстановлен из правки.", "comment_hidden": "Комментарий скрыт.", "comment_shown": "Комментарий снова виден.",
@@ -145,6 +146,7 @@ var adminErrors = map[string]string{
 	"poster_none": "Выберите файл.", "poster_off": "Загрузка постеров выключена.", "frame_format": "Файл не распознан как изображение JPEG, PNG или WebP.", "frame_big": "Файл или изображение слишком большие (до 5 МБ и 16 Мпикс).",
 	"frame_small": "Изображение слишком маленькое (сторона от 200 px).", "frame_busy": "Сейчас обрабатывается другой кадр, повторите через минуту.",
 	"frame_none": "Выберите файл.", "frame_off": "Загрузка кадров выключена.", "frame_demo": "Для демо-карточек кадры не добавляются.",
+	"avatar_stale": "Заявка уже изменена (владелец заменил файл или её обработал другой сотрудник) либо файл не найден. Обновите список; если заявка осталась, отклоните её.", "avatar_reason": "Укажите причину (от 3 до 300 символов, одной строкой).",
 	"frame_full": "У тайтла уже 8 кадров.", "frame_alt": "Подпись длиннее 200 символов или содержит недопустимые знаки.",
 	"in_use":         "Нельзя удалить: используется в тайтлах.",
 	"featured_taken": "Эта позиция в подборке уже занята другим тайтлом.", "related_dup": "Такая связь уже есть.", "related_self": "Нельзя связать тайтл с самим собой.",
@@ -662,6 +664,7 @@ func registerAdminCatalog(e *echo.Echo, k *adminKit) {
 	registerAdminMedia(e, k, h, id, notFound, redirect, bar, page)
 	registerAdminRights(e, k, h, id, notFound, redirect, reauth, bar, page)
 	registerAdminViewers(e, k, h, id, redirect, bar, page, reauth)
+	registerAdminAvatars(e, k, h, id, redirect, bar, page)
 	registerAdminFeedback(e, k, h, id, notFound, redirect, bar, page)
 	registerAdminArticles(e, k, h, id, notFound, redirect, bar, page)
 	registerAdminStaff(e, k, h, reauth, bar, page)

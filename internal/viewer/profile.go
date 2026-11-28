@@ -53,7 +53,11 @@ type AccountProfile struct {
 	FavoritesPublic bool
 	Nickname        string
 	Bio             string
-	AvatarKey       string
+	AvatarKey       string // одобренный аватар (публичный)
+	// AvatarPending — новый аватар ждёт проверки персонала; AvatarRejectReason — причина последнего
+	// отклонения (только владельцу аккаунта, до закрытия уведомления или новой загрузки), ADR 0076.
+	AvatarPending      bool
+	AvatarRejectReason string
 }
 
 // ProfileRow — строка модерации профилей (без почты).
@@ -168,7 +172,8 @@ func (s Service) SessionProfile(ctx context.Context, tok string) (AccountProfile
 	if err != nil {
 		return AccountProfile{}, err
 	}
-	return AccountProfile{PublicID: r.PublicID, Public: r.ProfilePublic, FavoritesPublic: r.FavoritesPublic, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey}, nil
+	return AccountProfile{PublicID: r.PublicID, Public: r.ProfilePublic, FavoritesPublic: r.FavoritesPublic, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey,
+		AvatarPending: r.AvatarPending, AvatarRejectReason: r.AvatarRejectReason}, nil
 }
 
 // SetProfilePublic — включить или скрыть профиль. При первом включении выдаётся public_id;
@@ -220,21 +225,6 @@ func (s Service) SetBio(ctx context.Context, tok, bio string) error {
 		return err
 	}
 	return db.New(s.DB).SetViewerBio(ctx, db.SetViewerBioParams{ID: r.ID, Column2: n})
-}
-
-// SetAvatarKey — записать ключ аватара (пусто — убрать). Возвращает прежний ключ (файл удаляет вызывающий).
-func (s Service) SetAvatarKey(ctx context.Context, tok, key string) (string, error) {
-	r, err := s.sessionProfile(ctx, tok)
-	if err != nil {
-		return "", err
-	}
-	if key != "" && !ValidPublicID(key) {
-		return "", ErrNotFound
-	}
-	if err := db.New(s.DB).SetViewerAvatarKey(ctx, db.SetViewerAvatarKeyParams{ID: r.ID, Column2: key}); err != nil {
-		return "", err
-	}
-	return r.AvatarKey, nil
 }
 
 // RotatePublicID — новый код; старый перестаёт открывать страницу.

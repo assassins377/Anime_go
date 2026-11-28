@@ -31,6 +31,8 @@ const (
 	profileKeys   = 10000
 	avatarRPS     = 1.0 / 10
 	avatarBurst   = 3
+	// Премодерация (ADR 0076): каждая загрузка — работа для персонала, поэтому чаще 6 в час с пакетом 3 нельзя.
+	avatarPremodRPS = 1.0 / 600
 )
 
 func isAvatarUpload(c *echo.Context) bool {
@@ -78,7 +80,9 @@ type viewerProfiles interface {
 	SessionProfile(ctx context.Context, tok string) (viewer.AccountProfile, error)
 	SetProfilePublic(ctx context.Context, tok string, on bool) (viewer.AccountProfile, error)
 	SetBio(ctx context.Context, tok, bio string) error
-	SetAvatarKey(ctx context.Context, tok, key string) (string, error)
+	SubmitAvatar(ctx context.Context, tok, key string, premod bool) (viewer.AvatarChange, error)
+	RemoveAvatar(ctx context.Context, tok string) (viewer.AvatarChange, error)
+	DismissAvatarNotice(ctx context.Context, tok string) error
 	RotatePublicID(ctx context.Context, tok string) (string, error)
 }
 
@@ -189,6 +193,7 @@ func fillAccountProfile(c *echo.Context, d Deps, vf view.Flags, tok string, h *v
 	}
 	h.ProfilePublic, h.PublicID, h.Bio, h.FavoritesPublic = p.Public, p.PublicID, p.Bio, p.FavoritesPublic
 	h.AvatarURL = avatarURL(p.AvatarKey)
+	h.AvatarPending, h.AvatarRejectReason, h.AvatarPremod = p.AvatarPending, p.AvatarRejectReason, vf.AvatarPremoderation
 	if h.AvatarURL == "" {
 		nick := h.Nickname
 		if nick == "" {
@@ -207,16 +212,23 @@ func registerAccountProfile(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middl
 		return
 	}
 	lim := ratelimit.New(profileRPS, profileBurst, profileKeys, nil)
-	upLim := ratelimit.New(avatarRPS, avatarBurst, profileKeys, nil)
-	allow := func(c *echo.Context, s viewer.Session, l *ratelimit.Limiter) error {
+	premod := vf.AvatarPremoderation
+	upRPS := avatarRPS
+	if premod {
+		upRPS = avatarPremodRPS
+	}
+	upLim := ratelimit.New(upRPS, avatarBurst, profileKeys, nil)
+	// limited — true, если запрос превысил лимит: ответ 429 уже отправлен, обработчик должен вернуть err как есть
+	// (иначе после 429 выполнилось бы и само действие — лимит ничего не ограничивал бы).
+	limited := func(c *echo.Context, s viewer.Session, l *ratelimit.Limiter) (bool, error) {
 		if ok, wait := l.Allow(fmt.Sprintf("p:%d", s.UserID)); !ok {
 			c.Response().Header().Set("Retry-After", ratelimit.RetryAfterSeconds(wait))
-			return showHome(c, http.StatusTooManyRequests, s, view.AccountHome{Error: lt(c, "notice.too_many")})
+			return true, showHome(c, http.StatusTooManyRequests, s, view.AccountHome{Error: lt(c, "notice.too_many")})
 		}
-		return nil
+		return false, nil
 	}
 	e.POST("/account/profile", withSession(func(c *echo.Context, s viewer.Session) error {
-		if err := allow(c, s, lim); err != nil {
+		if stop, err := limited(c, s, lim); stop {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
@@ -242,7 +254,7 @@ func registerAccountProfile(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middl
 		return c.Redirect(http.StatusSeeOther, "/account?ok=profile")
 	}), mw...)
 	e.POST("/account/profile/avatar", withSession(func(c *echo.Context, s viewer.Session) error {
-		if err := allow(c, s, upLim); err != nil {
+		if stop, err := limited(c, s, upLim); stop {
 			return err
 		}
 		if d.Avatars == nil {
@@ -270,33 +282,44 @@ func registerAccountProfile(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middl
 		case err != nil:
 			return err
 		}
-		key, err := d.Avatars.Save(img)
+		// Премодерация: файл уходит в pending/, публично виден прежний одобренный аватар (ADR 0076).
+		var key string
+		if premod {
+			key, err = d.Avatars.SavePending(img)
+		} else {
+			key, err = d.Avatars.Save(img)
+		}
 		if err != nil {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
 		defer cancel()
-		old, err := api.SetAvatarKey(ctx, viewerToken(c, d), key)
+		ch, err := api.SubmitAvatar(ctx, viewerToken(c, d), key, premod)
 		if err != nil {
-			_ = d.Avatars.Remove(key)
+			if premod {
+				_ = d.Avatars.RemovePending(key)
+			} else {
+				_ = d.Avatars.Remove(key)
+			}
 			if errors.Is(err, viewer.ErrNoSession) {
 				setCookie(c, "", -1)
 				return c.Redirect(http.StatusSeeOther, "/account/login")
 			}
 			return err
 		}
-		if old != "" && old != key {
-			_ = d.Avatars.Remove(old)
+		removeAvatarFiles(d.Avatars, ch)
+		if ch.Pending {
+			return c.Redirect(http.StatusSeeOther, "/account?ok=avatar_pending")
 		}
 		return c.Redirect(http.StatusSeeOther, "/account?ok=avatar")
 	}), append([]echo.MiddlewareFunc{avatarLimit}, mw...)...)
 	e.POST("/account/profile/avatar/delete", withSession(func(c *echo.Context, s viewer.Session) error {
-		if err := allow(c, s, lim); err != nil {
+		if stop, err := limited(c, s, lim); stop {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
 		defer cancel()
-		old, err := api.SetAvatarKey(ctx, viewerToken(c, d), "")
+		ch, err := api.RemoveAvatar(ctx, viewerToken(c, d))
 		if errors.Is(err, viewer.ErrNoSession) {
 			setCookie(c, "", -1)
 			return c.Redirect(http.StatusSeeOther, "/account/login")
@@ -304,13 +327,26 @@ func registerAccountProfile(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middl
 		if err != nil {
 			return err
 		}
-		if old != "" && d.Avatars != nil {
-			_ = d.Avatars.Remove(old)
-		}
+		removeAvatarFiles(d.Avatars, ch)
 		return c.Redirect(http.StatusSeeOther, "/account?ok=avatar_del")
 	}), mw...)
+	e.POST("/account/profile/avatar/dismiss", withSession(func(c *echo.Context, s viewer.Session) error {
+		if stop, err := limited(c, s, lim); stop {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
+		defer cancel()
+		if err := api.DismissAvatarNotice(ctx, viewerToken(c, d)); err != nil {
+			if errors.Is(err, viewer.ErrNoSession) {
+				setCookie(c, "", -1)
+				return c.Redirect(http.StatusSeeOther, "/account/login")
+			}
+			return err
+		}
+		return c.Redirect(http.StatusSeeOther, "/account")
+	}), mw...)
 	e.POST("/account/profile/regenerate", withSession(func(c *echo.Context, s viewer.Session) error {
-		if err := allow(c, s, lim); err != nil {
+		if stop, err := limited(c, s, lim); stop {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
@@ -324,6 +360,19 @@ func registerAccountProfile(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middl
 		}
 		return c.Redirect(http.StatusSeeOther, "/account?ok=profile_link")
 	}), mw...)
+}
+
+// removeAvatarFiles удаляет файлы, вытесненные заменой или удалением аватара (одобренный и на проверке).
+func removeAvatarFiles(st *poster.Store, ch viewer.AvatarChange) {
+	if st == nil {
+		return
+	}
+	if ch.OldApproved != "" {
+		_ = st.Remove(ch.OldApproved)
+	}
+	if ch.OldPending != "" {
+		_ = st.RemovePending(ch.OldPending)
+	}
 }
 
 func registerAdminProfiles(e *echo.Echo, k *adminKit,

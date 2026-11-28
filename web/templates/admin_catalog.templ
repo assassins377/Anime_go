@@ -56,6 +56,14 @@ templ adminShell(title string, b view.AdminBar) {
 								}
 							>Профили</a>
 						}
+						if b.AvatarsOn {
+							<a
+								href="/admin/avatars"
+								if b.Section == "avatars" {
+									aria-current="page"
+								}
+							>Аватары</a>
+						}
 						if b.FeedbackOn {
 							<a
 								href="/admin/feedback"

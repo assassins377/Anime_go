@@ -106,3 +106,53 @@ templ AdminProfilesPage(p view.Page, m view.AdminProfiles) {
 		}
 	}
 }
+
+templ AdminAvatarsPage(p view.Page, m view.AdminAvatars) {
+	@adminShell("Аватары", m.Bar) {
+		<h1>Аватары на проверке</h1>
+		@adminNotice(m.Notice, m.Error)
+		<p class="meta">Новый аватар виден всем только после одобрения: пока заявка ждёт, остальные видят прежний аватар или заглушку. Отклонённый файл удаляется, причину увидит владелец аккаунта. Почта здесь не показывается.</p>
+		if len(m.Items) == 0 {
+			<p class="meta">Заявок нет.</p>
+		} else {
+			<ol class="admin-list avatar-queue">
+				for _, it := range m.Items {
+					<li>
+						<img class="avatar-queue-thumb" src={ it.ImageURL } width="128" height="128" alt="" loading="lazy"/>
+						<div class="job-main">
+							<strong>
+								if it.Nickname != "" {
+									{ it.Nickname }
+								} else {
+									без имени
+								}
+							</strong>
+							<span>{ it.Since }</span>
+							if it.HasApproved {
+								<span>заменит текущий аватар</span>
+							} else {
+								<span>аватара пока нет</span>
+							}
+						</div>
+						<div class="job-actions">
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/avatars/%d/approve", it.UserID)) } class="inline-form">
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<input type="hidden" name="key" value={ it.Key }/>
+								<button type="submit" class="btn">Одобрить</button>
+							</form>
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/admin/avatars/%d/reject", it.UserID)) } class="inline-form">
+								<input type="hidden" name="_csrf" value={ m.Bar.CSRF }/>
+								<input type="hidden" name="key" value={ it.Key }/>
+								<label>
+									<span class="meta">Причина</span>
+									<input type="text" name="reason" required minlength="3" maxlength="300" size="32"/>
+								</label>
+								<button type="submit" class="btn btn-ghost">Отклонить</button>
+							</form>
+						</div>
+					</li>
+				}
+			</ol>
+		}
+	}
+}

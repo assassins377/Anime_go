@@ -32,6 +32,8 @@ case "$sql" in
   *"DROP DATABASE"*) rm -f "$STATE/db_$name";;
 esac
 case "$sql" in
+  *avatar_pending_key*) printf '%s\n' ${FAKE_AVATAR_PENDING_KEYS:-};;
+  *avatar_key*) printf '%s\n' ${FAKE_AVATAR_KEYS:-};;
   *poster_key*) printf '%s\n' ${FAKE_POSTER_KEYS:-};;
   *anime_frames*) printf '%s\n' ${FAKE_FRAME_KEYS:-};;
   *media_sources*) printf '%s\n' "${FAKE_MEDIA_KEYS:-}" | tr ';' '\n';;
@@ -546,6 +548,57 @@ func TestRestoreTestFrames(t *testing.T) {
 		}
 		if code, out := e.run(t, "FAKE_FRAME_KEYS="+k1); code != 1 {
 			t.Fatalf("повреждён: %d\n%s", code, out)
+		}
+	})
+}
+
+// TestRestoreTestChecksPendingAvatars — аватары на проверке (ADR 0076) лежат в pending/<key>.webp внутри
+// avatars.tar.gz: restore-test сверяет и одобренные файлы в корне архива, и заявки в pending/.
+func TestRestoreTestChecksPendingAvatars(t *testing.T) {
+	ok, pend, miss := strings.Repeat("e", 32), strings.Repeat("f", 32), strings.Repeat("9", 32)
+	mk := func(t *testing.T, e restoreEnv, files ...string) {
+		t.Helper()
+		ad := filepath.Join(e.dir, "a")
+		for _, f := range files {
+			write(t, filepath.Join(ad, f), "img")
+		}
+		out, err := exec.Command("bash", "-c", "cd "+e.dir+" && tar -czf x.avatars.tar.gz -C a . && sha256sum x.avatars.tar.gz > x.avatars.tar.gz.sha256").CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out))
+		}
+	}
+	t.Run("архива нет, а заявка есть", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		if code, out := e.run(t, "FAKE_AVATAR_PENDING_KEYS="+pend); code != 1 || !strings.Contains(out, "на проверке 1") || !strings.Contains(out, "копия неполная") {
+			t.Fatalf("без архива: %d\n%s", code, out)
+		}
+	})
+	t.Run("одобренный и заявка на месте", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		mk(t, e, ok+".webp", "pending/"+pend+".webp")
+		if code, out := e.run(t, "FAKE_AVATAR_KEYS="+ok, "FAKE_AVATAR_PENDING_KEYS="+pend); code != 0 || !strings.Contains(out, "аватары: в БД 1, на проверке 1, файлов в архиве 2 OK") {
+			t.Fatalf("архив: %d\n%s", code, out)
+		}
+	})
+	t.Run("заявка лежит не в pending/", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		mk(t, e, pend+".webp")
+		if code, out := e.run(t, "FAKE_AVATAR_PENDING_KEYS="+pend); code != 1 || !strings.Contains(out, "аватар на проверке "+pend+" нет в архиве") {
+			t.Fatalf("не в pending/: %d\n%s", code, out)
+		}
+	})
+	t.Run("нет файла заявки", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		mk(t, e, ok+".webp", "pending/"+pend+".webp")
+		if code, out := e.run(t, "FAKE_AVATAR_KEYS="+ok, "FAKE_AVATAR_PENDING_KEYS="+pend+" "+miss); code != 1 || !strings.Contains(out, "аватар на проверке "+miss+" нет в архиве") {
+			t.Fatalf("нет файла: %d\n%s", code, out)
+		}
+	})
+	t.Run("копия до миграции 00043: заявок нет", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		mk(t, e, ok+".webp")
+		if code, out := e.run(t, "FAKE_AVATAR_KEYS="+ok); code != 0 || !strings.Contains(out, "аватары: в БД 1, на проверке 0") {
+			t.Fatalf("без заявок: %d\n%s", code, out)
 		}
 	})
 }

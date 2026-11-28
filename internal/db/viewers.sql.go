@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const approveViewerAvatar = `-- name: ApproveViewerAvatar :execrows
+UPDATE viewer_users SET avatar_key = avatar_pending_key, avatar_pending_key = NULL, avatar_pending_at = NULL,
+       avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND avatar_pending_key = $2::text AND NOT disabled
+`
+
+type ApproveViewerAvatarParams struct {
+	ID      int64
+	Column2 string
+}
+
+// Одобрение: только если заявка всё ещё та же (key) — иначе 0 строк (владелец успел заменить файл).
+func (q *Queries) ApproveViewerAvatar(ctx context.Context, arg ApproveViewerAvatarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveViewerAvatar, arg.ID, arg.Column2)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const checkViewerEmailConfirm = `-- name: CheckViewerEmailConfirm :one
 SELECT r.user_id FROM viewer_email_confirmations r JOIN viewer_users u ON u.id = r.user_id
 WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND NOT u.disabled
@@ -221,6 +241,16 @@ func (q *Queries) DeleteStaleViewerSessions(ctx context.Context) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const dismissViewerAvatarRejection = `-- name: DismissViewerAvatarRejection :exec
+UPDATE viewer_users SET avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND NOT disabled
+`
+
+func (q *Queries) DismissViewerAvatarRejection(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, dismissViewerAvatarRejection, id)
+	return err
+}
+
 const expireViewerEmailConfirms = `-- name: ExpireViewerEmailConfirms :exec
 UPDATE viewer_email_confirmations SET used_at = now() WHERE user_id = $1 AND used_at IS NULL
 `
@@ -269,6 +299,24 @@ func (q *Queries) GetPublicProfile(ctx context.Context, dollar_1 string) (GetPub
 		&i.CreatedAt,
 		&i.FavoritesPublic,
 	)
+	return i, err
+}
+
+const getViewerAvatarStateForUpdate = `-- name: GetViewerAvatarStateForUpdate :one
+SELECT coalesce(avatar_key, '')::text AS avatar_key, coalesce(avatar_pending_key, '')::text AS pending_key
+FROM viewer_users WHERE id = $1 FOR UPDATE
+`
+
+type GetViewerAvatarStateForUpdateRow struct {
+	AvatarKey  string
+	PendingKey string
+}
+
+// Премодерация аватаров (ADR 0076). avatar_key — одобренный (публичный), avatar_pending_key — на проверке.
+func (q *Queries) GetViewerAvatarStateForUpdate(ctx context.Context, id int64) (GetViewerAvatarStateForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getViewerAvatarStateForUpdate, id)
+	var i GetViewerAvatarStateForUpdateRow
+	err := row.Scan(&i.AvatarKey, &i.PendingKey)
 	return i, err
 }
 
@@ -369,19 +417,23 @@ func (q *Queries) GetViewerLocaleByID(ctx context.Context, id int64) (string, er
 const getViewerProfileByID = `-- name: GetViewerProfileByID :one
 SELECT id, coalesce(public_id, '')::text AS public_id, profile_public, favorites_public,
        coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
-       coalesce(avatar_key, '')::text AS avatar_key, disabled
+       coalesce(avatar_key, '')::text AS avatar_key, disabled,
+       (avatar_pending_key IS NOT NULL)::bool AS avatar_pending,
+       coalesce(avatar_reject_reason, '')::text AS avatar_reject_reason
 FROM viewer_users WHERE id = $1
 `
 
 type GetViewerProfileByIDRow struct {
-	ID              int64
-	PublicID        string
-	ProfilePublic   bool
-	FavoritesPublic bool
-	Nickname        string
-	Bio             string
-	AvatarKey       string
-	Disabled        bool
+	ID                 int64
+	PublicID           string
+	ProfilePublic      bool
+	FavoritesPublic    bool
+	Nickname           string
+	Bio                string
+	AvatarKey          string
+	Disabled           bool
+	AvatarPending      bool
+	AvatarRejectReason string
 }
 
 func (q *Queries) GetViewerProfileByID(ctx context.Context, id int64) (GetViewerProfileByIDRow, error) {
@@ -396,6 +448,8 @@ func (q *Queries) GetViewerProfileByID(ctx context.Context, id int64) (GetViewer
 		&i.Bio,
 		&i.AvatarKey,
 		&i.Disabled,
+		&i.AvatarPending,
+		&i.AvatarRejectReason,
 	)
 	return i, err
 }
@@ -473,6 +527,49 @@ func (q *Queries) GetViewerSession(ctx context.Context, tokenHash []byte) (GetVi
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const listPendingAvatars = `-- name: ListPendingAvatars :many
+SELECT id, coalesce(nickname, '')::text AS nickname, avatar_pending_key::text AS pending_key,
+       avatar_pending_at, (avatar_key IS NOT NULL AND avatar_key <> '')::bool AS has_approved
+FROM viewer_users
+WHERE avatar_pending_key IS NOT NULL AND NOT disabled
+ORDER BY avatar_pending_at, id
+LIMIT 100
+`
+
+type ListPendingAvatarsRow struct {
+	ID              int64
+	Nickname        string
+	PendingKey      string
+	AvatarPendingAt pgtype.Timestamptz
+	HasApproved     bool
+}
+
+func (q *Queries) ListPendingAvatars(ctx context.Context) ([]ListPendingAvatarsRow, error) {
+	rows, err := q.db.Query(ctx, listPendingAvatars)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPendingAvatarsRow{}
+	for rows.Next() {
+		var i ListPendingAvatarsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nickname,
+			&i.PendingKey,
+			&i.AvatarPendingAt,
+			&i.HasApproved,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listProfileModeration = `-- name: ListProfileModeration :many
@@ -662,6 +759,26 @@ func (q *Queries) ListViewers(ctx context.Context) ([]ListViewersRow, error) {
 	return items, nil
 }
 
+const rejectViewerAvatar = `-- name: RejectViewerAvatar :execrows
+UPDATE viewer_users SET avatar_pending_key = NULL, avatar_pending_at = NULL,
+       avatar_reject_reason = $3::text, avatar_rejected_at = now()
+WHERE id = $1 AND avatar_pending_key = $2::text
+`
+
+type RejectViewerAvatarParams struct {
+	ID      int64
+	Column2 string
+	Column3 string
+}
+
+func (q *Queries) RejectViewerAvatar(ctx context.Context, arg RejectViewerAvatarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rejectViewerAvatar, arg.ID, arg.Column2, arg.Column3)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeOpenViewerInvites = `-- name: RevokeOpenViewerInvites :execrows
 UPDATE viewer_invites SET revoked_at = now()
 WHERE email = $1 AND used_at IS NULL AND revoked_at IS NULL
@@ -767,17 +884,36 @@ func (q *Queries) RotateViewerPublicID(ctx context.Context, arg RotateViewerPubl
 	return result.RowsAffected(), nil
 }
 
-const setViewerAvatarKey = `-- name: SetViewerAvatarKey :exec
-UPDATE viewer_users SET avatar_key = NULLIF($2::text, '') WHERE id = $1 AND NOT disabled
+const setViewerAvatarApproved = `-- name: SetViewerAvatarApproved :exec
+UPDATE viewer_users SET avatar_key = NULLIF($2::text, ''), avatar_pending_key = NULL, avatar_pending_at = NULL,
+       avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND NOT disabled
 `
 
-type SetViewerAvatarKeyParams struct {
+type SetViewerAvatarApprovedParams struct {
 	ID      int64
 	Column2 string
 }
 
-func (q *Queries) SetViewerAvatarKey(ctx context.Context, arg SetViewerAvatarKeyParams) error {
-	_, err := q.db.Exec(ctx, setViewerAvatarKey, arg.ID, arg.Column2)
+// Без премодерации (флаг выключен) и удаление: сразу меняет одобренный аватар, заявка и отказ сбрасываются.
+func (q *Queries) SetViewerAvatarApproved(ctx context.Context, arg SetViewerAvatarApprovedParams) error {
+	_, err := q.db.Exec(ctx, setViewerAvatarApproved, arg.ID, arg.Column2)
+	return err
+}
+
+const setViewerAvatarPending = `-- name: SetViewerAvatarPending :exec
+UPDATE viewer_users SET avatar_pending_key = $2::text, avatar_pending_at = now(),
+       avatar_reject_reason = NULL, avatar_rejected_at = NULL
+WHERE id = $1 AND NOT disabled
+`
+
+type SetViewerAvatarPendingParams struct {
+	ID      int64
+	Column2 string
+}
+
+func (q *Queries) SetViewerAvatarPending(ctx context.Context, arg SetViewerAvatarPendingParams) error {
+	_, err := q.db.Exec(ctx, setViewerAvatarPending, arg.ID, arg.Column2)
 	return err
 }
 

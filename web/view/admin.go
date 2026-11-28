@@ -30,6 +30,8 @@ type AdminBar struct {
 	ArticlesCommentsOn bool
 	// ProfilesOn — модерация публичных профилей (CapModeration, флаг public_profiles, ADR 0054).
 	ProfilesOn bool
+	// AvatarsOn — очередь премодерации аватаров (CapModeration, флаги public_profiles и avatar_premoderation, ADR 0076).
+	AvatarsOn bool
 	// ViewStatsOn — пункт «Статистика» и блок на тайтле (ADR 0060).
 	ViewStatsOn bool
 }

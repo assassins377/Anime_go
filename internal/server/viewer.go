@@ -553,6 +553,8 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			h.Notice = lt(c, "notice.profile_saved")
 		case "avatar":
 			h.Notice = lt(c, "notice.avatar_saved")
+		case "avatar_pending":
+			h.Notice = lt(c, "notice.avatar_pending")
 		case "avatar_del":
 			h.Notice = lt(c, "notice.avatar_removed")
 		case "profile_link":

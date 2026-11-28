@@ -78,6 +78,13 @@ flags:
     exception: docs/adr/0055-public-profiles-flag-exception.md
     exception_until: "2027-02-11"
     element: "Публичные профили зрителей: /u/{код}, аватар, «О себе»"
+  avatar_premoderation:
+    level: L3
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0077.
+    default: true
+    exception: docs/adr/0077-avatar-premoderation-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Премодерация аватаров: новый аватар виден после одобрения, очередь в админке /admin/avatars"
   favorites:
     level: L3
     # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0057.
