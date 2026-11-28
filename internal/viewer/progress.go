@@ -69,14 +69,24 @@ func (s Service) SaveProgress(ctx context.Context, tok string, episodeID int64, 
 	if !se.RememberProgress {
 		return nil
 	}
-	n, err := db.New(s.DB).UpsertWatchProgress(ctx, db.UpsertWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID, PositionSec: int32(pos), DurationSec: int32(dur), Country: geoip.Code(country)})
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	n, err := q.UpsertWatchProgress(ctx, db.UpsertWatchProgressParams{UserID: se.UserID, EpisodeID: episodeID, PositionSec: int32(pos), DurationSec: int32(dur), Country: geoip.Code(country)})
 	if err != nil {
 		return err
 	}
 	if n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	// Запись прогресса любой серии снимает тайтл со списка «Буду смотреть» (ADR 0080).
+	if err := q.RemoveWatchlistByEpisode(ctx, db.RemoveWatchlistByEpisodeParams{ViewerID: se.UserID, EpisodeID: episodeID}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Progress — сохранённая позиция серии; нет записи — 0, 0, nil.

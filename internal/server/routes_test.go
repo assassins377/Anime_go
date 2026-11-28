@@ -90,6 +90,9 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	if fl.Enabled("favorites") {
 		adminDeps.Favorites = &fakeFavorites{}
 	}
+	if fl.Enabled("watchlist") {
+		adminDeps.Watchlist = &fakeWatchlist{}
+	}
 	if fl.Enabled("episode_notifications") {
 		adminDeps.Follows = &fakeFollows{}
 	}

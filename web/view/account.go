@@ -51,6 +51,7 @@ type AccountHome struct {
 	AvatarPending      bool
 	AvatarRejectReason string
 	FavoritesPublic    bool
+	WatchlistPublic    bool
 }
 
 // AccountFollow — строка списка отслеживаемых тайтлов (ADR 0052).
@@ -125,6 +126,9 @@ type PublicProfile struct {
 	ShowFavorites bool
 	Favorites     []Card
 	FavoritesNext string
+	ShowWatchlist bool
+	Watchlist     []Card
+	WatchlistNext string
 }
 
 // AccountFavorites — страница «Избранное» в аккаунте (ADR 0056).
@@ -135,6 +139,16 @@ type AccountFavorites struct {
 	NextURL         string
 	FavoritesPublic bool
 	CanPublish      bool // флаг public_profiles: показать переключатель приватности
+}
+
+// AccountWatchlist — страница «Буду смотреть» в аккаунте (ADR 0080).
+type AccountWatchlist struct {
+	CSRF            string
+	Notice          string
+	Items           []Card
+	NextURL         string
+	WatchlistPublic bool
+	CanPublish      bool
 }
 
 // AdminProfiles — модерация публичных профилей (без почты).

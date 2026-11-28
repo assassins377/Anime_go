@@ -35,6 +35,21 @@ templ PublicProfilePage(p view.Page, m view.PublicProfile) {
 					}
 				</section>
 			}
+			if m.ShowWatchlist {
+				<section class="profile-favorites" aria-labelledby="profile-wl-h">
+					<h2 id="profile-wl-h">{ msg(ctx, "profile.watchlist") }</h2>
+					if len(m.Watchlist) == 0 {
+						<p class="meta">{ msg(ctx, "profile.watchlist_empty") }</p>
+					} else {
+						@cards(m.Watchlist)
+						if m.WatchlistNext != "" {
+							<nav class="pager" aria-label={ msg(ctx, "pager.aria") }>
+								<a class="pager-next" href={ templ.SafeURL(m.WatchlistNext) }>{ msg(ctx, "pager.next") }</a>
+							</nav>
+						}
+					}
+				</section>
+			}
 		</article>
 	}
 }

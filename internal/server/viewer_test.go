@@ -53,6 +53,7 @@ type fakeViewers struct {
 	clears    []string                      // журнал очистки профиля
 	joined    map[string]time.Time          // email → created_at
 	favPub    map[string]bool               // email → favorites_public (ADR 0056)
+	wlPub     map[string]bool               // email → watchlist_public (ADR 0080)
 }
 
 func newFakeViewers() *fakeViewers {

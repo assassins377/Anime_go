@@ -287,7 +287,7 @@ func (q *Queries) ExpireViewerResets(ctx context.Context, userID int64) error {
 
 const getPublicProfile = `-- name: GetPublicProfile :one
 SELECT coalesce(public_id, '')::text AS public_id, coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
-       coalesce(avatar_key, '')::text AS avatar_key, created_at, favorites_public
+       coalesce(avatar_key, '')::text AS avatar_key, created_at, favorites_public, watchlist_public
 FROM viewer_users
 WHERE public_id = $1::text AND profile_public AND NOT disabled
 `
@@ -299,6 +299,7 @@ type GetPublicProfileRow struct {
 	AvatarKey       string
 	CreatedAt       pgtype.Timestamptz
 	FavoritesPublic bool
+	WatchlistPublic bool
 }
 
 // Публичный профиль (ADR 0054): только безопасные поля; скрытый, чужой формат и заблокированный — 0 строк (одинаковый 404).
@@ -312,6 +313,7 @@ func (q *Queries) GetPublicProfile(ctx context.Context, dollar_1 string) (GetPub
 		&i.AvatarKey,
 		&i.CreatedAt,
 		&i.FavoritesPublic,
+		&i.WatchlistPublic,
 	)
 	return i, err
 }
@@ -429,7 +431,7 @@ func (q *Queries) GetViewerLocaleByID(ctx context.Context, id int64) (string, er
 }
 
 const getViewerProfileByID = `-- name: GetViewerProfileByID :one
-SELECT id, coalesce(public_id, '')::text AS public_id, profile_public, favorites_public,
+SELECT id, coalesce(public_id, '')::text AS public_id, profile_public, favorites_public, watchlist_public,
        coalesce(nickname, '')::text AS nickname, coalesce(bio, '')::text AS bio,
        coalesce(avatar_key, '')::text AS avatar_key, disabled,
        (avatar_pending_key IS NOT NULL)::bool AS avatar_pending,
@@ -442,6 +444,7 @@ type GetViewerProfileByIDRow struct {
 	PublicID           string
 	ProfilePublic      bool
 	FavoritesPublic    bool
+	WatchlistPublic    bool
 	Nickname           string
 	Bio                string
 	AvatarKey          string
@@ -458,6 +461,7 @@ func (q *Queries) GetViewerProfileByID(ctx context.Context, id int64) (GetViewer
 		&i.PublicID,
 		&i.ProfilePublic,
 		&i.FavoritesPublic,
+		&i.WatchlistPublic,
 		&i.Nickname,
 		&i.Bio,
 		&i.AvatarKey,
@@ -469,7 +473,7 @@ func (q *Queries) GetViewerProfileByID(ctx context.Context, id int64) (GetViewer
 }
 
 const getViewerProfileBySession = `-- name: GetViewerProfileBySession :one
-SELECT u.id, coalesce(u.public_id, '')::text AS public_id, u.profile_public, u.favorites_public,
+SELECT u.id, coalesce(u.public_id, '')::text AS public_id, u.profile_public, u.favorites_public, u.watchlist_public,
        coalesce(u.nickname, '')::text AS nickname, coalesce(u.bio, '')::text AS bio,
        coalesce(u.avatar_key, '')::text AS avatar_key
 FROM viewer_sessions s
@@ -482,6 +486,7 @@ type GetViewerProfileBySessionRow struct {
 	PublicID        string
 	ProfilePublic   bool
 	FavoritesPublic bool
+	WatchlistPublic bool
 	Nickname        string
 	Bio             string
 	AvatarKey       string
@@ -495,6 +500,7 @@ func (q *Queries) GetViewerProfileBySession(ctx context.Context, tokenHash []byt
 		&i.PublicID,
 		&i.ProfilePublic,
 		&i.FavoritesPublic,
+		&i.WatchlistPublic,
 		&i.Nickname,
 		&i.Bio,
 		&i.AvatarKey,
