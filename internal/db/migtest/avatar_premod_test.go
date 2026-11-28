@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"goanime/internal/db"
 	"goanime/internal/viewer"
 )
 
@@ -259,9 +258,10 @@ func TestAvatarPremoderationExistingAvatarsStayApproved(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	got, err := db.New(pool).GetPublicProfile(ctx, strings.Repeat("c", 32))
-	if err != nil || got.AvatarKey != avA {
-		t.Fatalf("существующий аватар не отдаётся публично: %q %v", got.AvatarKey, err)
+	// Сверяем avatar_key сырым запросом: GetPublicProfile после 00044 читает и watchlist_public.
+	var key43 string
+	if err := pool.QueryRow(ctx, `SELECT avatar_key FROM viewer_users WHERE public_id = $1 AND profile_public AND NOT disabled`, strings.Repeat("c", 32)).Scan(&key43); err != nil || key43 != avA {
+		t.Fatalf("существующий аватар не отдаётся публично: %q %v", key43, err)
 	}
 	var pend, withPending int
 	if err := sqldb.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE avatar_pending_key IS NOT NULL OR avatar_reject_reason IS NOT NULL), count(*) FILTER (WHERE avatar_key IS NOT NULL) FROM viewer_users`).Scan(&pend, &withPending); err != nil || pend != 0 || withPending != 1 {

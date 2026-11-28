@@ -44,6 +44,7 @@ type PublicProfile struct {
 	AvatarKey       string
 	CreatedAt       time.Time
 	FavoritesPublic bool
+	WatchlistPublic bool
 }
 
 // AccountProfile — настройки своего профиля.
@@ -51,6 +52,7 @@ type AccountProfile struct {
 	PublicID        string
 	Public          bool
 	FavoritesPublic bool
+	WatchlistPublic bool
 	Nickname        string
 	Bio             string
 	AvatarKey       string // одобренный аватар (публичный)
@@ -145,7 +147,7 @@ func (s Service) PublicByCode(ctx context.Context, code string) (PublicProfile, 
 	if err != nil {
 		return PublicProfile{}, err
 	}
-	return PublicProfile{PublicID: r.PublicID, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey, CreatedAt: r.CreatedAt.Time, FavoritesPublic: r.FavoritesPublic}, nil
+	return PublicProfile{PublicID: r.PublicID, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey, CreatedAt: r.CreatedAt.Time, FavoritesPublic: r.FavoritesPublic, WatchlistPublic: r.WatchlistPublic}, nil
 }
 
 func (s Service) sessionProfile(ctx context.Context, tok string) (db.GetViewerProfileByIDRow, error) {
@@ -172,7 +174,7 @@ func (s Service) SessionProfile(ctx context.Context, tok string) (AccountProfile
 	if err != nil {
 		return AccountProfile{}, err
 	}
-	return AccountProfile{PublicID: r.PublicID, Public: r.ProfilePublic, FavoritesPublic: r.FavoritesPublic, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey,
+	return AccountProfile{PublicID: r.PublicID, Public: r.ProfilePublic, FavoritesPublic: r.FavoritesPublic, WatchlistPublic: r.WatchlistPublic, Nickname: r.Nickname, Bio: r.Bio, AvatarKey: r.AvatarKey,
 		AvatarPending: r.AvatarPending, AvatarRejectReason: r.AvatarRejectReason}, nil
 }
 

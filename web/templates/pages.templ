@@ -70,6 +70,7 @@ templ Anime(p view.Page, a view.AnimePage) {
 					@ratingBlock(a.Rating)
 				}
 				@titleFavorite(a)
+				@titleWatchlist(a)
 				@titleFollow(a)
 				@titleProgress(a)
 				<h2 id="episodes">{ msg(ctx, "title.episodes") }</h2>
@@ -142,6 +143,30 @@ templ titleFavorite(a view.AnimePage) {
 					}
 				</form>
 				<p class="title-follow-hint"><a href="/account/favorites">{ msg(ctx, "account.favorites_open") }</a></p>
+			}
+		</section>
+	}
+}
+
+
+templ titleWatchlist(a view.AnimePage) {
+	if a.Watchlist.On {
+		<section class="title-watchlist" aria-label={ msg(ctx, "title.watchlist") }>
+			if a.Watchlist.Notice != "" {
+				<p class="admin-notice" role="status">{ a.Watchlist.Notice }</p>
+			}
+			if a.Watchlist.Guest {
+				<p class="title-follow-hint"><a href={ templ.SafeURL(a.Watchlist.LoginURL) }>{ msg(ctx, "title.watchlist_login") }</a></p>
+			} else {
+				<form method="post" action={ templ.SafeURL("/account/watchlist/" + a.Slug) } class="title-follow-form">
+					<input type="hidden" name="_csrf" value={ a.Watchlist.CSRF }/>
+					if a.Watchlist.OnList {
+						<button type="submit" class="title-follow-btn is-on" aria-pressed="true">{ msg(ctx, "title.watchlisted") }</button>
+					} else {
+						<button type="submit" class="title-follow-btn" aria-pressed="false">{ msg(ctx, "title.watchlist") }</button>
+					}
+				</form>
+				<p class="title-follow-hint"><a href="/account/watchlist">{ msg(ctx, "account.watchlist_open") }</a></p>
 			}
 		</section>
 	}

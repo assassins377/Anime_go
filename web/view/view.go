@@ -33,6 +33,7 @@ type Flags struct {
 	PublicProfiles       bool // L3: публичные профили /u/{код} (ADR 0054)
 	AvatarPremoderation  bool // L3: новый аватар виден после одобрения персоналом (ADR 0076); действует при PublicProfiles
 	Favorites            bool // L3: избранное (ADR 0056)
+	Watchlist            bool // L3: список «Буду смотреть» (ADR 0080)
 	PopularSort          bool // L3: сортировка каталога «По популярности» (ADR 0058)
 	TitleFrames          bool // L3: галерея кадров на странице тайтла (ADR 0073)
 }
@@ -393,6 +394,16 @@ type TitleFavorite struct {
 	Notice   string
 }
 
+// TitleWatchlist — кнопка «Буду смотреть» на странице тайтла (ADR 0080).
+type TitleWatchlist struct {
+	On       bool
+	Guest    bool
+	OnList   bool
+	CSRF     string
+	LoginURL string
+	Notice   string
+}
+
 // AnimePage — страница тайтла.
 type AnimePage struct {
 	ID    int64
@@ -420,6 +431,8 @@ type AnimePage struct {
 	Follow TitleFollow
 	// Favorite — кнопка «В избранное» (флаг favorites, ADR 0056); On=false — блока нет.
 	Favorite TitleFavorite
+	// Watchlist — кнопка «Буду смотреть» (флаг watchlist, ADR 0080); On=false — блока нет.
+	Watchlist TitleWatchlist
 	// Frames — галерея кадров (флаг title_frames, ADR 0073); пусто — секции нет.
 	Frames []TitleFrame
 }

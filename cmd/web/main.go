@@ -41,6 +41,7 @@ import (
 	"goanime/internal/trending"
 	"goanime/internal/viewer"
 	"goanime/internal/viewstats"
+	"goanime/internal/watchlist"
 	"goanime/web/view"
 )
 
@@ -213,6 +214,7 @@ func run() error {
 				}
 			}
 			deps.Favorites = fs
+			deps.Watchlist = &watchlist.Service{DB: pool}
 			if fl.Enabled("episode_notifications") {
 				ns := &notify.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}
 				deps.Follows = ns

@@ -185,7 +185,7 @@ img{max-width:100%}
 .favorites-item{display:flex;flex-direction:column;gap:var(--space-2)}
 .favorites-remove-form{margin:0}
 .favorites-remove-form button{width:100%;min-height:44px}
-.profile-favorites{margin-top:var(--space-6)}
+.profile-favorites,.profile-watchlist{margin-top:var(--space-6)}
 .profile-favorites h2{margin:0 0 var(--space-4)}
 
 /* Демо-карточки каталога (ADR 0072): плашка на обложке, заметна на узком экране. */

@@ -715,6 +715,7 @@ type ViewerUser struct {
 	AvatarPendingAt       pgtype.Timestamptz
 	AvatarRejectReason    pgtype.Text
 	AvatarRejectedAt      pgtype.Timestamptz
+	WatchlistPublic       bool
 }
 
 type ViewerWatchProgress struct {
@@ -724,4 +725,11 @@ type ViewerWatchProgress struct {
 	DurationSec      int32
 	UpdatedAt        pgtype.Timestamptz
 	ContinueHiddenAt pgtype.Timestamptz
+}
+
+type ViewerWatchlist struct {
+	ID        int64
+	ViewerID  int64
+	AnimeID   int64
+	CreatedAt pgtype.Timestamptz
 }

@@ -2,7 +2,7 @@
 -- Только фактические метаданные (названия, год, число серий, студия, жанры); описания написаны заново,
 -- обложки — SVG-заглушки, видео нет. Идемпотентен: перезаливает каталог целиком.
 BEGIN;
-TRUNCATE episode_notification_jobs, episode_notification_releases, anime_follows, viewer_favorites, sanction_appeals, viewer_sanctions, comment_reports, episode_comments, article_likes, article_bookmarks, article_comments, article_revisions, articles, anime_ratings, viewer_watch_progress, anime_view_events, anime_view_daily, content_rights, media_jobs, media_sources, anime_relations, episodes, anime_genres, anime_studios, anime_frames, anime, genres, studios RESTART IDENTITY;
+TRUNCATE episode_notification_jobs, episode_notification_releases, anime_follows, viewer_favorites, viewer_watchlist, sanction_appeals, viewer_sanctions, comment_reports, episode_comments, article_likes, article_bookmarks, article_comments, article_revisions, articles, anime_ratings, viewer_watch_progress, anime_view_events, anime_view_daily, content_rights, media_jobs, media_sources, anime_relations, episodes, anime_genres, anime_studios, anime_frames, anime, genres, studios RESTART IDENTITY;
 
 INSERT INTO genres (slug, name) VALUES
  ('action','Экшен'),('adventure','Приключения'),('comedy','Комедия'),('drama','Драма'),('fantasy','Фэнтези'),

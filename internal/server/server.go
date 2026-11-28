@@ -118,6 +118,8 @@ type Deps struct {
 	Follows EpisodeNotify
 	// Favorites — избранное (ADR 0056); маршруты только при флаге.
 	Favorites Favorites
+	// Watchlist — список «Буду смотреть» (ADR 0080); маршруты только при флаге.
+	Watchlist Watchlist
 	// ViewStats — статистика просмотров в админке (ADR 0060); маршруты только при флаге.
 	ViewStats ViewStats
 	MailOn    bool
@@ -178,6 +180,7 @@ func ViewFlags(f flags.File) view.Flags {
 		PublicProfiles:       f.Enabled("public_profiles"),
 		AvatarPremoderation:  f.Enabled("avatar_premoderation"),
 		Favorites:            f.Enabled("favorites"),
+		Watchlist:            f.Enabled("watchlist"),
 		PopularSort:          f.Enabled("popular_sort"),
 		TitleFrames:          f.Enabled("title_frames"),
 	}
@@ -409,12 +412,13 @@ func New(d Deps) *echo.Echo {
 		fillTitleProgress(c, d, vf, &a)
 		fillTitleFollow(c, d, vf, &a)
 		fillTitleFavorite(c, d, vf, &a)
+		fillTitleWatchlist(c, d, vf, &a)
 		fillTitleFrames(c, d, vf, &a)
 		setPWAPublicCache(c, vf.PWA)
 		return render(c, http.StatusOK, templates.Anime(view.Page{Title: a.Title, Flags: vf, Section: "catalog", Description: a.Synopsis}, a))
 	})
 	// Токен формы оценки / очистки прогресса — только вошедшему: гостевой ответ без Set-Cookie (ADR 0031, ADR 0044).
-	if ratingsOn(vf, d) || watchProgressOn(vf, d) || followsOn(vf, d) || favoritesOn(vf, d) {
+	if ratingsOn(vf, d) || watchProgressOn(vf, d) || followsOn(vf, d) || favoritesOn(vf, d) || watchlistOn(vf, d) {
 		e.GET("/anime/:slug", animePage, viewerCSRF(d.SecureCookies, func(c *echo.Context) bool {
 			_, ok := viewerSession(c, d)
 			return !ok
