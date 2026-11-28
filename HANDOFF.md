@@ -28,7 +28,7 @@
 | `PLAN_L0_L1.md` | Закрытые срезы L0 и L1 |
 | `docs/STATUS.md` | Прогресс, открытые решения, на чём остановились |
 | `docs/spec/` | Спецификация (источник правды). Индекс: `docs/spec/README.md`. Всегда `rules.md`; макет — `design.md`, `matrix-1.3.md` |
-| `docs/adr/` | Принятые решения. Последний на 2026-11-28: ADR 0077 |
+| `docs/adr/` | Принятые решения. Последний на 2026-11-28: ADR 0078 |
 | `config/flags.yaml` | Feature flags и `current_level` |
 | `deploy/server/` | Выкладка, unit-файлы, Caddyfile, runbook аудита 2026-11-23 |
 | `scripts/` | Бэкап, restore-test, smoke, GeoIP и проверки правил |
@@ -42,7 +42,7 @@
 
 - В `config/flags.yaml` **`current_level: L1`**. L0–L2 закрыты технически; идёт работа над функциями L3/L4, но приёмка L3 не закрыта, к публичному запуску сайт не готов (`docs/acceptance/L3.md`). В `CLAUDE.md` формулировка «текущий уровень L3» означает работу над L3, а не значение `current_level`.
 - Схема БД: **версия 43**, последняя миграция `db/migrations/00043_avatar_premoderation.sql` (ADR 0076).
-- Последний ADR: **0077** (исключение для премодерации аватаров; дизайн — 0076).
+- Последний ADR: **0078** (плановый restore-test и алерты; предыдущий — 0077).
 - Флаг **`site_notice`** (L1) выключен, исключения нет.
 - Остальные флаги в `config/flags.yaml` включены (`default: true`) по письменным исключениям **до 2027-02-11** или до закрытия приёмки L3; без исключения `internal/flags` и `internal/policy` их не загружают:
 
@@ -73,11 +73,14 @@
    Список команд: `./bin/admin commands`. Пароли — только со stdin, без эха. Не создавать тестовые учётки и зрителей на production, не слать настоящие письма «для проверки» (для SMTP есть `bin/admin mail-test`, без создания зрителей). Не входить в чужие/боевые аккаунты во время проверок.
 7. Проверка копии:
 
+   Планово — таймер `goanime-restore-test.timer` (воскресенье 05:30 Якутск/Чита, ADR 0078): `scripts/run-restore-test.sh` берёт самый новый локальный дамп. Вручную тот же unit или:
+
    ```bash
    cd /opt/anime_go && scripts/restore-test.sh /opt/anime_go/backups/goanime-<UTC>.dump
+   # либо: systemctl start goanime-restore-test.service
    ```
 
-   Крупные временные файлы пишутся в `RESTORE_TMPDIR`, иначе `BACKUP_TMPDIR`, иначе `<каталог дампа>/.tmp` или `<репозиторий>/backups/.tmp` (права 0700), не в `/tmp`. Подкаталоги запуска убираются при выходе. Smoke второго `bin/web` получает свободный `APP_ADDR`, пустой `APP_METRICS_ADDR` (метрики выключены) и пустые `APP_MAIL`, `APP_MAIL_FROM`, `APP_MAIL_OUTBOX`, `APP_SMTP_ADDR`, `APP_SMTP_USER`, `APP_SMTP_PASSWORD` (почта выключена, писем нет). Подгружать `/root/goanime-smtp.env` для проверки не нужно.
+   Крупные временные файлы пишутся в `RESTORE_TMPDIR`, иначе `BACKUP_TMPDIR`, иначе `<каталог дампа>/.tmp` или `<репозиторий>/backups/.tmp` (права 0700), не в `/tmp`. Подкаталоги запуска убираются при выходе. Smoke второго `bin/web` получает свободный `APP_ADDR`, пустой `APP_METRICS_ADDR` (метрики выключены) и пустые `APP_MAIL`, `APP_MAIL_FROM`, `APP_MAIL_OUTBOX`, `APP_SMTP_ADDR`, `APP_SMTP_USER`, `APP_SMTP_PASSWORD` (почта выключена, писем нет). Подгружать `/root/goanime-smtp.env` для проверки не нужно. При нехватке места скрипт не стартует и пишет метрику провала.
 
 8. После выкладки и restore-test: временный каталог `.tmp` без хвостов запуска, нет лишней временной БД и второго `bin/web`, `systemctl --failed` пуст, `/readyz` 200.
 

@@ -102,3 +102,13 @@ groups:
         for: 1h
         labels: {severity: warning}
         annotations: {summary: "Нет успешного обновления GeoIP-базы > 45 суток — scripts/update-geoip.sh (ADR 0022)"}
+
+      - alert: GoanimeRestoreTestFailed
+        expr: goanime_restore_test_last_failure_timestamp_seconds > goanime_restore_test_last_success_timestamp_seconds
+        labels: {severity: warning}
+        annotations: {summary: "Последний запуск restore-test провалился (успешная проверка старше провала)"}
+      - alert: GoanimeRestoreTestStale
+        expr: goanime_restore_test_last_success_timestamp_seconds > 0 and time() - goanime_restore_test_last_success_timestamp_seconds > 8 * 86400
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Нет успешного restore-test > 8 суток — scripts/run-restore-test.sh (docs/runbooks/backup-restore.md)"}

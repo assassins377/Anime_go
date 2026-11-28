@@ -24,6 +24,8 @@
 # Временные каталоги шифрования и сверки off-site: BACKUP_TMPDIR (по умолчанию <каталог>/.tmp, права 0700),
 # не /tmp — на srv177 /tmp это tmpfs ~445 МБ, а media.tar уже больше. Ротация и размер копии смотрят
 # только файлы goanime-* в самом каталоге копий и игнорируют .tmp*.
+# Общая блокировка с плановым restore-test (ADR 0078): BACKUP_LOCK_FILE, иначе
+# <BACKUP_TMPDIR>/goanime-job.lock; ожидание BACKUP_LOCK_TIMEOUT (по умолчанию 3600 с).
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -126,6 +128,16 @@ on_exit() {
   fi
 }
 trap on_exit EXIT
+
+# Каталог 0700 и общая блокировка с run-restore-test.sh (общий .tmp, нагрузка на Postgres).
+prepare_backup_tmpdir
+_lock=${BACKUP_LOCK_FILE:-$BACKUP_TMPDIR/goanime-job.lock}
+_timeout=${BACKUP_LOCK_TIMEOUT:-3600}
+exec 9>"$_lock"
+if ! flock -w "$_timeout" 9; then
+  echo "бэкап: не удалось взять блокировку $_lock за ${_timeout}с (идёт restore-test?)" >&2
+  exit 1
+fi
 
 # offsite_upload <каталог> <метка UTC> — шифрует, загружает, сверяет, ротация 30 дней.
 # Секрет AWS не печатает. Локальные файлы не удаляет.

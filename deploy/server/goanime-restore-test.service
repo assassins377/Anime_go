@@ -1,0 +1,26 @@
+[Unit]
+Description=GO_anime_1: проверка восстановления из свежей локальной копии (ADR 0078)
+# После бэкапа по расписанию (таймер 05:30, бэкап 03:15). Если бэкап ещё идёт — скрипт ждёт
+# общий flock и systemctl is-active; Conflicts= не ставим: это остановило бы бэкап.
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/anime_go
+# POSTGRES_* — из .env приложения (читает systemd от root). Почтовые и S3-секреты не подключаем:
+# smoke restore-test выключает почту сам (пустые APP_MAIL / APP_SMTP_*).
+EnvironmentFile=-/opt/anime_go/.env
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=RESTORE_TEST_STATUS_FILE=/var/lib/goanime/restore-test.prom
+Environment=RESTORE_TEST_TEXTFILE_DIR=/var/lib/node_exporter/textfile
+# Крупные временные файлы — на диск в backups/.tmp, не в PrivateTmp (/tmp на srv177 — tmpfs ~445 МБ).
+Environment=RESTORE_TMPDIR=/opt/anime_go/backups/.tmp
+Environment=BACKUP_TMPDIR=/opt/anime_go/backups/.tmp
+# Пользователь как у goanime-backup.service: не задан (процесс от root).
+ExecStart=/bin/bash /opt/anime_go/scripts/run-restore-test.sh /opt/anime_go/backups
+Nice=10
+IOSchedulingClass=idle
+ReadWritePaths=/opt/anime_go/backups /var/lib/goanime /var/lib/node_exporter/textfile
+NoNewPrivileges=true
+PrivateTmp=true

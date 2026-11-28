@@ -1,0 +1,42 @@
+# promtool test rules deploy/monitoring/alerts_restore_test.yml
+# Отдельно от alerts_test.yml: evaluation_interval 1h, иначе проверка порога 8 суток
+# при интервале 1m занимает десятки секунд и сбрасывает for: 1h (как alerts_geoip_test.yml).
+rule_files:
+  - alerts.yml
+evaluation_interval: 1h
+tests:
+  # Свежий успех: алертов restore-test нет.
+  - interval: 1h
+    input_series:
+      - series: 'goanime_restore_test_last_success_timestamp_seconds{job="node",instance="127.0.0.1:9100"}'
+        values: '1x250'
+      - series: 'goanime_restore_test_last_failure_timestamp_seconds{job="node",instance="127.0.0.1:9100"}'
+        values: '0x250'
+    alert_rule_test:
+      - {eval_time: 167h, alertname: GoanimeRestoreTestStale, exp_alerts: []}
+      - {eval_time: 167h, alertname: GoanimeRestoreTestFailed, exp_alerts: []}
+      - eval_time: 194h
+        alertname: GoanimeRestoreTestStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: "127.0.0.1:9100"}
+            exp_annotations: {summary: "Нет успешного restore-test > 8 суток — scripts/run-restore-test.sh (docs/runbooks/backup-restore.md)"}
+  # Нулевой успех (метрика есть, проверки ещё не было) — устаревание не палит.
+  - interval: 1h
+    input_series:
+      - series: 'goanime_restore_test_last_success_timestamp_seconds{job="node",instance="a"}'
+        values: '0x250'
+    alert_rule_test:
+      - {eval_time: 194h, alertname: GoanimeRestoreTestStale, exp_alerts: []}
+  # Провал после успеха — сразу.
+  - interval: 1h
+    input_series:
+      - series: 'goanime_restore_test_last_success_timestamp_seconds{job="node",instance="a"}'
+        values: '100x5'
+      - series: 'goanime_restore_test_last_failure_timestamp_seconds{job="node",instance="a"}'
+        values: '200x5'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: GoanimeRestoreTestFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: a}
+            exp_annotations: {summary: "Последний запуск restore-test провалился (успешная проверка старше провала)"}

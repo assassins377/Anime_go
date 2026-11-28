@@ -52,8 +52,8 @@ func TestAlertRulesReferenceExportedMetrics(t *testing.T) {
 			t.Errorf("%s: метка wired — правило должно быть подключено (ADR 0028)", rule.Alert)
 		}
 		for _, m := range names.FindAllString(rule.Expr, -1) {
-			// goanime_geoip_* пишет scripts/update-geoip.sh в textfile node_exporter, приложение их не отдаёт.
-			if strings.HasPrefix(m, "goanime_geoip_") {
+			// goanime_geoip_* и goanime_restore_test_* пишет скрипт в textfile node_exporter, приложение их не отдаёт.
+			if strings.HasPrefix(m, "goanime_geoip_") || strings.HasPrefix(m, "goanime_restore_test_") {
 				continue
 			}
 			if !strings.Contains(out.String(), "\n"+m) && !strings.Contains(out.String(), "\n"+m+"{") && !strings.Contains(out.String(), m+"_bucket") {
@@ -61,7 +61,7 @@ func TestAlertRulesReferenceExportedMetrics(t *testing.T) {
 			}
 		}
 	}
-	for _, need := range []string{"GoanimeHigh5xx", "GoanimeDBPoolExhausted", "GoanimeMediaQueueLag", "GoanimeDiskPressure", "GoanimeMediaFailures", "GoanimeBackupStale", "GoanimeBackupFailed", "GoanimeBackupStatusDown", "GoanimeBackupOffsiteFailed", "GoanimeBackupOffsiteStale", "GoanimeGeoIPUpdateFailed", "GoanimeGeoIPUpdateStale"} {
+	for _, need := range []string{"GoanimeHigh5xx", "GoanimeDBPoolExhausted", "GoanimeMediaQueueLag", "GoanimeDiskPressure", "GoanimeMediaFailures", "GoanimeBackupStale", "GoanimeBackupFailed", "GoanimeBackupStatusDown", "GoanimeBackupOffsiteFailed", "GoanimeBackupOffsiteStale", "GoanimeGeoIPUpdateFailed", "GoanimeGeoIPUpdateStale", "GoanimeRestoreTestFailed", "GoanimeRestoreTestStale"} {
 		if !seen[need] {
 			t.Errorf("нет алерта %s (spec L3)", need)
 		}
@@ -78,7 +78,7 @@ func TestAlertRulesPromtool(t *testing.T) {
 		}
 		t.Skip("promtool не установлен")
 	}
-	for _, args := range [][]string{{"check", "rules", "alerts.yml"}, {"test", "rules", "alerts_test.yml"}, {"test", "rules", "alerts_geoip_test.yml"}, {"check", "config", "--syntax-only", "prometheus.yml"}} {
+	for _, args := range [][]string{{"check", "rules", "alerts.yml"}, {"test", "rules", "alerts_test.yml"}, {"test", "rules", "alerts_geoip_test.yml"}, {"test", "rules", "alerts_restore_test.yml"}, {"check", "config", "--syntax-only", "prometheus.yml"}} {
 		cmd := exec.Command(pt, args...)
 		cmd.Dir = "../../deploy/monitoring"
 		if out, err := cmd.CombinedOutput(); err != nil {
