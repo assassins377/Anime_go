@@ -272,3 +272,18 @@ WHERE id = $1 AND avatar_pending_key = $2::text AND NOT disabled;
 UPDATE viewer_users SET avatar_pending_key = NULL, avatar_pending_at = NULL,
        avatar_reject_reason = $3::text, avatar_rejected_at = now()
 WHERE id = $1 AND avatar_pending_key = $2::text;
+
+-- Ключи заявок для уборки осиротевших файлов pending/ (ADR 0079): все строки, в том числе disabled.
+-- name: ListPendingAvatarKeys :many
+SELECT avatar_pending_key::text AS key
+FROM viewer_users
+WHERE avatar_pending_key IS NOT NULL;
+
+-- name: PendingAvatarKeyExists :one
+SELECT EXISTS(SELECT 1 FROM viewer_users WHERE avatar_pending_key = sqlc.arg(key)::text);
+
+-- Заявки в очереди персонала (не disabled) старше порога — метрика «очередь зависла», заявки не удаляются.
+-- name: CountOldPendingAvatars :one
+SELECT count(*)::bigint
+FROM viewer_users
+WHERE avatar_pending_key IS NOT NULL AND NOT disabled AND avatar_pending_at < sqlc.arg(before);

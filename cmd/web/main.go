@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"goanime/internal/article"
@@ -317,6 +318,9 @@ func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
 		r, err := q.NotifyQueueStats(ctx)
 		return metrics.NotifyStat{Queued: r.Queued, Sending: r.Sending, Failed: r.Failed,
 			FailedLastHour: r.FailedLastHour, OldestReadySeconds: r.OldestReadySeconds}, err
+	}
+	reg.PendingOld = func(ctx context.Context) (int64, error) {
+		return q.CountOldPendingAvatars(ctx, pgtype.Timestamptz{Time: time.Now().Add(-viewer.PendingStaleAge), Valid: true})
 	}
 	return reg
 }

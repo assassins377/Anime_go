@@ -70,11 +70,12 @@ type Registry struct {
 	routes atomic.Pointer[map[string]bool]
 
 	// Источники на время scrape (nil — не публикуются).
-	Pool   func() PoolStat
-	Queue  func(ctx context.Context) (QueueStat, error)
-	Notify func(ctx context.Context) (NotifyStat, error)
-	Disks  map[string]string // метка → каталог (фиксированный набор из конфига)
-	Ready  func(ctx context.Context) bool
+	Pool       func() PoolStat
+	Queue      func(ctx context.Context) (QueueStat, error)
+	Notify     func(ctx context.Context) (NotifyStat, error)
+	PendingOld func(ctx context.Context) (int64, error) // заявки аватаров старше 7 суток (ADR 0079)
+	Disks      map[string]string                        // метка → каталог (фиксированный набор из конфига)
+	Ready      func(ctx context.Context) bool
 	// BackupFile — файл состояния scripts/backup.sh (APP_BACKUP_STATUS_FILE, ADR 0028); пусто — не публикуется.
 	BackupFile string
 }
@@ -271,6 +272,17 @@ func (r *Registry) Write(ctx context.Context, w io.Writer) {
 			gauge(w, "goanime_episode_notify_oldest_ready_seconds", "Возраст самой старой готовой рассылки (queue lag).", q.OldestReadySeconds)
 		}
 		gauge(w, "goanime_episode_notify_stats_up", "1 — статистика рассылки прочитана.", up)
+	}
+	if r.PendingOld != nil {
+		n, err := r.PendingOld(ctx)
+		up := 1.0
+		if err != nil {
+			up = 0
+			slog.Warn("metrics: статистика очереди аватаров недоступна") // без текста ошибки
+		} else {
+			gauge(w, "goanime_avatar_pending_old", "Заявки на премодерацию аватара старше 7 суток (очередь персонала).", float64(n))
+		}
+		gauge(w, "goanime_avatar_pending_old_up", "1 — статистика очереди аватаров прочитана.", up)
 	}
 	if r.BackupFile != "" {
 		r.writeBackup(w)

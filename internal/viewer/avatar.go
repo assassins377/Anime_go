@@ -21,6 +21,9 @@ const (
 	// AvatarReasonMin/Max — длина причины отклонения в символах (как CHECK в 00043 — до 300).
 	AvatarReasonMin = 3
 	AvatarReasonMax = 300
+	// PendingStaleAge — заявки в очереди старше этого срока считаются застрявшими (ADR 0079).
+	// Файлы и строки не удаляются автоматически; метрика и алерт предупреждают персонал.
+	PendingStaleAge = 7 * 24 * time.Hour
 )
 
 var (

@@ -105,6 +105,20 @@ func (q *Queries) ConfirmViewerEmail(ctx context.Context, id int64) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const countOldPendingAvatars = `-- name: CountOldPendingAvatars :one
+SELECT count(*)::bigint
+FROM viewer_users
+WHERE avatar_pending_key IS NOT NULL AND NOT disabled AND avatar_pending_at < $1
+`
+
+// Заявки в очереди персонала (не disabled) старше порога — метрика «очередь зависла», заявки не удаляются.
+func (q *Queries) CountOldPendingAvatars(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
+	row := q.db.QueryRow(ctx, countOldPendingAvatars, before)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createViewerEmailConfirm = `-- name: CreateViewerEmailConfirm :exec
 INSERT INTO viewer_email_confirmations (token_hash, user_id, expires_at) VALUES ($1, $2, $3)
 `
@@ -529,6 +543,33 @@ func (q *Queries) GetViewerSession(ctx context.Context, tokenHash []byte) (GetVi
 	return i, err
 }
 
+const listPendingAvatarKeys = `-- name: ListPendingAvatarKeys :many
+SELECT avatar_pending_key::text AS key
+FROM viewer_users
+WHERE avatar_pending_key IS NOT NULL
+`
+
+// Ключи заявок для уборки осиротевших файлов pending/ (ADR 0079): все строки, в том числе disabled.
+func (q *Queries) ListPendingAvatarKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPendingAvatarKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingAvatars = `-- name: ListPendingAvatars :many
 SELECT id, coalesce(nickname, '')::text AS nickname, avatar_pending_key::text AS pending_key,
        avatar_pending_at, (avatar_key IS NOT NULL AND avatar_key <> '')::bool AS has_approved
@@ -757,6 +798,17 @@ func (q *Queries) ListViewers(ctx context.Context) ([]ListViewersRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const pendingAvatarKeyExists = `-- name: PendingAvatarKeyExists :one
+SELECT EXISTS(SELECT 1 FROM viewer_users WHERE avatar_pending_key = $1::text)
+`
+
+func (q *Queries) PendingAvatarKeyExists(ctx context.Context, key string) (bool, error) {
+	row := q.db.QueryRow(ctx, pendingAvatarKeyExists, key)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const rejectViewerAvatar = `-- name: RejectViewerAvatar :execrows

@@ -36,6 +36,7 @@ func TestAlertRulesReferenceExportedMetrics(t *testing.T) {
 	r.Ready = func(context.Context) bool { return true }
 	r.Pool = func() PoolStat { return PoolStat{} }
 	r.Queue = func(context.Context) (QueueStat, error) { return QueueStat{}, nil }
+	r.PendingOld = func(context.Context) (int64, error) { return 0, nil }
 	r.Disks = map[string]string{"hls": t.TempDir()}
 	r.BackupFile = writeBackupFile(t, "goanime_backup_last_success_timestamp_seconds 1700000000\n")
 	r.Observe("/", "GET", 200, 0)
@@ -61,7 +62,7 @@ func TestAlertRulesReferenceExportedMetrics(t *testing.T) {
 			}
 		}
 	}
-	for _, need := range []string{"GoanimeHigh5xx", "GoanimeDBPoolExhausted", "GoanimeMediaQueueLag", "GoanimeDiskPressure", "GoanimeMediaFailures", "GoanimeBackupStale", "GoanimeBackupFailed", "GoanimeBackupStatusDown", "GoanimeBackupOffsiteFailed", "GoanimeBackupOffsiteStale", "GoanimeGeoIPUpdateFailed", "GoanimeGeoIPUpdateStale", "GoanimeRestoreTestFailed", "GoanimeRestoreTestStale"} {
+	for _, need := range []string{"GoanimeHigh5xx", "GoanimeDBPoolExhausted", "GoanimeMediaQueueLag", "GoanimeDiskPressure", "GoanimeMediaFailures", "GoanimeBackupStale", "GoanimeBackupFailed", "GoanimeBackupStatusDown", "GoanimeBackupOffsiteFailed", "GoanimeBackupOffsiteStale", "GoanimeGeoIPUpdateFailed", "GoanimeGeoIPUpdateStale", "GoanimeRestoreTestFailed", "GoanimeRestoreTestStale", "GoanimeAvatarPendingStale"} {
 		if !seen[need] {
 			t.Errorf("нет алерта %s (spec L3)", need)
 		}

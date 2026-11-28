@@ -128,3 +128,22 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: node, instance: "127.0.0.1:9100"}
             exp_annotations: {summary: "Последнее обновление GeoIP-базы провалилось (успешная база старше провала)"}
+
+  # Очередь аватаров: заявок старше 7 суток нет — алерта нет; count > 0 — через 1 ч.
+  - interval: 1m
+    input_series:
+      - series: 'goanime_avatar_pending_old{job="goanime",instance="127.0.0.1:9101"}'
+        values: '0x80'
+    alert_rule_test:
+      - {eval_time: 61m, alertname: GoanimeAvatarPendingStale, exp_alerts: []}
+  - interval: 1m
+    input_series:
+      - series: 'goanime_avatar_pending_old{job="goanime",instance="127.0.0.1:9101"}'
+        values: '2x80'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: GoanimeAvatarPendingStale, exp_alerts: []}
+      - eval_time: 61m
+        alertname: GoanimeAvatarPendingStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime, instance: "127.0.0.1:9101"}
+            exp_annotations: {summary: "В очереди аватаров есть заявки старше 7 суток — /admin/avatars (ADR 0079)"}
