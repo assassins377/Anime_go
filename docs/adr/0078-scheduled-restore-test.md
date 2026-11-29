@@ -1,7 +1,8 @@
 # ADR 0078. Плановая проверка восстановления и алерты
 
 - Дата: 2026-11-28
-- Статус: принято (решение владельца — закрыть пробел D10 ревизии приёмки L3)
+- Статус: принято (решение владельца — закрыть пробел D10 ревизии приёмки L3).
+  Сверка журналов «только дополняются» уточнена в [ADR 0083](0083-restore-test-append-only-cutoff.md); место на диске и пропуск — в [ADR 0082](0082-disk-backup-retention-alerts.md).
 
 ## Контекст
 
@@ -21,8 +22,10 @@
 
 После выкладки `install.sh` включает таймер. Первый запуск — ближайшее воскресенье 05:30 (при `Persistent=true` пропущенный слот догоняется после загрузки). Пока метрики успеха нет, алерт устаревания не срабатывает: после выкладки имеет смысл один раз запустить `systemctl start goanime-restore-test.service` вручную. Живой каталог и порты 8081/9101 проверка не занимает.
 
+Сверка таблиц с триггером `*_append_only` — до метки дампа, не против полного живого журнала ([ADR 0083](0083-restore-test-append-only-cutoff.md)).
+
 ## Проверки
 
-- `TestRestoreTestUnits`, `TestRestoreTestUnitsAnalyze`, `TestDeployShipsRunRestoreTest`.
+- `TestRestoreTestUnits`, `TestRestoreTestUnitsAnalyze`, `TestDeployShipsRunRestoreTest`, `TestRestoreTestAppendOnlyCutoff`.
 - `TestRunRestoreTestPicksNewestDump`, `TestRunRestoreTestFailureMetric`, `TestRunRestoreTestSkipsWhenDiskLow`, `TestRunRestoreTestNoDump`, `TestRunRestoreTestLockWaitsForBackup`.
 - `promtool test rules deploy/monitoring/alerts_restore_test.yml`.

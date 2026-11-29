@@ -37,8 +37,24 @@ case "$sql" in
   *poster_key*) printf '%s\n' ${FAKE_POSTER_KEYS:-};;
   *anime_frames*) printf '%s\n' ${FAKE_FRAME_KEYS:-};;
   *media_sources*) printf '%s\n' "${FAKE_MEDIA_KEYS:-}" | tr ';' '\n';;
+  *restore_test_append_only*)
+    if [ -n "${FAKE_APPEND_TABLES:-}" ]; then
+      for t in $FAKE_APPEND_TABLES; do printf '%s\tid\tat\n' "$t"; done
+    fi;;
+  *restore_test_copy_max*) echo "${FAKE_COPY_MAX_ID:-0}";;
+  *restore_test_live_max_before*) echo "${FAKE_LIVE_MAX_BEFORE:-0}";;
   *pg_tables*) if [ "${db#goanime_restore_test}" != "$db" ]; then printf '%s\n' ${FAKE_RESTORED_TABLES:-$FAKE_TABLES}; else printf '%s\n' $FAKE_TABLES; fi;;
-  *md5*) if [ "${db#goanime_restore_test}" != "$db" ] && [ -n "${FAKE_SIG_DIFF:-}" ]; then echo "5 bbb"; else echo "5 aaa"; fi;;
+  *md5*)
+    if [ "${db#goanime_restore_test}" != "$db" ]; then
+      if [ -n "${FAKE_SIG_COPY:-}" ]; then echo "$FAKE_SIG_COPY"
+      elif [ -n "${FAKE_SIG_DIFF:-}" ]; then echo "5 bbb"
+      else echo "5 aaa"
+      fi
+    else
+      if [ -n "${FAKE_SIG_LIVE:-}" ]; then echo "$FAKE_SIG_LIVE"
+      else echo "5 aaa"
+      fi
+    fi;;
   *goose_db_version*) echo 6;;
 esac
 exit 0
@@ -64,12 +80,34 @@ func newRestoreEnv(t *testing.T) restoreEnv {
 
 func (e restoreEnv) run(t *testing.T, env ...string) (int, string) {
 	t.Helper()
-	cmd := exec.Command("bash", "../../scripts/restore-test.sh", filepath.Join(e.dir, "x.dump"))
+	return e.runDump(t, filepath.Join(e.dir, "x.dump"), env...)
+}
+
+func (e restoreEnv) runDump(t *testing.T, dump string, env ...string) (int, string) {
+	t.Helper()
+	cmd := exec.Command("bash", "../../scripts/restore-test.sh", dump)
 	cmd.Env = append(os.Environ(), append([]string{"PATH=" + filepath.Join(e.dir, "bin") + ":" + os.Getenv("PATH"),
 		"STATE=" + e.state, "POSTGRES_USER=u", "POSTGRES_DB=goanime", "RESTORE_SMOKE=0",
 		"FAKE_TABLES=anime anime_genres anime_relations episodes goose_db_version"}, env...)...)
 	out, _ := cmd.CombinedOutput()
 	return cmd.ProcessState.ExitCode(), string(out)
+}
+
+// namedDump копирует x.dump под именем goanime-YYYYMMDDTHHMMSSZ.dump (метка UTC, как у backup.sh).
+func (e restoreEnv) namedDump(t *testing.T, stamp string) string {
+	t.Helper()
+	name := fmt.Sprintf("goanime-%s.dump", stamp)
+	dst := filepath.Join(e.dir, name)
+	b, err := os.ReadFile(filepath.Join(e.dir, "x.dump"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, dst, string(b))
+	out, err := exec.Command("bash", "-c", "cd "+e.dir+" && sha256sum "+name+" > "+name+".sha256").CombinedOutput()
+	if err != nil {
+		t.Fatal(string(out))
+	}
+	return dst
 }
 
 // tempDBExists — осталась ли временная БД скрипта (уникальное имя goanime_restore_test_*).
@@ -174,6 +212,80 @@ func TestRestoreTestNoHardcodedTables(t *testing.T) {
 	}
 	if !strings.Contains(s, "pg_tables") || !strings.Contains(s, "trap cleanup EXIT") {
 		t.Error("нет списка таблиц из pg_tables или trap cleanup EXIT")
+	}
+	if !strings.Contains(s, "append_only") || !strings.Contains(s, "restore_test_live_max_before") {
+		t.Error("нет автоопределения журналов *_append_only или среза до метки дампа")
+	}
+}
+
+// Сверка журнала «только дополняется»: рост источника после метки дампа не ошибка;
+// отсутствие в копии строк, которые в источнике старше дампа, и порча префикса — ошибка.
+// Без метки в имени файла — полная сверка (как раньше).
+func TestRestoreTestAppendOnlyCutoff(t *testing.T) {
+	common := []string{
+		"FAKE_TABLES=admin_audit_log anime goose_db_version",
+		"FAKE_APPEND_TABLES=admin_audit_log",
+		"FAKE_SIG_LIVE=284 aaa",
+		"FAKE_SIG_COPY=284 aaa",
+	}
+	stamp := "20261128T182128Z"
+	for _, c := range []struct {
+		name string
+		env  []string
+		dump string // empty = x.dump (нет метки UTC)
+		code int
+		want string
+		deny string
+	}{
+		{
+			name: "рост журнала после дампа — OK",
+			env:  append(append([]string{}, common...), "FAKE_COPY_MAX_ID=284", "FAKE_LIVE_MAX_BEFORE=284"),
+			dump: stamp,
+			code: 0,
+			want: "OK (срез id<=284, до 2026-11-28 18:21:28+00)",
+			deny: "РАЗЛИЧИЕ",
+		},
+		{
+			name: "в копии нет хвоста, который был до дампа",
+			env:  append(append([]string{}, common...), "FAKE_COPY_MAX_ID=282", "FAKE_LIVE_MAX_BEFORE=284", "FAKE_SIG_LIVE=282 aaa", "FAKE_SIG_COPY=282 aaa"),
+			dump: stamp,
+			code: 1,
+			want: "РАЗЛИЧИЕ (в источнике id 284 с меткой раньше дампа, в копии max 282)",
+		},
+		{
+			name: "префикс до max id копии повреждён",
+			env:  append(append([]string{}, common...), "FAKE_COPY_MAX_ID=284", "FAKE_LIVE_MAX_BEFORE=284", "FAKE_SIG_LIVE=284 aaa", "FAKE_SIG_COPY=283 bbb"),
+			dump: stamp,
+			code: 1,
+			want: "РАЗЛИЧИЕ",
+		},
+		{
+			name: "без метки в имени — полная сверка, расхождение ошибка",
+			env:  []string{"FAKE_TABLES=admin_audit_log anime goose_db_version", "FAKE_APPEND_TABLES=admin_audit_log", "FAKE_SIG_DIFF=1"},
+			code: 1,
+			want: "РАЗЛИЧИЕ",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newRestoreEnv(t)
+			dump := filepath.Join(e.dir, "x.dump")
+			if c.dump != "" {
+				dump = e.namedDump(t, c.dump)
+			}
+			code, out := e.runDump(t, dump, c.env...)
+			if code != c.code || !strings.Contains(out, c.want) {
+				t.Fatalf("код %d, want %d, нет %q:\n%s", code, c.code, c.want, out)
+			}
+			if c.deny != "" && strings.Contains(out, c.deny) {
+				t.Fatalf("не ожидалось %q:\n%s", c.deny, out)
+			}
+			if e.tempDBExists() {
+				t.Fatalf("временная БД осталась:\n%s", out)
+			}
+			if !strings.Contains(out, "admin_audit_log") {
+				t.Errorf("таблица admin_audit_log не сравнивалась:\n%s", out)
+			}
+		})
 	}
 }
 

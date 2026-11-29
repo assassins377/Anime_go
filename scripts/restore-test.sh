@@ -2,7 +2,10 @@
 # Тестовое восстановление: копия → отдельная временная БД с уникальным именем на запуск
 # (goanime_restore_test_<utc>_<pid>_<hex>), проверка sha256,
 # набор таблиц public (из живой схемы, без жёсткого списка) совпадает, по каждой таблице —
-# число строк и md5 содержимого; версия схемы goose; постеры: архив <копия>.posters.tar.gz рядом с дампом
+# число строк и md5 содержимого (у таблиц с триггером *_append_only — срез живых строк
+# по id <= max(id) копии и проверка, что строки источника с меткой времени строго раньше
+# метки дампа goanime-YYYYMMDDTHHMMSSZ есть в копии; рост журнала после дампа не ошибка);
+# версия схемы goose; постеры: архив <копия>.posters.tar.gz рядом с дампом
 # (sha256, читаемость) содержит файл для каждого anime.poster_key копии; видео: архив <копия>.media.tar
 # распаковывается в новый временный каталог, sha256 каждого файла сверяется с описью, для каждой строки
 # media_sources копии есть исходник sources/<storage_key>, для каждого hls_key — hls/<key>/master.m3u8 и все
@@ -99,13 +102,102 @@ if [ "${SRC_TABLES[*]}" != "${DST_TABLES[*]}" ]; then
   echo "набор таблиц различается:"; diff <(printf '%s\n' "${SRC_TABLES[@]}") <(printf '%s\n' "${DST_TABLES[@]}") || true
   fail=1
 fi
+
+# Метка дампа из имени goanime-YYYYMMDDTHHMMSSZ.dump (UTC, как в backup.sh / run-restore-test.sh).
+# Без такой метки сверка полная (осторожный режим: ложный провал возможнее, пропуск дырки — нет).
+dump_ts=""
+base=$(basename "$F" .dump)
+if [[ "$base" =~ ^goanime-([0-9]{8}T[0-9]{6}Z)$ ]]; then
+  _ts="${BASH_REMATCH[1]}"
+  dump_ts="${_ts:0:4}-${_ts:4:2}-${_ts:6:2} ${_ts:9:2}:${_ts:11:2}:${_ts:13:2}+00"
+fi
+
+# Таблицы «только дополняются»: триггер с функцией *append_only* и колонки id + at/created_at
+# (иначе первая timestamptz/timestamp). Имена не зашиты — новый такой журнал подхватится сам.
+ident_ok() { [[ "$1" =~ ^[a-z0-9_]+$ ]]; }
+append_meta() {
+  "${PSQL[@]}" -d "$1" -tA -c "
+    SELECT c.relname || E'\t' ||
+           COALESCE((SELECT a.attname FROM pg_attribute a JOIN pg_type typ ON typ.oid = a.atttypid
+                     WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                       AND typ.typname IN ('int2','int4','int8') AND a.attname = 'id' LIMIT 1), '') || E'\t' ||
+           COALESCE(
+             (SELECT a.attname FROM pg_attribute a JOIN pg_type typ ON typ.oid = a.atttypid
+              WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                AND typ.typname IN ('timestamptz','timestamp') AND a.attname IN ('at','created_at')
+              ORDER BY CASE a.attname WHEN 'at' THEN 0 WHEN 'created_at' THEN 1 END LIMIT 1),
+             (SELECT a.attname FROM pg_attribute a JOIN pg_type typ ON typ.oid = a.atttypid
+              WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                AND typ.typname IN ('timestamptz','timestamp') ORDER BY a.attnum LIMIT 1),
+             '')
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r'
+      AND EXISTS (
+        SELECT 1 FROM pg_trigger t
+        JOIN pg_proc p ON p.oid = t.tgfoid
+        WHERE t.tgrelid = c.oid AND NOT t.tgisinternal
+          AND p.proname LIKE '%append_only%'
+      )
+    ORDER BY 1
+    -- restore_test_append_only
+  "
+}
+append_cols() {
+  printf '%s\n' "$APPEND_META" | awk -F'\t' -v t="$1" '$1==t && $2!="" && $3!="" {print $2, $3; exit}'
+}
+APPEND_META=$(append_meta "$T" || true)
+
 # Число строк и md5 содержимого (строки упорядочены по тексту — порядок не зависит от физического размещения).
-sig() { "${PSQL[@]}" -d "$1" -tA -c "SELECT count(*) || ' ' || md5(coalesce(string_agg(t::text, E'\n' ORDER BY t::text), '')) FROM public.\"$2\" t"; }
+sig() {
+  local db=$1 tbl=$2 extra=${3:-}
+  ident_ok "$tbl" || { echo "restore-test: недопустимое имя таблицы $tbl" >&2; return 1; }
+  "${PSQL[@]}" -d "$db" -tA -c "SELECT count(*) || ' ' || md5(coalesce(string_agg(t::text, E'\n' ORDER BY t::text), '')) FROM public.\"$tbl\" t $extra"
+}
+copy_max_id() {
+  local db=$1 tbl=$2 col=$3
+  ident_ok "$tbl" && ident_ok "$col" || return 1
+  "${PSQL[@]}" -d "$db" -tA -c "SELECT COALESCE(max(\"$col\"), 0) FROM public.\"$tbl\" -- restore_test_copy_max" | tr -d '[:space:]'
+}
+live_max_before() {
+  local db=$1 tbl=$2 idc=$3 tsc=$4 ts=$5
+  ident_ok "$tbl" && ident_ok "$idc" && ident_ok "$tsc" || return 1
+  [[ "$ts" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}\+00$ ]] || return 1
+  "${PSQL[@]}" -d "$db" -tA -c "SELECT COALESCE(max(\"$idc\"), 0) FROM public.\"$tbl\" t WHERE t.\"$tsc\" < '$ts'::timestamptz -- restore_test_live_max_before" | tr -d '[:space:]'
+}
+
 for tbl in "${SRC_TABLES[@]}"; do
-  src=$(sig "$POSTGRES_DB" "$tbl")
-  dst=$(sig "$T" "$tbl" 2>/dev/null || echo "нет")
-  printf "%-18s источник %-40s копия %-40s %s\n" "$tbl" "$src" "$dst" "$([ "$src" = "$dst" ] && echo OK || echo РАЗЛИЧИЕ)"
-  [ "$src" = "$dst" ] || fail=1
+  if ! ident_ok "$tbl"; then
+    echo "restore-test: недопустимое имя таблицы $tbl" >&2
+    fail=1
+    continue
+  fi
+  cols=$(append_cols "$tbl")
+  idc=${cols%% *}
+  tsc=${cols#* }
+  if [ -n "$dump_ts" ] && [ -n "$cols" ] && [ "$idc" != "$cols" ] && ident_ok "$idc" && ident_ok "$tsc"; then
+    cmax=$(copy_max_id "$T" "$tbl" "$idc")
+    lmax=$(live_max_before "$POSTGRES_DB" "$tbl" "$idc" "$tsc" "$dump_ts")
+    [[ "$cmax" =~ ^[0-9]+$ ]] || { echo "restore-test: не удалось прочитать max($idc) копии $tbl" >&2; fail=1; continue; }
+    [[ "$lmax" =~ ^[0-9]+$ ]] || { echo "restore-test: не удалось прочитать max($idc) источника $tbl до дампа" >&2; fail=1; continue; }
+    src=$(sig "$POSTGRES_DB" "$tbl" "WHERE t.\"$idc\" <= $cmax")
+    dst=$(sig "$T" "$tbl" 2>/dev/null || echo "нет")
+    if [ "$src" = "$dst" ] && [ "$lmax" -le "$cmax" ]; then
+      printf "%-18s источник %-40s копия %-40s %s\n" "$tbl" "$src" "$dst" "OK (срез id<=$cmax, до $dump_ts)"
+    else
+      why="РАЗЛИЧИЕ"
+      if [ "$src" = "$dst" ] && [ "$lmax" -gt "$cmax" ]; then
+        why="РАЗЛИЧИЕ (в источнике id $lmax с меткой раньше дампа, в копии max $cmax)"
+      fi
+      printf "%-18s источник %-40s копия %-40s %s\n" "$tbl" "$src" "$dst" "$why"
+      fail=1
+    fi
+  else
+    src=$(sig "$POSTGRES_DB" "$tbl")
+    dst=$(sig "$T" "$tbl" 2>/dev/null || echo "нет")
+    printf "%-18s источник %-40s копия %-40s %s\n" "$tbl" "$src" "$dst" "$([ "$src" = "$dst" ] && echo OK || echo РАЗЛИЧИЕ)"
+    [ "$src" = "$dst" ] || fail=1
+  fi
 done
 ver=$("${PSQL[@]}" -d "$T" -tA -c "SELECT max(version_id) FROM goose_db_version WHERE is_applied")
 echo "версия схемы в копии: $ver"
