@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
 # Подтверждение возрастного барьера для служебных проверок (smoke, restore-test, hardening).
 # Не подключать интерактивно. Значение cookie в stdout не выводит.
 # age_confirm BASE JAR — GET /age, POST с CSRF, cookie в JAR (формат curl).
