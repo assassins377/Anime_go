@@ -4,7 +4,7 @@
 # Не создаёт новую копию: без аргумента restore-test.sh снял бы свежий дамп. Здесь всегда
 # проверяется самый новый goanime-*.dump в каталоге. Временные файлы — RESTORE_TMPDIR, иначе
 # BACKUP_TMPDIR, иначе <каталог>/.tmp (на srv177 /opt/anime_go/backups/.tmp, не /tmp).
-# Недостаточно свободного места — пропуск, метрика провала, код ≠ 0 (диск не заполняем).
+# Недостаточно свободного места — пропуск (код 2), метрика last_skip (не last_failure), диск не заполняем (ADR 0082).
 # Параллельно с goanime-backup.service не идёт: ожидание unit и общий flock
 # ($BACKUP_LOCK_FILE, иначе <tmpdir>/goanime-job.lock). Живую БД скрипт restore-test.sh
 # не меняет (только читает схему для сверки, пишет во временную БД). Smoke — с выключенной почтой.
@@ -35,16 +35,17 @@ read_metric() {
   printf '%s' "${v:-0}"
 }
 
-# write_status <успех> <провал> <длительность> <возраст дампа>
+# write_status <успех> <провал> <длительность> <возраст дампа> [пропуск]
 # Пустой аргумент — сохранить прежнее значение.
 write_status() {
-  local ok fail dur age
+  local ok fail dur age skip
   ok=$(read_metric goanime_restore_test_last_success_timestamp_seconds)
   fail=$(read_metric goanime_restore_test_last_failure_timestamp_seconds)
   dur=$(read_metric goanime_restore_test_last_duration_seconds)
   age=$(read_metric goanime_restore_test_dump_age_seconds)
-  ok=${1:-$ok}; fail=${2:-$fail}; dur=${3:-$dur}; age=${4:-$age}
-  ok=${ok:-0}; fail=${fail:-0}; dur=${dur:-0}; age=${age:-0}
+  skip=$(read_metric goanime_restore_test_last_skip_timestamp_seconds)
+  ok=${1:-$ok}; fail=${2:-$fail}; dur=${3:-$dur}; age=${4:-$age}; skip=${5:-$skip}
+  ok=${ok:-0}; fail=${fail:-0}; dur=${dur:-0}; age=${age:-0}; skip=${skip:-0}
   mkdir -p "$(dirname "$STATUS")"
   {
     echo "# HELP goanime_restore_test_last_success_timestamp_seconds Время последней успешной проверки restore-test (unix)."
@@ -59,6 +60,9 @@ write_status() {
     echo "# HELP goanime_restore_test_dump_age_seconds Возраст проверенного дампа на момент проверки, секунды."
     echo "# TYPE goanime_restore_test_dump_age_seconds gauge"
     echo "goanime_restore_test_dump_age_seconds $age"
+    echo "# HELP goanime_restore_test_last_skip_timestamp_seconds Время последнего пропуска restore-test из-за нехватки места (unix)."
+    echo "# TYPE goanime_restore_test_last_skip_timestamp_seconds gauge"
+    echo "goanime_restore_test_last_skip_timestamp_seconds $skip"
   } > "$STATUS.part"
   chmod 644 "$STATUS.part"
   mv -f "$STATUS.part" "$STATUS"
@@ -74,6 +78,14 @@ fail_now() {
   DURATION=$(( $(date +%s) - START ))
   write_status "" "$(date +%s)" "$DURATION" "$DUMP_AGE" || true
   exit 1
+}
+
+# Пропуск из-за места: не провал проверки (ADR 0082). Код 2, last_failure не обновляется.
+skip_now() {
+  echo "$1" >&2
+  DURATION=$(( $(date +%s) - START ))
+  write_status "" "" "$DURATION" "$DUMP_AGE" "$(date +%s)" || true
+  exit 2
 }
 
 on_exit() {
@@ -153,7 +165,7 @@ else
 fi
 [ -n "$avail" ] && [ "$avail" -ge 0 ] 2>/dev/null || fail_now "restore-test: не удалось узнать свободное место"
 if [ "$avail" -lt "$need" ]; then
-  fail_now "restore-test: мало места (свободно $avail байт, нужно $need) — пропуск, диск не заполняем"
+  skip_now "restore-test: мало места (свободно $avail байт, нужно $need) — пропуск, диск не заполняем"
 fi
 
 # Не пересекаться с идущим бэкапом (таймер уже сдвинут, это страховка).

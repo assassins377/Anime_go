@@ -15,6 +15,7 @@ tests:
     alert_rule_test:
       - {eval_time: 167h, alertname: GoanimeRestoreTestStale, exp_alerts: []}
       - {eval_time: 167h, alertname: GoanimeRestoreTestFailed, exp_alerts: []}
+      - {eval_time: 167h, alertname: GoanimeRestoreTestDiskSkip, exp_alerts: []}
       - eval_time: 194h
         alertname: GoanimeRestoreTestStale
         exp_alerts:
@@ -40,3 +41,19 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: node, instance: a}
             exp_annotations: {summary: "Последний запуск restore-test провалился (успешная проверка старше провала)"}
+  # Пропуск из-за места после успеха — DiskSkip, не Failed.
+  - interval: 1h
+    input_series:
+      - series: 'goanime_restore_test_last_success_timestamp_seconds{job="node",instance="a"}'
+        values: '100x5'
+      - series: 'goanime_restore_test_last_failure_timestamp_seconds{job="node",instance="a"}'
+        values: '0x5'
+      - series: 'goanime_restore_test_last_skip_timestamp_seconds{job="node",instance="a"}'
+        values: '200x5'
+    alert_rule_test:
+      - {eval_time: 1h, alertname: GoanimeRestoreTestFailed, exp_alerts: []}
+      - eval_time: 1h
+        alertname: GoanimeRestoreTestDiskSkip
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: a}
+            exp_annotations: {summary: "restore-test пропущен: мало места на диске (не провал проверки) — docs/runbooks/backup-restore.md"}

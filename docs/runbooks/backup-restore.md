@@ -24,6 +24,8 @@ make backup            # = scripts/backup.sh → backups/goanime-<UTC>.dump + .s
 
 Состояние для метрик (ADR 0028): после успешной копии `scripts/backup.sh` атомарно пишет `BACKUP_STATUS_FILE` (по умолчанию `APP_BACKUP_STATUS_FILE` из `.env`, иначе `<каталог>/goanime_backup.prom`): время успеха, размер копии; при любом провале — время провала (время успеха сохраняется). Алерты `GoanimeBackupStale` (нет успеха > 2 суток), `GoanimeBackupFailed` — `docs/runbooks/monitoring.md`. `restore-test.sh` пишет состояние своей временной копии во временный каталог, рабочий файл не трогает.
 
+Перед записью файлов копии `scripts/backup.sh` проверяет свободное место (ADR 0082): `size = max(размер последней локальной копии goanime-<UTC>.* , сумма живых каталогов media/posters/avatars/frames)`; `need = 3 × size + BACKUP_DISK_MARGIN` (запас по умолчанию 512 МиБ). Три размера — новая копия + шифротекст off-site + скачка для сверки. `avail` — минимум на ФС каталога копий и `BACKUP_TMPDIR`. Если `avail < need`, скрипт выходит с ошибкой, пишет метрику провала и ничего не пишет в каталог копий (чтобы не словить ENOSPC в середине). Off-site хранение по-прежнему `BACKUP_OFFSITE_KEEP_DAYS` (по умолчанию 30).
+
 ## Тестовое восстановление (обязательно для приёмки уровня)
 
 ```bash
@@ -62,7 +64,7 @@ cd /opt/anime_go && scripts/backup.sh && set -a && . ./.env.migrate && set +a &&
 | 2026-10-29 | goanime-20261029T165224Z.dump (seed, схема v3) | 23 KB | OK: 7 таблиц совпали, smoke 200 / «Найдено: 16» | 5 с |
 
 ## Ротация
-`make backup` удаляет копии сверх `BACKUP_KEEP` (по умолчанию 7, `0` — не удалять) вместе с `.sha256`. `make restore-test` без аргумента создаёт свежий дамп во временном каталоге и удаляет его после проверки.
+`make backup` удаляет копии сверх `BACKUP_KEEP` (по умолчанию 3, ADR 0082; `0` — не удалять) вместе с `.sha256` и соседними архивами media/постеров/аватаров/кадров. `make restore-test` без аргумента создаёт свежий дамп во временном каталоге и удаляет его после проверки.
 
 ## Роли и права при восстановлении (ADR 0003)
 Дамп снят с `--no-owner --no-privileges`, но содержит `ALTER SCHEMA public OWNER TO goanime_migrator`, поэтому:
@@ -102,9 +104,9 @@ cd /opt/anime_go && scripts/restore-test.sh /opt/anime_go/backups/goanime-<UTC>.
 
 Пересечение с бэкапом: `Conflicts=` не используется (остановило бы бэкап). Скрипт ждёт, пока `goanime-backup.service` активен, и берёт общий `flock` (`<tmpdir>/goanime-job.lock`, его же берёт `scripts/backup.sh`, ожидание до часа).
 
-Место: если свободно (минимум из ФС `.tmp` и, если есть, `/var/lib/docker`) меньше, чем размер `media.tar` + трёхкратный размер сжатых архивов + запас на временную БД (не меньше 64 МиБ) + 512 МиБ, запуск пропускается, пишется метрика провала, диск не заполняется. На srv177 при ~73% из 14 ГБ свободно ≈ 3,8 ГБ, текущий комплект копии ≈ 0,36 ГБ; охрана сработает, когда медиа или занятость диска вырастут.
+Место: если свободно (минимум из ФС `.tmp` и, если есть, `/var/lib/docker`) меньше, чем размер `media.tar` + трёхкратный размер сжатых архивов + запас на временную БД (не меньше 64 МиБ) + 512 МиБ, запуск пропускается: код 2, пишется `goanime_restore_test_last_skip_timestamp_seconds`, метрика провала не обновляется (ADR 0082). Диск не заполняется. Охрана сработает, когда медиа или занятость диска вырастут.
 
-Метрики: `/var/lib/goanime/restore-test.prom` и копия `/var/lib/node_exporter/textfile/goanime_restore_test.prom` (успех, провал, длительность, возраст дампа на момент проверки). Алерты — `docs/runbooks/monitoring.md`. Ручной запуск того же unit: `systemctl start goanime-restore-test.service`. Журнал: `journalctl -u goanime-restore-test`. Состояние: `cat /var/lib/goanime/restore-test.prom`.
+Метрики: `/var/lib/goanime/restore-test.prom` и копия `/var/lib/node_exporter/textfile/goanime_restore_test.prom` (успех, провал, пропуск из‑за места, длительность, возраст дампа на момент проверки). Алерты — `docs/runbooks/monitoring.md`. Ручной запуск того же unit: `systemctl start goanime-restore-test.service`. Журнал: `journalctl -u goanime-restore-test`. Состояние: `cat /var/lib/goanime/restore-test.prom`.
 
 Без аргумента скрипт сам снимет временную копию в `backups/.tmp` и удалит её после проверки. `RESTORE_SMOKE=0` — без второго процесса `web`.
 

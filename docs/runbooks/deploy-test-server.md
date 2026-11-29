@@ -13,7 +13,7 @@ SSH: `ssh iron-179` (root, ключ `~/.ssh/iron_179`; вход по парол�
 - PostgreSQL 17 — docker compose (`anime_go-db-1`), порт только `127.0.0.1:5433`, том `anime_go_pgdata`.
 - Приложение — systemd `goanime.service` (пользователь `goanime`, 127.0.0.1:8081, Restart=always).
 - Caddy (apt) — `/etc/caddy/Caddyfile` из `deploy/server/Caddyfile`: HTTPS Let's Encrypt, www → apex, HTTP → HTTPS. Лог `/var/log/caddy/goanime.log` (срок 15 дней, см. «Журналы»).
-- Бэкап — `goanime-backup.timer` (03:15 по Якутску, ADR 0028) запускает `scripts/backup.sh /opt/anime_go/backups`, `BACKUP_KEEP=7`, состояние `/var/lib/goanime/backup.prom`. Если на сервере ещё есть старый `/etc/cron.d/goanime-backup` (03:30) — отключить, чтобы не снимать копию дважды.
+- Бэкап — `goanime-backup.timer` (03:15 по Якутску, ADR 0028) запускает `scripts/backup.sh /opt/anime_go/backups`, `BACKUP_KEEP` по умолчанию 3 (ADR 0082; раньше 7), состояние `/var/lib/goanime/backup.prom`. Если на сервере ещё есть старый `/etc/cron.d/goanime-backup` (03:30) — отключить, чтобы не снимать копию дважды.
 
 ## Обновление
 `deploy/server/deploy.sh` (с машины разработчика): собирает linux/amd64 бинарники, отправляет архив (~10 МБ), ставит unit и Caddyfile, поднимает БД, `migrate up`, перезапускает сервис.

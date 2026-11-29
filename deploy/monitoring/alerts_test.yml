@@ -115,6 +115,32 @@ tests:
           - exp_labels: {severity: critical, job: goanime, instance: "127.0.0.1:9101", dir: hls}
             exp_annotations: {summary: "Свободно < 10% на ФС каталога hls"}
 
+  # Корень: < 2 ГиБ 15 мин — предупреждение; ровно 2 ГиБ и 14 мин — нет; DiskPressure не дублируется.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node",instance="127.0.0.1:9100",device="/dev/sda1",fstype="ext4",mountpoint="/"}'
+        values: '1000000000x20'
+    alert_rule_test:
+      - {eval_time: 14m, alertname: GoanimeRootFilesystemLow, exp_alerts: []}
+      - eval_time: 16m
+        alertname: GoanimeRootFilesystemLow
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: "127.0.0.1:9100", device: "/dev/sda1", fstype: ext4, mountpoint: "/"}
+            exp_annotations: {summary: "На корневой ФС свободно < 2 ГиБ — запас для бэкапа и restore-test (ADR 0082)"}
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node",instance="127.0.0.1:9100",device="/dev/sda1",fstype="ext4",mountpoint="/"}'
+        values: '2147483648x20'
+    alert_rule_test:
+      - {eval_time: 16m, alertname: GoanimeRootFilesystemLow, exp_alerts: []}
+  # /tmp (tmpfs) ниже порога — не палит (фильтр mountpoint="/").
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node",instance="127.0.0.1:9100",device="tmpfs",fstype="tmpfs",mountpoint="/tmp"}'
+        values: '1000x20'
+    alert_rule_test:
+      - {eval_time: 16m, alertname: GoanimeRootFilesystemLow, exp_alerts: []}
+
   # GeoIP: провал сразу. Устаревание (> 45 суток) — alerts_geoip_test.yml (evaluation_interval 1h, иначе прогон слишком долгий).
   - interval: 1m
     input_series:
