@@ -66,8 +66,8 @@ func TestPWARoutesAndHeaders(t *testing.T) {
 			t.Errorf("в SW нет запрета %q", deny)
 		}
 	}
-	if !strings.Contains(body, "age_ok=v1") {
-		t.Error("SW должен проверять cookie age_ok=v1")
+	if !strings.Contains(body, "age_ok=v2") || !strings.Contains(body, "v1") {
+		t.Error("SW должен принимать подписанную cookie v2 и отвергать неподписанное v1")
 	}
 	if strings.Contains(body, "beforeinstallprompt") {
 		t.Error("SW не должен использовать beforeinstallprompt")

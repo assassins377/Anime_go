@@ -1,6 +1,6 @@
 /* Service worker Hentaiplus (ADR 0048). Кэш только публичных безопасных GET.
    Никогда не кэширует /admin, /account, /login, /media (постеры, HLS, аватары), /u (профили), API зрителя, POST, private/no-store.
-   Не отдаёт закэшированный каталог без cookie age_ok=v1 (возрастной барьер).
+   Не отдаёт закэшированный каталог без подписанной cookie age_ok=v2… (возрастной барьер; старое v1 не считается).
    Плейсхолдеры __CACHE_VERSION__ и __PRECACHE__ подставляет обработчик /sw.js. */
 /* eslint-disable no-unused-vars */
 const CACHE_VERSION = '__CACHE_VERSION__';
@@ -83,7 +83,8 @@ function cacheControlAllows(res) {
 
 function hasAgeOk(req) {
   const c = req.headers.get('Cookie') || '';
-  return /(^|;\s*)age_ok=v1(;|$)/.test(c);
+  // Только подписанное значение v2 (ADR 0084). Неподписанное v1 — как нет cookie.
+  return /(^|;\s*)age_ok=v2\.[A-Za-z0-9._~-]+(;|$)/.test(c);
 }
 
 function langOf(req) {

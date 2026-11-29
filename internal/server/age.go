@@ -1,9 +1,16 @@
 package server
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -13,13 +20,18 @@ import (
 	"goanime/web/view"
 )
 
-// Возрастной барьер по ADR 0001: декларативное подтверждение 18+, cookie ~30 дней.
+// Возрастной барьер по ADR 0001 / 0084: декларативное подтверждение 18+,
+// cookie ~30 дней, значение — HMAC-SHA256 (версия, момент подтверждения, срок).
 const (
-	AgeCookie    = "age_ok"
-	ageCookieVal = "v1"
-	AgeMaxAge    = 30 * 24 * time.Hour
-	csrfCookie   = "_csrf"
+	AgeCookie       = "age_ok"
+	ageCookieLegacy = "v1" // неподписанное значение до ADR 0084: не считается подтверждением
+	ageTokenVer     = "v2"
+	AgeMaxAge       = 30 * 24 * time.Hour
+	ageConfirmSkew  = 2 * time.Minute
+	csrfCookie      = "_csrf"
 )
+
+var errAgeKey = errors.New("age gate: нет ключа подписи")
 
 // Пути вне барьера: служебные, статика, сама форма и юридические страницы.
 var ageExempt = []string{"/livez", "/readyz", "/static/", "/age", "/lang", "/help", "/privacy", "/terms", "/robots.txt", "/sitemap.xml",
@@ -37,9 +49,106 @@ func ageExemptPath(p string) bool {
 	return false
 }
 
-func ageConfirmed(c *echo.Context) bool {
+func effectiveAgeKeys(key, prev []byte) (cur, old []byte) {
+	cur, old = key, prev
+	if len(cur) == 0 && testing.Testing() {
+		cur = TestAgeKey
+	}
+	return cur, old
+}
+
+func signAgeToken(key []byte, confirmed, expiry time.Time) (string, error) {
+	if len(key) != 32 {
+		return "", errAgeKey
+	}
+	payload := fmt.Sprintf("%s.%d.%d", ageTokenVer, confirmed.UTC().Unix(), expiry.UTC().Unix())
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte(payload))
+	return payload + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
+}
+
+func splitAgeToken(val string) (payload, macB64 string, ok bool) {
+	i := strings.LastIndexByte(val, '.')
+	if i <= 0 || i == len(val)-1 {
+		return "", "", false
+	}
+	return val[:i], val[i+1:], true
+}
+
+func verifyAgeToken(keys [][]byte, val string, now time.Time) bool {
+	if val == "" || val == ageCookieLegacy {
+		return false
+	}
+	payload, macB64, ok := splitAgeToken(val)
+	if !ok || !strings.HasPrefix(payload, ageTokenVer+".") {
+		return false
+	}
+	parts := strings.Split(payload, ".")
+	if len(parts) != 3 || parts[0] != ageTokenVer {
+		return false
+	}
+	confUnix, err1 := strconv.ParseInt(parts[1], 10, 64)
+	expUnix, err2 := strconv.ParseInt(parts[2], 10, 64)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	confirmed := time.Unix(confUnix, 0).UTC()
+	expiry := time.Unix(expUnix, 0).UTC()
+	now = now.UTC()
+	if !now.Before(expiry) {
+		return false
+	}
+	if confirmed.After(now.Add(ageConfirmSkew)) {
+		return false
+	}
+	if expiry.After(confirmed.Add(AgeMaxAge + time.Minute)) {
+		return false
+	}
+	mac, err := base64.RawURLEncoding.DecodeString(macB64)
+	if err != nil || len(mac) != sha256.Size {
+		return false
+	}
+	okMAC := false
+	for _, key := range keys {
+		if len(key) != 32 {
+			continue
+		}
+		h := hmac.New(sha256.New, key)
+		_, _ = h.Write([]byte(payload))
+		if hmac.Equal(h.Sum(nil), mac) {
+			okMAC = true
+		}
+	}
+	return okMAC
+}
+
+type ageBarrier struct {
+	key, prev []byte
+}
+
+func (a ageBarrier) keys() [][]byte {
+	cur, old := effectiveAgeKeys(a.key, a.prev)
+	out := make([][]byte, 0, 2)
+	if len(cur) == 32 {
+		out = append(out, cur)
+	}
+	if len(old) == 32 {
+		out = append(out, old)
+	}
+	return out
+}
+
+func (a ageBarrier) confirmed(c *echo.Context) bool {
 	ck, err := c.Cookie(AgeCookie)
-	return err == nil && ck.Value == ageCookieVal
+	if err != nil {
+		return false
+	}
+	return verifyAgeToken(a.keys(), ck.Value, time.Now())
+}
+
+func (a ageBarrier) issue(now time.Time) (string, error) {
+	cur, _ := effectiveAgeKeys(a.key, a.prev)
+	return signAgeToken(cur, now, now.Add(AgeMaxAge))
 }
 
 // SafeNext принимает только локальный путь ("/..."), иначе "/". Защищает от open redirect.
@@ -55,26 +164,28 @@ func SafeNext(next string) string {
 }
 
 // ageGate: без подтверждения GET/HEAD → 303 на /age?next=…, прочие методы → 403.
-func ageGate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		r := c.Request()
-		if ageExemptPath(r.URL.Path) || ageConfirmed(c) {
-			return next(c)
+func ageGate(a ageBarrier) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			r := c.Request()
+			if ageExemptPath(r.URL.Path) || a.confirmed(c) {
+				return next(c)
+			}
+			if r.Method != http.MethodGet { // HEAD уже переведён в GET (headAsGet)
+				return echo.NewHTTPError(http.StatusForbidden, "")
+			}
+			c.Response().Header().Set("Cache-Control", "no-store")
+			c.Response().Header().Add("Vary", "Cookie")
+			// Закрытые ресурсы (/media/): загрузка картинкой → 403, переход в браузере → 303 на /age.
+			if strings.HasPrefix(r.URL.Path, "/media/") && !isNavigation(r) {
+				return echo.NewHTTPError(http.StatusForbidden, "")
+			}
+			return c.Redirect(http.StatusSeeOther, "/age?next="+url.QueryEscape(SafeNext(r.URL.RequestURI())))
 		}
-		if r.Method != http.MethodGet { // HEAD уже переведён в GET (headAsGet)
-			return echo.NewHTTPError(http.StatusForbidden, "")
-		}
-		c.Response().Header().Set("Cache-Control", "no-store")
-		c.Response().Header().Add("Vary", "Cookie")
-		// Закрытые ресурсы (/media/): загрузка картинкой → 403, переход в браузере → 303 на /age.
-		if strings.HasPrefix(r.URL.Path, "/media/") && !isNavigation(r) {
-			return echo.NewHTTPError(http.StatusForbidden, "")
-		}
-		return c.Redirect(http.StatusSeeOther, "/age?next="+url.QueryEscape(SafeNext(r.URL.RequestURI())))
 	}
 }
 
-func registerAge(e *echo.Echo, vf view.Flags, secure bool) {
+func registerAge(e *echo.Echo, vf view.Flags, secure bool, a ageBarrier) {
 	csrf := middleware.CSRFWithConfig(middleware.CSRFConfig{
 		TokenLookup:    "form:_csrf",
 		CookieName:     csrfCookie,
@@ -100,8 +211,12 @@ func registerAge(e *echo.Echo, vf view.Flags, secure bool) {
 		if c.FormValue("confirm") != "yes" {
 			return show(c, nextURL)
 		}
+		val, err := a.issue(time.Now())
+		if err != nil {
+			return echo.NewHTTPError(http.StatusInternalServerError, "")
+		}
 		c.SetCookie(&http.Cookie{
-			Name: AgeCookie, Value: ageCookieVal, Path: "/", MaxAge: int(AgeMaxAge.Seconds()),
+			Name: AgeCookie, Value: val, Path: "/", MaxAge: int(AgeMaxAge.Seconds()),
 			HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode,
 		})
 		return c.Redirect(http.StatusSeeOther, nextURL)

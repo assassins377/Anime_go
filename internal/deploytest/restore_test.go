@@ -766,6 +766,7 @@ set -euo pipefail
 exec python3 -c '
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs
 addr = os.environ.get("APP_ADDR", "127.0.0.1:18081")
 host, port = addr.rsplit(":", 1)
 class H(BaseHTTPRequestHandler):
@@ -774,7 +775,17 @@ class H(BaseHTTPRequestHandler):
         if path in ("/livez", "/readyz"):
             body = b"ok"
             self.send_response(200)
+        elif path == "/age":
+            body = b"""<form method="post"><input type="hidden" name="_csrf" value="tok"></form>"""
+            self.send_response(200)
         elif path == "/catalog":
+            cookie = self.headers.get("Cookie") or ""
+            if "age_ok=v2." not in cookie:
+                self.send_response(303)
+                self.send_header("Location", "/age")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             body = "Найдено: 1".encode()
             self.send_response(200)
         else:
@@ -783,6 +794,20 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        n = int(self.headers.get("Content-Length") or 0)
+        form = parse_qs(self.rfile.read(n).decode())
+        if path == "/age" and form.get("confirm", [""])[0] == "yes" and form.get("_csrf", [""])[0] == "tok":
+            self.send_response(303)
+            self.send_header("Set-Cookie", "age_ok=v2.1.2.test; Path=/")
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(403)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
     def log_message(self, *args):
         pass
 HTTPServer((host, int(port)), H).serve_forever()

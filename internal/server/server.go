@@ -64,6 +64,9 @@ type Deps struct {
 	Pages     PagesLoader
 	// SecureCookies — флаг Secure у cookie (всё, кроме APP_ENV=dev).
 	SecureCookies bool
+	// AgeKey — HMAC-SHA256 для cookie age_ok (32 байта, APP_AGE_KEY). AgeKeyPrevious — предыдущий ключ при ротации.
+	AgeKey         []byte
+	AgeKeyPrevious []byte
 	// BaseURL — внешний адрес для robots.txt/sitemap.xml; HSTS — выдавать HSTS (только за HTTPS).
 	BaseURL   string
 	HSTS      bool
@@ -245,7 +248,7 @@ func New(d Deps) *echo.Echo {
 	}
 	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{LimitBytes: limit, Skipper: isOversizedUpload}))
 	e.Use(langAware(vf.I18nEN, d.Flags.Enabled("i18n_en_content")))
-	e.Use(ageGate)
+	e.Use(ageGate(ageBarrier{key: d.AgeKey, prev: d.AgeKeyPrevious}))
 	if vf.AuthUI && d.Viewers != nil && d.Admin != nil {
 		e.Use(headerViewer(d))
 	}
@@ -455,7 +458,7 @@ func New(d Deps) *echo.Echo {
 			return render(c, http.StatusOK, templates.Legal(view.Page{Title: lt(c, key), Flags: vf, Indexable: true, Description: lt(c, descKey)}, kind, d.ContactEmail))
 		})
 	}
-	registerAge(e, vf, d.SecureCookies)
+	registerAge(e, vf, d.SecureCookies, ageBarrier{key: d.AgeKey, prev: d.AgeKeyPrevious})
 	registerLang(e, vf, d)
 	registerAdmin(e, vf, d)
 	registerViewer(e, vf, d)

@@ -12,6 +12,8 @@ WorkingDirectory=/opt/anime_go
 EnvironmentFile=/opt/anime_go/.env
 # Пароль SMTP — только этот файл (0600, не в репозитории и не в .env).
 EnvironmentFile=-/root/goanime-smtp.env
+# HMAC возрастного барьера (APP_AGE_KEY, ADR 0084): 0600, не в репозитории и не в .env.
+EnvironmentFile=-/root/goanime-age.env
 # .env читает systemd (root); пароль суперпользователя БД нужен только docker compose — процессу приложения не передаётся.
 UnsetEnvironment=POSTGRES_USER POSTGRES_PASSWORD MIGRATOR_DB_PASSWORD APP_DB_PASSWORD WORKER_DB_PASSWORD MIGRATE_DATABASE_URL ADMIN_DATABASE_URL WORKER_DATABASE_URL
 ExecStart=/opt/anime_go/bin/web

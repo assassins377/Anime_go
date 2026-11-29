@@ -32,7 +32,20 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 		return
 	}
-	if c, err := r.Cookie("age_ok"); err != nil || c.Value != "v1" {
+	if r.URL.Path == "/age" {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`<form method="post"><input type="hidden" name="_csrf" value="tok"></form>`))
+			return
+		}
+		if err := r.ParseForm(); err != nil || r.FormValue("confirm") != "yes" || r.FormValue("_csrf") != "tok" {
+			http.Error(w, "csrf", http.StatusForbidden)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "age_ok", Value: "v2.1.2.test", Path: "/"})
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	if c, err := r.Cookie("age_ok"); err != nil || !strings.HasPrefix(c.Value, "v2.") {
 		http.Redirect(w, r, "/age", http.StatusSeeOther)
 		return
 	}

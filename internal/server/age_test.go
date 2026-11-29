@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func raw(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
@@ -92,10 +93,97 @@ func TestAgeConfirmFlow(t *testing.T) {
 	if ck == nil || !ck.HttpOnly || ck.MaxAge != 30*24*3600 || ck.SameSite != http.SameSiteLaxMode || ck.Path != "/" {
 		t.Fatalf("cookie: %+v", ck)
 	}
+	if ck.Value == ageCookieLegacy || !strings.HasPrefix(ck.Value, ageTokenVer+".") {
+		t.Fatalf("ожидали подписанное v2, получили %q", ck.Value)
+	}
 	r := httptest.NewRequest(http.MethodGet, "/catalog", nil)
 	r.AddCookie(ck)
 	if c := raw(t, r).Code; c != 200 {
 		t.Fatalf("с cookie: %d", c)
+	}
+}
+
+func TestAgeUnsignedLegacyRejected(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/catalog", nil)
+	r.AddCookie(&http.Cookie{Name: AgeCookie, Value: ageCookieLegacy})
+	rec := raw(t, r)
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/age") {
+		t.Fatalf("старое v1 должно быть как отсутствие подтверждения: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestAgeForgedAndTamperedRejected(t *testing.T) {
+	now := time.Now()
+	good, err := signAgeToken(TestAgeKey, now, now.Add(AgeMaxAge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := good[:len(good)-2] + "aa"
+	otherKey := []byte("ffffffffffffffffffffffffffffffff")
+	forged, err := signAgeToken(otherKey, now, now.Add(AgeMaxAge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired, err := signAgeToken(TestAgeKey, now.Add(-AgeMaxAge-time.Hour), now.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, val := range []string{"", "v1", "v2.1.2", "v2.1.2.not-a-mac", tampered, forged, expired, "garbage"} {
+		r := httptest.NewRequest(http.MethodGet, "/catalog", nil)
+		if val != "" {
+			r.AddCookie(&http.Cookie{Name: AgeCookie, Value: val})
+		}
+		rec := raw(t, r)
+		if rec.Code != http.StatusSeeOther {
+			t.Errorf("value %q: код %d, ждали 303", val, rec.Code)
+		}
+	}
+}
+
+func TestAgeRotatedKeyAccepted(t *testing.T) {
+	oldKey := []byte("abcdef0123456789abcdef0123456789")
+	now := time.Now()
+	val, err := signAgeToken(oldKey, now, now.Add(AgeMaxAge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := deps()
+	d.AgeKey = TestAgeKey
+	d.AgeKeyPrevious = oldKey
+	r := httptest.NewRequest(http.MethodGet, "/catalog", nil)
+	r.AddCookie(&http.Cookie{Name: AgeCookie, Value: val})
+	rec := httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	if rec.Code != 200 {
+		t.Fatalf("cookie предыдущего ключа: %d", rec.Code)
+	}
+	// без предыдущего ключа — отказ
+	d.AgeKeyPrevious = nil
+	rec = httptest.NewRecorder()
+	New(d).ServeHTTP(rec, r)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("без предыдущего ключа ждали 303, получили %d", rec.Code)
+	}
+}
+
+func TestVerifyAgeTokenExpiryAndFormat(t *testing.T) {
+	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	keys := [][]byte{TestAgeKey}
+	ok, err := signAgeToken(TestAgeKey, now, now.Add(AgeMaxAge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !verifyAgeToken(keys, ok, now.Add(time.Hour)) {
+		t.Fatal("свежий токен отклонён")
+	}
+	if verifyAgeToken(keys, ok, now.Add(AgeMaxAge+time.Second)) {
+		t.Fatal("истёкший токен принят")
+	}
+	if verifyAgeToken(keys, ageCookieLegacy, now) {
+		t.Fatal("v1 принят")
+	}
+	if verifyAgeToken(nil, ok, now) {
+		t.Fatal("без ключей принят")
 	}
 }
 
