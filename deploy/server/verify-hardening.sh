@@ -72,10 +72,17 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [ "$ok" = 1 ]; then
+  # shellcheck source=../../scripts/lib-age-confirm.sh disable=SC1091
+  . "$(dirname "$0")/../../scripts/lib-age-confirm.sh"
+  AGE_JAR=$(mktemp)
+  if ! age_confirm "http://127.0.0.1:$CHECK_PORT" "$AGE_JAR"; then
+    echo "не удалось подтвердить возраст" >&2; fail=1
+  fi
   for p in /livez /readyz / /catalog /genres; do
-    code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H 'Cookie: age_ok=v1' "http://127.0.0.1:$CHECK_PORT$p")
+    code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -b "$AGE_JAR" "http://127.0.0.1:$CHECK_PORT$p")
     echo "  $code $p"; [ "$code" = 200 ] || fail=1
   done
+  rm -f "$AGE_JAR"
   echo "  пик памяти: $(systemctl show -p MemoryPeak --value "$U2" 2>/dev/null || echo ?) байт; задач: $(systemctl show -p TasksCurrent --value "$U2")"
 else
   echo "bin/web не стал готов под песочницей:" >&2; fail=1

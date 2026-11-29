@@ -18,6 +18,8 @@ func base(t *testing.T) {
 	}
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("APP_STATIC_DIR", t.TempDir())
+	// Тестовый ключ барьера (не секрет production); без него Load не стартует (ADR 0084).
+	t.Setenv("APP_AGE_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 }
 
 func TestLoadDefaultsAndOverride(t *testing.T) {
@@ -388,5 +390,35 @@ func TestLoadViewKey(t *testing.T) {
 	c, err = Load()
 	if err != nil || len(c.ViewKey) != 32 {
 		t.Fatalf("валидный ключ: %v len=%d", err, len(c.ViewKey))
+	}
+}
+
+func TestLoadAgeKey(t *testing.T) {
+	base(t)
+	t.Setenv("APP_AGE_KEY", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("без APP_AGE_KEY принят")
+	}
+	t.Setenv("APP_AGE_KEY", "c2hvcnQ=")
+	if _, err := Load(); err == nil {
+		t.Fatal("короткий APP_AGE_KEY принят")
+	}
+	t.Setenv("APP_AGE_KEY", "не base64!")
+	if _, err := Load(); err == nil || strings.Contains(err.Error(), "не base64") {
+		t.Fatalf("секрет попал в ошибку или ключ принят: %v", err)
+	}
+	t.Setenv("APP_AGE_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	c, err := Load()
+	if err != nil || len(c.AgeKey) != 32 || len(c.AgeKeyPrevious) != 0 {
+		t.Fatalf("валидный ключ: %v len=%d prev=%d", err, len(c.AgeKey), len(c.AgeKeyPrevious))
+	}
+	t.Setenv("APP_AGE_KEY_PREVIOUS", "не base64!")
+	if _, err := Load(); err == nil || strings.Contains(err.Error(), "не base64") {
+		t.Fatalf("предыдущий секрет попал в ошибку или ключ принят: %v", err)
+	}
+	t.Setenv("APP_AGE_KEY_PREVIOUS", "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWY=")
+	c, err = Load()
+	if err != nil || len(c.AgeKey) != 32 || len(c.AgeKeyPrevious) != 32 {
+		t.Fatalf("пара ключей: %v cur=%d prev=%d", err, len(c.AgeKey), len(c.AgeKeyPrevious))
 	}
 }

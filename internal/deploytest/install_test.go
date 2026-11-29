@@ -1,6 +1,7 @@
 package deploytest
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -103,6 +104,7 @@ func (e *env) install(t *testing.T, src string) (int, string) {
 	cmd := exec.Command("bash", "../../deploy/server/install.sh", src)
 	f := filepath.Join(e.root, "fake")
 	cmd.Env = append(os.Environ(), "APP_DIR="+e.app, "UNIT="+e.unit, "CADDYFILE="+e.caddy,
+		"AGE_ENV_FILE="+filepath.Join(e.root, "root/goanime-age.env"),
 		"SYSTEMCTL="+f+"/systemctl", "COMPOSE="+f+"/compose", "CADDY="+f+"/caddy", "SMOKE="+f+"/smoke",
 		"MIGRATE=true", "MEDIA_OWNER=", "MEDIA_GROUP=", "WORKER_UNIT="+filepath.Join(e.root, "etc/goanime-media-worker.service"), "MAINT_BIN="+filepath.Join(e.root, "lib/maintenance.sh"), "PATH="+os.Getenv("PATH"),
 		"JOURNALD_DROPIN="+filepath.Join(e.root, "etc/journald.conf.d/60-goanime-retention.conf"),
@@ -364,5 +366,55 @@ func TestInstallCaddyAdminSocketDropin(t *testing.T) {
 	release(t, src3, "v3", "good")
 	if code, out := e.install(t, src3); code != 0 || strings.Contains(out, "admin API на unix-сокете") {
 		t.Fatalf("повторная установка без изменений: код %d:\n%s", code, out)
+	}
+}
+
+func TestInstallCreatesAgeKeyFile(t *testing.T) {
+	e := newEnv(t)
+	src := filepath.Join(e.root, "rel-ok")
+	release(t, src, "v2", "ok")
+	write(t, filepath.Join(src, "scripts/smoke.sh"), "#!/bin/sh\nexit 0\n")
+	code, out := e.install(t, src)
+	if code != 0 {
+		t.Fatalf("код %d:\n%s", code, out)
+	}
+	f := filepath.Join(e.root, "root/goanime-age.env")
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("права %v, ждали 0600", info.Mode().Perm())
+	}
+	if !bytes.HasPrefix(b, []byte("APP_AGE_KEY=")) {
+		t.Fatal("нет APP_AGE_KEY=")
+	}
+	val := bytes.TrimSpace(bytes.TrimPrefix(b, []byte("APP_AGE_KEY=")))
+	if len(val) < 40 {
+		t.Fatalf("ключ слишком короткий (len=%d)", len(val))
+	}
+	if bytes.Contains([]byte(out), val) {
+		t.Fatal("значение ключа попало в вывод install.sh")
+	}
+	if !strings.Contains(out, "ключ не выводится") && !strings.Contains(out, filepath.Join("root", "goanime-age.env")) {
+		// сообщение о создании без значения — допустимо любое из этих
+		if !strings.Contains(out, "создан") {
+			t.Errorf("нет подтверждения создания файла без секрета:\n%s", out)
+		}
+	}
+}
+
+func TestGoanimeServiceLoadsAgeKeyFile(t *testing.T) {
+	b, err := os.ReadFile("../../deploy/server/goanime.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, "EnvironmentFile=-/root/goanime-age.env") {
+		t.Fatal("в goanime.service нет EnvironmentFile для /root/goanime-age.env")
 	}
 }

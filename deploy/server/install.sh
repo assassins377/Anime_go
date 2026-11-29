@@ -30,6 +30,7 @@ RSYSLOG_DIR=${RSYSLOG_DIR:-/etc/rsyslog.d}
 RSYSLOGD=${RSYSLOGD:-rsyslogd}
 CADDY_LOG=${CADDY_LOG:-/var/log/caddy/goanime.log}
 STATE_DIR=${STATE_DIR:-/var/lib/goanime}
+AGE_ENV_FILE=${AGE_ENV_FILE:-/root/goanime-age.env}
 PROM_RULES=${PROM_RULES:-/etc/prometheus/rules/goanime.yml}
 PROMTOOL=${PROMTOOL:-promtool}
 # Домен сайта для Caddyfile ({$SITE_DOMAIN}). Файл без секретов, его читает systemd-unit Caddy.
@@ -251,6 +252,30 @@ snapshot .prev.new
 rm -rf .prev && mv .prev.new .prev
 OLD_UNIT=$(sha "$UNIT"); OLD_CADDY=$(sha "$CADDYFILE"); OLD_COMPOSE=$(sha docker-compose.yml)
 
+
+# Ключ HMAC cookie age_ok (ADR 0084). Создаёт /root/goanime-age.env, если его нет; значение не печатает.
+ensure_age_key() {
+  local f=${AGE_ENV_FILE:-/root/goanime-age.env} tmp dir
+  if [ -f "$f" ]; then
+    chmod 600 "$f" 2>/dev/null || true
+    { chown root:root "$f" 2>/dev/null || true; }
+    return 0
+  fi
+  command -v openssl >/dev/null 2>&1 || { echo "нет openssl — не создать $f" >&2; return 1; }
+  dir=$(dirname "$f")
+  if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
+    echo "предупреждение: нет $f (APP_AGE_KEY) — от root install создаст файл, значение не выводится" >&2
+    return 0
+  fi
+  tmp=$(mktemp "$dir/goanime-age.env.XXXXXX")
+  printf 'APP_AGE_KEY=%s
+' "$(openssl rand -base64 32)" > "$tmp"
+  chmod 600 "$tmp"
+  { chown root:root "$tmp" 2>/dev/null || true; }
+  mv "$tmp" "$f"
+  echo "создан $f (ключ не выводится)" >&2
+}
+
 # 2. Установка нового.
 for i in "${ITEMS[@]}"; do
   [ -e "$SRC/$i" ] || continue
@@ -289,6 +314,7 @@ $SYSTEMCTL daemon-reload </dev/null &&
   apply_roles &&
   ( set -a; . ./.env; . ./.env.migrate; set +a; $MIGRATE up ) </dev/null &&
   { convert_posters || echo "предупреждение: постеры не переведены в WebP (старые .jpg продолжают отдаваться)" >&2; } &&
+  ensure_age_key &&
   { $SYSTEMCTL enable goanime >/dev/null 2>&1 </dev/null || true; } &&
   $SYSTEMCTL restart goanime </dev/null &&
   { $SYSTEMCTL enable --now goanime-maintenance.timer >/dev/null 2>&1 </dev/null || echo "предупреждение: таймер обслуживания не включён" >&2; } &&

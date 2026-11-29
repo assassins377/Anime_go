@@ -158,12 +158,16 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	defer tr.CloseIdleConnections()
 	cl := &http.Client{Transport: tr, Timeout: o.Timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }} // 303 ageGate = ошибка конфигурации прогона, видна в кодах
+	ageCk, err := confirmAge(ctx, cl, o.Base)
+	if err != nil {
+		return Report{}, fmt.Errorf("подтверждение возраста: %w", err)
+	}
 	one := func(ctx context.Context, p string) (int, time.Duration, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.Base+p, nil)
 		if err != nil {
 			return 0, 0, err
 		}
-		req.AddCookie(&http.Cookie{Name: "age_ok", Value: "v1"}) // синтетический подтверждённый возраст, без аккаунта
+		req.AddCookie(ageCk)
 		start := time.Now()
 		resp, err := cl.Do(req)
 		if err != nil {
@@ -274,3 +278,54 @@ func pct(l []time.Duration, p int) float64 {
 func ms(d time.Duration) float64 { return round(float64(d.Microseconds()) / 1000) }
 
 func round(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
+
+// confirmAge проходит GET+POST /age (CSRF) и возвращает подписанную cookie. Значение не логирует.
+func confirmAge(ctx context.Context, cl *http.Client, base string) (*http.Cookie, error) {
+	base = strings.TrimRight(base, "/")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/age", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := cl.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GET /age: %s", resp.Status)
+	}
+	const marker = `name="_csrf" value="`
+	i := strings.Index(string(body), marker)
+	if i < 0 {
+		return nil, errors.New("нет поля _csrf")
+	}
+	tok := string(body)[i+len(marker):]
+	if j := strings.Index(tok, `"`); j >= 0 {
+		tok = tok[:j]
+	} else {
+		return nil, errors.New("нет поля _csrf")
+	}
+	form := url.Values{"next": {"/"}, "confirm": {"yes"}, "_csrf": {tok}}
+	preq, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/age", strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	preq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, c := range resp.Cookies() {
+		preq.AddCookie(c)
+	}
+	presp, err := cl.Do(preq)
+	if err != nil {
+		return nil, err
+	}
+	_, _ = io.Copy(io.Discard, presp.Body)
+	presp.Body.Close()
+	for _, c := range presp.Cookies() {
+		if c.Name == "age_ok" && strings.HasPrefix(c.Value, "v2.") {
+			cc := *c
+			return &cc, nil
+		}
+	}
+	return nil, errors.New("нет подписанной cookie age_ok")
+}

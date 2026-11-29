@@ -29,8 +29,17 @@
 # не трогает: CREATE без предварительного DROP падает, если имя занято. Параллельные запуски
 # не пересекаются.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+cd "$SCRIPT_DIR/.."
 set -a; [ -f .env ] && . ./.env; set +a
+# Ключ подписи age_ok — в root-only файле (не в .env). Значение не печатаем.
+AGE_ENV_FILE=${AGE_ENV_FILE:-/root/goanime-age.env}
+if [ -f "$AGE_ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$AGE_ENV_FILE"
+  set +a
+fi
 T="goanime_restore_test_$(date -u +%Y%m%dt%H%M%Sz)_$$_$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 [[ "$T" =~ ^[a-z0-9_]{1,63}$ ]] || { echo "restore-test: недопустимое имя БД $T" >&2; exit 1; }
 CREATED=0
@@ -306,6 +315,11 @@ if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
     WEB_TMP=$(mktemp "$STAGE/goanime-web-restore-XXXXXX"); go build -o "$WEB_TMP" ./cmd/web; WEB=$WEB_TMP
   else WEB=./bin/web; fi
   WEB_LOG="$STAGE/goanime-restore-$T.log"
+  # Если ключа барьера нет в окружении (файл не подключён в тесте) — одноразовый для этого smoke, не печатаем.
+  if [ -z "${APP_AGE_KEY:-}" ]; then
+    APP_AGE_KEY=$(openssl rand -base64 32)
+    export APP_AGE_KEY
+  fi
   APP_ENV=dev APP_ADDR=127.0.0.1:$PORT APP_DATABASE_URL="$RESTORE_URL" APP_METRICS_ADDR='' APP_MAIL='' APP_MAIL_FROM='' APP_MAIL_OUTBOX='' APP_SMTP_ADDR='' APP_SMTP_USER='' APP_SMTP_PASSWORD='' "$WEB" >"$WEB_LOG" 2>&1 &
   pid=$!
   for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:$PORT/livez" >/dev/null && break; sleep 0.2; done
@@ -313,7 +327,15 @@ if [ "${RESTORE_SMOKE:-1}" = 1 ]; then
   kill -0 "$pid" 2>/dev/null || { echo "restore-test: smoke-процесс завершился (см. $WEB_LOG)" >&2; fail=1; }
   r=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/readyz" || true)
   # Пустой каталог (контент не загружен / публикация выключена): шаблон пишет «Ничего не найдено.», без «Найдено: N».
-  body=$(curl -s -b age_ok=v1 "http://127.0.0.1:$PORT/catalog" || true)
+  # Подтверждение возраста — через POST /age (подписанная cookie; старое v1 не принимается).
+  # shellcheck source=lib-age-confirm.sh disable=SC1091
+  . "$SCRIPT_DIR/lib-age-confirm.sh"
+  AGE_JAR="$STAGE/goanime-restore-age-$$.jar"
+  body=""
+  if age_confirm "http://127.0.0.1:$PORT" "$AGE_JAR"; then
+    body=$(curl -s -b "$AGE_JAR" "http://127.0.0.1:$PORT/catalog" || true)
+  fi
+  rm -f "$AGE_JAR"
   c=$(printf '%s\n' "$body" | grep -o 'Найдено: [0-9]*' | head -1 || true)
   if [ -z "$c" ] && printf '%s\n' "$body" | grep -q 'Ничего не найдено.'; then
     c='Ничего не найдено.'

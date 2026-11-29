@@ -74,6 +74,10 @@ type Config struct {
 	// ViewKey — HMAC для хеша зрителя в журнале просмотров (APP_VIEW_KEY, base64 32 байта, ADR 0040).
 	// Не обязателен: пусто или не задан — просмотры не записываются, блок «В тренде» идёт в запасной список.
 	ViewKey []byte
+	// AgeKey — HMAC-SHA256 для cookie возрастного барьера (APP_AGE_KEY, base64 32 байта, ADR 0084). Обязателен.
+	// AgeKeyPrevious — необязательный предыдущий ключ при ротации (APP_AGE_KEY_PREVIOUS).
+	AgeKey         []byte
+	AgeKeyPrevious []byte
 	// Лимит частоты списков (/catalog, /search, жанр, год) на IP: RateRPS в среднем, RateBurst запас,
 	// RateMaxClients — предел числа отслеживаемых IP (память). RateRPS=0 — лимит выключен.
 	RateRPS        float64
@@ -262,6 +266,18 @@ func Load() (Config, error) {
 		}
 		c.ViewKey = k
 	}
+	ak, akErr := decodeSecret32("APP_AGE_KEY", strings.TrimSpace(os.Getenv("APP_AGE_KEY")), true)
+	if akErr != nil {
+		return c, akErr
+	}
+	c.AgeKey = ak
+	if v := strings.TrimSpace(os.Getenv("APP_AGE_KEY_PREVIOUS")); v != "" {
+		pk, prevErr := decodeSecret32("APP_AGE_KEY_PREVIOUS", v, true)
+		if prevErr != nil {
+			return c, prevErr
+		}
+		c.AgeKeyPrevious = pk
+	}
 	rp, origins := strings.TrimSpace(os.Getenv("APP_WEBAUTHN_RP_ID")), strings.TrimSpace(os.Getenv("APP_WEBAUTHN_ORIGINS"))
 	if rp != "" || origins != "" {
 		if !c.Admin {
@@ -411,4 +427,19 @@ func checkMetricsAddr(addr, appAddr string) error {
 		return fmt.Errorf("config: APP_METRICS_ADDR совпадает с APP_ADDR")
 	}
 	return nil
+}
+
+// decodeSecret32 разбирает base64 от ровно 32 байт. Значение в ошибку не входит.
+func decodeSecret32(name, v string, required bool) ([]byte, error) {
+	if v == "" {
+		if required {
+			return nil, fmt.Errorf("config: %s обязателен — base64 от 32 случайных байт (openssl rand -base64 32)", name)
+		}
+		return nil, nil
+	}
+	k, err := base64.StdEncoding.DecodeString(v)
+	if err != nil || len(k) != 32 {
+		return nil, fmt.Errorf("config: %s должен быть base64 от 32 случайных байт (openssl rand -base64 32)", name)
+	}
+	return k, nil
 }
