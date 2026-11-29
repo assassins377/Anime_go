@@ -188,6 +188,18 @@ func TestDeployScriptSmokeLayout(t *testing.T) {
 	}
 }
 
+// TestDeployShipsLibAgeConfirm — smoke.sh и restore-test.sh подключают helper;
+// без него install.sh падает на «No such file or directory».
+func TestDeployShipsLibAgeConfirm(t *testing.T) {
+	b, err := os.ReadFile("../../deploy/server/deploy.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "scripts/lib-age-confirm.sh") {
+		t.Fatal("deploy.sh не копирует scripts/lib-age-confirm.sh в релиз")
+	}
+}
+
 // Caddy не раздаёт файлы напрямую: постеры и всё прочее — через приложение и ageGate (ADR 0001).
 func TestCaddyfileNoDirectFileServing(t *testing.T) {
 	b, err := os.ReadFile("../../deploy/server/Caddyfile")
