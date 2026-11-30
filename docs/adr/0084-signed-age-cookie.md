@@ -10,7 +10,7 @@
 
 ## Решение
 
-- Значение cookie — токен `v2.<unix_подтверждения>.<unix_срока>.<mac>`, где `mac` — HMAC-SHA256 ключа сервера по префиксу `v2.<подтверждение>.<срок>` (без MAC). Проверка MAC — `hmac.Equal` (constant-time); при ротации проверяются текущий и предыдущий ключ (оба, чтобы не раскрывать по времени, какой ключ сработал).
+- Значение cookie — токен `v2.<unix_подтверждения>.<unix_срока>.<mac>`, где `mac` — HMAC-SHA256 ключа сервера по префиксу `v2.<подтверждение>.<срок>` (без MAC), 43 символа raw-url base64. Проверка MAC — `hmac.Equal` (constant-time) после `base64.RawURLEncoding.Strict()` (неканонический последний символ, который без Strict декодировался бы в тот же 32-байтный MAC, отвергается). Unix-поля только в каноничной записи `%d` (без «+» и ведущих нулей). При ротации проверяются текущий и предыдущий ключ (оба, чтобы не раскрывать по времени, какой ключ сработал). Кодировщик и раньше писал канонично: уже выданные `v2` остаются действительны, переподтверждение не нужно.
 - Срок в токене совпадает с атрибутом cookie: 30 суток с момента подтверждения. Истёкший, поддельный, повреждённый токен и старое значение `v1` — как будто подтверждения нет (посетитель снова видит форму).
 - Атрибуты cookie без изменений: имя `age_ok`, `Path=/`, `Max-Age=30 дней`, `HttpOnly`, `Secure` (кроме `APP_ENV=dev`), `SameSite=Lax`. HttpOnly совместим с PWA: service worker читает заголовок `Cookie` запроса, не `document.cookie`.
 - Ключ — `APP_AGE_KEY` (base64, ровно 32 байта), обязателен для старта приложения. На сервере хранится только в `/root/goanime-age.env` (0600). Файл читает systemd (`EnvironmentFile=-/root/goanime-age.env` у `goanime.service`); процесс `goanime` с `ProtectHome=true` сам файл не читает. `install.sh` создаёт файл, если его нет; значение в журнал и на stdout не выводится. При ротации в том же файле задаётся `APP_AGE_KEY_PREVIOUS` (необязательно). Порядок и шаги — [runbook](../runbooks/age-gate-key.md).
@@ -22,10 +22,10 @@
 
 ## Последствия
 
-После выкладки нужен `/root/goanime-age.env` (install создаст, если файла нет) и перезапуск `goanime`. Без ключа процесс не стартует. Smoke, restore-test и проверка песочницы получают cookie через настоящий `POST /age`, а не подставляют `v1`. Юридический launch gate остаётся открытым, пока нет заключения по вопросам в `docs/legal/age-gate-launch-gate.md`.
+После выкладки нужен `/root/goanime-age.env` (install создаст, если файла нет) и перезапуск `goanime`. Без ключа процесс не стартует. Smoke, restore-test и проверка песочницы получают cookie через настоящий `POST /age`, а не подставляют `v1`. Юридический launch gate остаётся открытым, пока нет заключения по вопросам в `docs/legal/age-gate-launch-gate.md`. Ужесточение разбора MAC (`Strict()`, длина 43) и каноничности unix не требует повторного подтверждения возраста: действующие cookie, выданные этим кодировщиком, уже в каноничном виде.
 
 ## Проверки
 
-- `TestAgeConfirmFlow`, `TestAgeCSRFRequired`, `TestAgeUnsignedLegacyRejected`, `TestAgeForgedAndTamperedRejected`, `TestAgeRotatedKeyAccepted`, `TestVerifyAgeTokenExpiryAndFormat`.
+- `TestAgeConfirmFlow`, `TestAgeCSRFRequired`, `TestAgeUnsignedLegacyRejected`, `TestAgeForgedAndTamperedRejected`, `TestAgeRotatedKeyAccepted`, `TestVerifyAgeTokenExpiryAndFormat`, `TestVerifyAgeTokenLastCharStrict`, `TestVerifyAgeTokenIssuedStaysValid`, `TestVerifyAgeTokenRejectsNonCanonicalUnix`.
 - `TestLoadAgeKey` (значение ключа в текст ошибки не входит).
 - `TestInstallCreatesAgeKeyFile`, `TestGoanimeServiceLoadsAgeKeyFile`, тесты `scripts/smoke.sh` и loadsmoke.

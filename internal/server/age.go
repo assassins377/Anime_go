@@ -29,6 +29,8 @@ const (
 	AgeMaxAge       = 30 * 24 * time.Hour
 	ageConfirmSkew  = 2 * time.Minute
 	csrfCookie      = "_csrf"
+	// ageMACB64Len — raw-url base64 HMAC-SHA256 (32 байта → 43 символа без padding).
+	ageMACB64Len = 43
 )
 
 var errAgeKey = errors.New("age gate: нет ключа подписи")
@@ -75,6 +77,17 @@ func splitAgeToken(val string) (payload, macB64 string, ok bool) {
 	return val[:i], val[i+1:], true
 }
 
+// canonicalUnix принимает только каноничную десятичную запись (как %d):
+// без знака «+», без ведущих нулей («0» допустим). Так подпись считается
+// по тем же байтам, что и выдал signAgeToken; уже выданные cookie не ломаются.
+func canonicalUnix(s string) (int64, bool) {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || strconv.FormatInt(n, 10) != s {
+		return 0, false
+	}
+	return n, true
+}
+
 func verifyAgeToken(keys [][]byte, val string, now time.Time) bool {
 	if val == "" || val == ageCookieLegacy {
 		return false
@@ -87,9 +100,9 @@ func verifyAgeToken(keys [][]byte, val string, now time.Time) bool {
 	if len(parts) != 3 || parts[0] != ageTokenVer {
 		return false
 	}
-	confUnix, err1 := strconv.ParseInt(parts[1], 10, 64)
-	expUnix, err2 := strconv.ParseInt(parts[2], 10, 64)
-	if err1 != nil || err2 != nil {
+	confUnix, ok1 := canonicalUnix(parts[1])
+	expUnix, ok2 := canonicalUnix(parts[2])
+	if !ok1 || !ok2 {
 		return false
 	}
 	confirmed := time.Unix(confUnix, 0).UTC()
@@ -104,7 +117,10 @@ func verifyAgeToken(keys [][]byte, val string, now time.Time) bool {
 	if expiry.After(confirmed.Add(AgeMaxAge + time.Minute)) {
 		return false
 	}
-	mac, err := base64.RawURLEncoding.DecodeString(macB64)
+	if len(macB64) != ageMACB64Len {
+		return false
+	}
+	mac, err := base64.RawURLEncoding.Strict().DecodeString(macB64)
 	if err != nil || len(mac) != sha256.Size {
 		return false
 	}
