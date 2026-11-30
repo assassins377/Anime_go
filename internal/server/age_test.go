@@ -1,9 +1,14 @@
 package server
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -184,6 +189,110 @@ func TestVerifyAgeTokenExpiryAndFormat(t *testing.T) {
 	}
 	if verifyAgeToken(nil, ok, now) {
 		t.Fatal("без ключей принят")
+	}
+}
+
+const ageMACAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+func signAgePayload(payload string) string {
+	m := hmac.New(sha256.New, TestAgeKey)
+	_, _ = m.Write([]byte(payload))
+	return payload + "." + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+// TestVerifyAgeTokenLastCharStrict — для случайных валидных токенов принимается
+// только канонический последний символ MAC; остальные 63 отвергаются (Strict).
+func TestVerifyAgeTokenLastCharStrict(t *testing.T) {
+	now := time.Now().UTC()
+	keys := [][]byte{TestAgeKey}
+	for i := 0; i < 32; i++ {
+		conf := now.Add(-time.Duration(i) * time.Second)
+		tok, err := signAgeToken(TestAgeKey, conf, conf.Add(AgeMaxAge))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !verifyAgeToken(keys, tok, now) {
+			t.Fatalf("выданный токен отклонён (i=%d)", i)
+		}
+		last := tok[len(tok)-1]
+		accepted := 0
+		for _, c := range ageMACAlphabet {
+			alt := tok[:len(tok)-1] + string(c)
+			if !verifyAgeToken(keys, alt, now) {
+				continue
+			}
+			accepted++
+			if byte(c) != last {
+				t.Errorf("i=%d: принят чужой последний символ (исходный не совпал)", i)
+			}
+		}
+		if accepted != 1 {
+			t.Errorf("i=%d: принятых последних символов %d, ждали 1", i, accepted)
+		}
+	}
+}
+
+// TestVerifyAgeTokenIssuedStaysValid — кодировщик пишет каноничные unix (%d) и
+// raw-url MAC длиной 43; такие токены остаются валидны, переподтверждение не нужно.
+func TestVerifyAgeTokenIssuedStaysValid(t *testing.T) {
+	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	tok, err := signAgeToken(TestAgeKey, now, now.Add(AgeMaxAge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, macB64, ok := splitAgeToken(tok)
+	if !ok {
+		t.Fatal("не разобрали токен кодировщика")
+	}
+	parts := strings.Split(payload, ".")
+	if len(parts) != 3 || parts[0] != ageTokenVer {
+		t.Fatalf("неожиданный payload")
+	}
+	conf, err1 := strconv.ParseInt(parts[1], 10, 64)
+	exp, err2 := strconv.ParseInt(parts[2], 10, 64)
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	if strconv.FormatInt(conf, 10) != parts[1] || strconv.FormatInt(exp, 10) != parts[2] {
+		t.Fatal("кодировщик выдал неканоничные unix-поля")
+	}
+	if parts[1] != fmt.Sprintf("%d", now.Unix()) || parts[2] != fmt.Sprintf("%d", now.Add(AgeMaxAge).Unix()) {
+		t.Fatal("unix в токене не совпал с каноничной записью кодировщика")
+	}
+	if len(macB64) != ageMACB64Len {
+		t.Fatalf("длина MAC %d, ждали %d", len(macB64), ageMACB64Len)
+	}
+	// повторное кодирование того же MAC даёт ту же строку (канонический raw-url)
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(macB64)
+	if err != nil || len(raw) != sha256.Size {
+		t.Fatalf("MAC кодировщика не проходит Strict: %v", err)
+	}
+	if enc := base64.RawURLEncoding.EncodeToString(raw); enc != macB64 {
+		t.Fatal("MAC кодировщика не каноничен")
+	}
+	if !verifyAgeToken([][]byte{TestAgeKey}, tok, now.Add(time.Hour)) {
+		t.Fatal("токен текущего кодировщика отклонён: переподтверждение не должно требоваться")
+	}
+}
+
+func TestVerifyAgeTokenRejectsNonCanonicalUnix(t *testing.T) {
+	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	conf, exp := now.Unix(), now.Add(AgeMaxAge).Unix()
+	keys := [][]byte{TestAgeKey}
+	good := signAgePayload(fmt.Sprintf("v2.%d.%d", conf, exp))
+	if !verifyAgeToken(keys, good, now.Add(time.Hour)) {
+		t.Fatal("каноничный payload с валидным MAC отклонён")
+	}
+	for _, payload := range []string{
+		fmt.Sprintf("v2.+%d.%d", conf, exp),
+		fmt.Sprintf("v2.%d.+%d", conf, exp),
+		fmt.Sprintf("v2.0%d.%d", conf, exp),
+		fmt.Sprintf("v2.%d.0%d", conf, exp),
+	} {
+		tok := signAgePayload(payload)
+		if verifyAgeToken(keys, tok, now.Add(time.Hour)) {
+			t.Errorf("принят неканоничный unix в payload")
+		}
 	}
 }
 
