@@ -17,6 +17,8 @@
 # Использование: scripts/backup.sh [каталог]   (по умолчанию backups/, в .gitignore)
 # Ротация: хранится BACKUP_KEEP последних локальных копий (по умолчанию 3, ADR 0082); 0 — не удалять.
 # Off-site хранение: BACKUP_OFFSITE_KEEP_DAYS (по умолчанию 30), prune префиксов goanime/<UTC>/.
+# Порог одиночного PUT в S3: BACKUP_S3_UPLOAD_CUTOFF (по умолчанию 1G, максимум спецификации S3 — 5 GiB),
+# чтобы media.tar.age (~275–340 МиБ) не уходил в multipart rclone (дефолт cutoff 200Mi).
 # Состояние для метрик (L3 O4, ADR 0028): BACKUP_STATUS_FILE (по умолчанию APP_BACKUP_STATUS_FILE из .env,
 # иначе <каталог>/goanime_backup.prom) — textfile Prometheus: время последнего успеха и провала, размер копии,
 # и те же числа для off-site. Пишется атомарно (0644): успех — в конце, провал — при любом ненулевом выходе
@@ -250,6 +252,7 @@ offsite_upload() {
   ( cd "$tmp" && sha256sum -- *.age ) > "$tmp/ciphertext.sha256"
 
   rclone copy "$tmp" "$remote" --config "$conf" --s3-acl private --retries 3 --low-level-retries 5 \
+    --s3-upload-cutoff "${BACKUP_S3_UPLOAD_CUTOFF:-1G}" \
     --include '*.age' --include 'ciphertext.sha256' --checksum
   # Сверка: размер и контрольная сумма шифротекста (скачивание во временный каталог на диске).
   chk=$(mktemp -d "$BACKUP_TMPDIR/goanime-offsite-check-XXXXXX")
