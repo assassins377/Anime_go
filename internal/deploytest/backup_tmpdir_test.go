@@ -85,7 +85,7 @@ cmd=$1; shift
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --config|--s3-acl|--retries|--low-level-retries|--include) shift 2 ;;
+    --config|--s3-acl|--retries|--low-level-retries|--include|--s3-upload-cutoff) shift 2 ;;
     --checksum|--dirs-only) shift ;;
     --*) shift ;;
     *) args+=("$1"); shift ;;
@@ -316,5 +316,65 @@ func TestBackupScriptStagesOffTmp(t *testing.T) {
 	}
 	if !strings.Contains(u, "ReadWritePaths=/opt/anime_go/backups") {
 		t.Error("goanime-backup.service: ReadWritePaths должен включать /opt/anime_go/backups")
+	}
+}
+
+// TestBackupS3UploadCutoff — загрузка в S3 передаёт --s3-upload-cutoff
+// (дефолт 1G, переопределяется BACKUP_S3_UPLOAD_CUTOFF); сверка скачиванием флаг не ставит.
+func TestBackupS3UploadCutoff(t *testing.T) {
+	root, backups, status := setupBackupRoot(t)
+	logPath, remote := setupFakeOffsite(t, root)
+	env := backupScriptEnv(t, root, backups, status,
+		"BACKUP_OFFSITE=1",
+		"BACKUP_OFFSITE_BUCKET=test-bucket",
+		"BACKUP_FAKE_LOG="+logPath,
+		"BACKUP_FAKE_REMOTE="+remote,
+	)
+	if code, out := runBackup(t, root, backups, env); code != 0 {
+		t.Fatalf("бэкап+off-site: %d\n%s", code, out)
+	}
+	assertUploadCutoff(t, logPath, "1G")
+
+	root2, backups2, status2 := setupBackupRoot(t)
+	logPath2, remote2 := setupFakeOffsite(t, root2)
+	env2 := backupScriptEnv(t, root2, backups2, status2,
+		"BACKUP_OFFSITE=1",
+		"BACKUP_OFFSITE_BUCKET=test-bucket",
+		"BACKUP_S3_UPLOAD_CUTOFF=512M",
+		"BACKUP_FAKE_LOG="+logPath2,
+		"BACKUP_FAKE_REMOTE="+remote2,
+	)
+	if code, out := runBackup(t, root2, backups2, env2); code != 0 {
+		t.Fatalf("бэкап+off-site с 512M: %d\n%s", code, out)
+	}
+	assertUploadCutoff(t, logPath2, "512M")
+}
+
+func assertUploadCutoff(t *testing.T, logPath, want string) {
+	t.Helper()
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uploads, downloads int
+	for _, line := range strings.Split(string(b), "\n") {
+		if !strings.HasPrefix(line, "rclone copy ") {
+			continue
+		}
+		hasCutoff := strings.Contains(line, "--s3-upload-cutoff "+want)
+		if strings.Contains(line, "--s3-acl ") {
+			uploads++
+			if !hasCutoff {
+				t.Errorf("загрузка без --s3-upload-cutoff %s:\n%s", want, line)
+			}
+		} else {
+			downloads++
+			if strings.Contains(line, "--s3-upload-cutoff") {
+				t.Errorf("сверка не должна ставить --s3-upload-cutoff:\n%s", line)
+			}
+		}
+	}
+	if uploads != 1 || downloads != 1 {
+		t.Fatalf("ожидали 1 загрузку и 1 сверку, получили %d/%d:\n%s", uploads, downloads, b)
 	}
 }
