@@ -2,16 +2,16 @@
 
 Требования: `docs/spec/backup-restore.md` (раздел 14). Состав на L1: **только БД PostgreSQL** (каталог, жанры, студии, эпизоды, `goose_db_version`). Медиафайлов на L1 нет; заглушки обложек — в репозитории (`web/static/placeholders`), конфигурация — в репозитории и `.env` (вне Git, хранится отдельно у владельца).
 
-## Параметры L1 (предложение, утвердить владельцу)
+## Целевые показатели восстановления (утверждено владельцем 2026-12-03)
 
 | Параметр | Значение |
 |---|---|
-| RPO | 24 ч (контент меняется редко, только seed/миграции) |
-| RTO | 1 ч |
-| Частота | ежедневно + перед каждой миграцией |
-| Хранение | 14 ежедневных + 4 недельных |
-| Место | вне основного сервера (другой хост/объектное хранилище), отдельные учётные данные |
-| Ответственный | владелец проекта |
+| RPO | **24 ч** — ежедневный бэкап покрывает целевую потерю данных |
+| RTO | **24 ч** — с запасом на переезд на новый VPS и возможные перебои связи. Плановый или ручной restore-test БД на srv177 занимает ~43 с; это длительность самой проверки, а не целевой RTO |
+| Частота | ежедневно (`goanime-backup.timer`, 03:15 Asia/Yakutsk, `Persistent=true`, случайная задержка до 10 мин) и перед миграциями / выкладкой |
+| Хранение | **3 локальные копии** (`BACKUP_KEEP`, ADR 0082) и **30 дней** во внешнем S3 (`BACKUP_OFFSITE_KEEP_DAYS`) |
+| Место | локально `/opt/anime_go/backups` на srv177; внешняя копия — Timeweb S3, шифрование age, префикс `goanime/<метка UTC>/`, отдельные учётные данные (не секреты приложения). Подробности — в разделе «Off-site копия» ниже |
+| Ответственный за инциденты | владелец проекта, контакт `lainlinux@lainlinux.ru` (туда же письма Alertmanager, см. `docs/runbooks/monitoring.md`) |
 
 ## Создать копию
 
@@ -20,7 +20,7 @@ make backup            # = scripts/backup.sh → backups/goanime-<UTC>.dump + .s
 ```
 `pg_dump -Fc --no-owner --no-privileges` из контейнера `db`. С L2 (ADR 0008) рядом — архив загруженных постеров `goanime-<UTC>.posters.tar.gz` + `.sha256` (каталог `media/uploads/posters`, переопределение `POSTER_DIR`); ротация удаляет его вместе с дампом; `restore-test.sh` проверяет его sha256 и что для каждого `poster_key` копии есть файл. Каталог `backups/` в `.gitignore`. Скопировать оба файла во внешнее хранилище.
 
-На сервере копию снимает `goanime-backup.timer` каждый день в 03:15 по Якутску (`Persistent=true`, случайная задержка до 10 мин) — `scripts/backup.sh /opt/anime_go/backups`, состояние в `/var/lib/goanime/backup.prom`. Проверка: `systemctl list-timers goanime-backup.timer`, `journalctl -u goanime-backup`. Вручную: `cd /opt/anime_go && scripts/backup.sh`. Выгрузка копий во внешнее хранилище по-прежнему руками.
+На сервере копию снимает `goanime-backup.timer` каждый день в 03:15 по Якутску (`Persistent=true`, случайная задержка до 10 мин) — `scripts/backup.sh /opt/anime_go/backups`, состояние в `/var/lib/goanime/backup.prom`. При `BACKUP_OFFSITE=1` тот же прогон шифрует файлы age и загружает их в Timeweb S3. Проверка: `systemctl list-timers goanime-backup.timer`, `journalctl -u goanime-backup`. Вручную: `cd /opt/anime_go && scripts/backup.sh`.
 
 Состояние для метрик (ADR 0028): после успешной копии `scripts/backup.sh` атомарно пишет `BACKUP_STATUS_FILE` (по умолчанию `APP_BACKUP_STATUS_FILE` из `.env`, иначе `<каталог>/goanime_backup.prom`): время успеха, размер копии; при любом провале — время провала (время успеха сохраняется). Алерты `GoanimeBackupStale` (нет успеха > 2 суток), `GoanimeBackupFailed` — `docs/runbooks/monitoring.md`. `restore-test.sh` пишет состояние своей временной копии во временный каталог, рабочий файл не трогает.
 
@@ -137,7 +137,7 @@ cd /opt/anime_go && scripts/restore-test.sh /opt/anime_go/backups/goanime-<UTC>.
 
 Официальный `scripts/restore-test.sh` на этой копии не запускался как есть: его smoke до правки требовал «Найдено: N» и падал бы на пустом каталоге. Проверки скрипта (sha256, набор таблиц, строки/md5, goose, постеры/видео, DROP только своей БД) повторены вручную на имени `goanime_restore_drill`. Smoke приложения против scratch не поднимали (чтобы не держать второй `bin/web` на 1 vCPU); живой `/readyz` остался 200. В том же PR `restore-test.sh` принимает «Ничего не найдено.».
 
-Копия off-host и формальные RPO/RTO по-прежнему решение владельца.
+Формальные показатели утверждены владельцем 2026-12-03: **RPO 24 ч**, **RTO 24 ч**, ответственный за инциденты — владелец проекта (`lainlinux@lainlinux.ru`). Частота, сроки и места хранения — в таблице в начале этого runbook.
 
 
 
