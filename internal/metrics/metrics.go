@@ -73,8 +73,9 @@ type Registry struct {
 	Pool       func() PoolStat
 	Queue      func(ctx context.Context) (QueueStat, error)
 	Notify     func(ctx context.Context) (NotifyStat, error)
-	PendingOld func(ctx context.Context) (int64, error) // заявки аватаров старше 7 суток (ADR 0079)
-	Disks      map[string]string                        // метка → каталог (фиксированный набор из конфига)
+	PendingOld func(ctx context.Context) (int64, error)         // заявки аватаров старше 7 суток (ADR 0079)
+	Retention  func(ctx context.Context) (RetentionStat, error) // последний запуск retention-purge (ADR 0085)
+	Disks      map[string]string                                // метка → каталог (фиксированный набор из конфига)
 	Ready      func(ctx context.Context) bool
 	// BackupFile — файл состояния scripts/backup.sh (APP_BACKUP_STATUS_FILE, ADR 0028); пусто — не публикуется.
 	BackupFile string
@@ -284,6 +285,9 @@ func (r *Registry) Write(ctx context.Context, w io.Writer) {
 		}
 		gauge(w, "goanime_avatar_pending_old_up", "1 — статистика очереди аватаров прочитана.", up)
 	}
+	if r.Retention != nil {
+		r.writeRetention(ctx, w)
+	}
 	if r.BackupFile != "" {
 		r.writeBackup(w)
 	}
@@ -318,4 +322,33 @@ func fmtFloat(v float64) string {
 		return "+Inf"
 	}
 	return fmt.Sprintf("%g", v)
+}
+
+// RetentionStat — последняя запись журнала retention.purge (ADR 0085). Kinds — закрытый набор
+// категорий (retention.Kinds), Deleted — счётчики в том же порядке. LastRun нулевой — запусков не было.
+type RetentionStat struct {
+	LastRun time.Time
+	Kinds   []string
+	Deleted []int64
+}
+
+func (r *Registry) writeRetention(ctx context.Context, w io.Writer) {
+	st, err := r.Retention(ctx)
+	up := 1.0
+	if err != nil || len(st.Kinds) != len(st.Deleted) {
+		up = 0
+		slog.Warn("metrics: статистика очистки по срокам недоступна") // без текста ошибки
+	} else {
+		ts := 0.0
+		if !st.LastRun.IsZero() {
+			ts = float64(st.LastRun.Unix())
+		}
+		gauge(w, "goanime_retention_last_run_timestamp_seconds", "Время последнего запуска очистки по срокам хранения (0 — не было).", ts)
+		fmt.Fprintln(w, "# HELP goanime_retention_last_deleted Строк удалено последним запуском очистки по срокам, по категориям.")
+		fmt.Fprintln(w, "# TYPE goanime_retention_last_deleted gauge")
+		for i, k := range st.Kinds {
+			fmt.Fprintf(w, "goanime_retention_last_deleted{kind=%q} %s\n", k, fmtFloat(float64(st.Deleted[i])))
+		}
+	}
+	gauge(w, "goanime_retention_stats_up", "1 — статистика очистки по срокам прочитана.", up)
 }

@@ -130,3 +130,29 @@ func TestScrapeTimeoutBounded(t *testing.T) {
 		t.Fatalf("scrape не ограничен: %v", d)
 	}
 }
+
+// TestRetentionMetrics — ADR 0085: последний запуск очистки по срокам; ошибка источника — только _up 0.
+func TestRetentionMetrics(t *testing.T) {
+	r := New()
+	r.Retention = func(context.Context) (RetentionStat, error) {
+		return RetentionStat{}, errors.New("dial tcp 10.0.0.1: password=hunter2")
+	}
+	out := scrape(t, r)
+	if !strings.Contains(out, "goanime_retention_stats_up 0") || strings.Contains(out, "hunter2") || strings.Contains(out, "goanime_retention_last_run") {
+		t.Fatal(out)
+	}
+	r.Retention = func(context.Context) (RetentionStat, error) {
+		return RetentionStat{LastRun: time.Unix(1700000000, 0), Kinds: []string{"episode_comments", "feedback_spam"}, Deleted: []int64{3, 0}}, nil
+	}
+	out = scrape(t, r)
+	for _, want := range []string{"goanime_retention_stats_up 1", "goanime_retention_last_run_timestamp_seconds 1.7e+09",
+		`goanime_retention_last_deleted{kind="episode_comments"} 3`, `goanime_retention_last_deleted{kind="feedback_spam"} 0`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("нет %q\n%s", want, out)
+		}
+	}
+	r.Retention = func(context.Context) (RetentionStat, error) { return RetentionStat{Kinds: []string{"a"}}, nil }
+	if out = scrape(t, r); !strings.Contains(out, "goanime_retention_stats_up 0") {
+		t.Fatal("несовпадение Kinds/Deleted должно давать _up 0")
+	}
+}

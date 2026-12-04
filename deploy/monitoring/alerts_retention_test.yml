@@ -1,0 +1,25 @@
+# promtool test rules deploy/monitoring/alerts_retention_test.yml
+# Отдельно от alerts_test.yml: evaluation_interval 1h (порог 3 суток, как alerts_restore_test.yml).
+rule_files:
+  - alerts.yml
+evaluation_interval: 1h
+tests:
+  # Последний запуск в t=1 с: до 72 ч + for 1h алерта нет, затем есть.
+  - interval: 1h
+    input_series:
+      - series: 'goanime_retention_last_run_timestamp_seconds{job="goanime",instance="127.0.0.1:9101"}'
+        values: '1x100'
+    alert_rule_test:
+      - {eval_time: 72h, alertname: GoanimeRetentionPurgeStale, exp_alerts: []}
+      - eval_time: 74h
+        alertname: GoanimeRetentionPurgeStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime, instance: "127.0.0.1:9101"}
+            exp_annotations: {summary: "Очистка по срокам хранения не запускалась > 3 суток — goanime-maintenance.timer (ADR 0085)"}
+  # Запусков ещё не было (0): алерта нет.
+  - interval: 1h
+    input_series:
+      - series: 'goanime_retention_last_run_timestamp_seconds{job="goanime",instance="127.0.0.1:9101"}'
+        values: '0x100'
+    alert_rule_test:
+      - {eval_time: 90h, alertname: GoanimeRetentionPurgeStale, exp_alerts: []}

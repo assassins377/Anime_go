@@ -20,7 +20,7 @@ func TestMaintenanceWrapper(t *testing.T) {
 		}
 		return p
 	}
-	newBin := fake("new", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\nviews-purge\nposters-gc\navatars-gc\n'; exit 0; }; echo "$1" >> `+log+"\n")
+	newBin := fake("new", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\nretention-purge\nviews-purge\nposters-gc\navatars-gc\n'; exit 0; }; echo "$1" >> `+log+"\n")
 	oldBin := fake("old", `case "$1" in cleanup) echo cleanup >> `+log+`;; *) echo usage >&2; exit 1;; esac`+"\n")
 	badBin := fake("bad", `[ "$1" = commands ] && { printf 'cleanup\naudit-purge\n'; exit 0; }; [ "$1" = audit-purge ] && exit 1; echo "$1" >> `+log+"\n")
 	run := func(bin string) (string, string, error) {
@@ -31,10 +31,10 @@ func TestMaintenanceWrapper(t *testing.T) {
 		calls, _ := os.ReadFile(log)
 		return string(out), strings.TrimSpace(string(calls)), err
 	}
-	if _, calls, err := run(newBin); err != nil || calls != "cleanup\naudit-purge\nviews-purge\nposters-gc\navatars-gc" {
+	if _, calls, err := run(newBin); err != nil || calls != "cleanup\naudit-purge\nretention-purge\nviews-purge\nposters-gc\navatars-gc" {
 		t.Fatalf("новый: %v %q", err, calls)
 	}
-	if out, calls, err := run(oldBin); err != nil || calls != "cleanup" || !strings.Contains(out, "пропуск audit-purge") || !strings.Contains(out, "пропуск posters-gc") || !strings.Contains(out, "пропуск avatars-gc") {
+	if out, calls, err := run(oldBin); err != nil || calls != "cleanup" || !strings.Contains(out, "пропуск audit-purge") || !strings.Contains(out, "пропуск posters-gc") || !strings.Contains(out, "пропуск avatars-gc") || !strings.Contains(out, "пропуск retention-purge") {
 		t.Fatalf("старый: %v %q %s", err, calls, out)
 	}
 	if out, calls, err := run(badBin); err == nil || calls != "cleanup" || !strings.Contains(out, "пропуск posters-gc") || !strings.Contains(out, "пропуск avatars-gc") {
@@ -57,7 +57,9 @@ func TestMaintenanceUnits(t *testing.T) {
 			t.Errorf("таймер: нет %q", w)
 		}
 	}
-	for _, w := range []string{"ExecStart=/usr/local/lib/goanime/maintenance.sh", "User=goanime", "ReadWritePaths=/opt/anime_go/media/uploads", "APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters", "APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars", "APP_FRAME_UPLOAD_DIR=/opt/anime_go/media/uploads/frames"} {
+	for _, w := range []string{"ExecStart=/usr/local/lib/goanime/maintenance.sh", "User=goanime", "ReadWritePaths=/opt/anime_go/media/uploads", "APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters", "APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars", "APP_FRAME_UPLOAD_DIR=/opt/anime_go/media/uploads/frames",
+		"Environment=AUDIT_RETENTION_DAYS=365", "Environment=RETENTION_COMMENT_DELETED_DAYS=30", "Environment=RETENTION_COMMENT_REPORT_DAYS=365",
+		"Environment=RETENTION_FEEDBACK_DAYS=365", "Environment=RETENTION_FEEDBACK_SPAM_DAYS=30", "Environment=RETENTION_APPEAL_DAYS=365", "Environment=RETENTION_BATCH=500"} {
 		if !strings.Contains(sv, w) {
 			t.Errorf("сервис: нет %q", w)
 		}

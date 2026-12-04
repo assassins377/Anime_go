@@ -27,8 +27,19 @@
 | GoanimeBackupStatusDown / StatusAbsent | нет `APP_BACKUP_STATUS_FILE` в `.env`, нет файла (бэкап ещё не делался) или он испорчен: `cat /var/lib/goanime/backup.prom` |
 | GoanimeGeoIPUpdateFailed / UpdateStale | `journalctl -u goanime-geoip`, `ls -l /opt/anime_go/geoip/`, `bin/admin geoip-check /opt/anime_go/geoip/dbip-country-lite.mmdb 8.8.8.8=US 77.88.8.8=RU`; вручную `systemctl start goanime-geoip.service`; таймер 3-го числа 05:15 Якутск; метрика `cat /var/lib/goanime/geoip.prom` или `curl -s http://127.0.0.1:9100/metrics | grep goanime_geoip` |
 | GoanimeAvatarPendingStale | в очереди `/admin/avatars` заявки старше 7 суток (ADR 0079); разобрать вручную, заявки сами не истекают; метрика `goanime_avatar_pending_old` на 127.0.0.1:9101/metrics |
+| GoanimeRetentionPurgeStale | очистка по срокам не запускалась > 3 суток (ADR 0085): `systemctl status goanime-maintenance.timer`, `journalctl -u goanime-maintenance -n 80` (строка «сроки хранения: удалено …»), вручную: `cd /opt/anime_go && set -a; . ./.env.migrate; set +a; bin/admin retention-purge --dry-run`; метрики `goanime_retention_last_run_timestamp_seconds`, `goanime_retention_last_deleted{kind}` |
 | GoanimeRestoreTestFailed / RestoreTestStale / RestoreTestDiskSkip | `journalctl -u goanime-restore-test`, `ls -lt /opt/anime_go/backups`, `df -h / /opt/anime_go/backups /var/lib/docker`; DiskSkip — нехватка места (код 2, не провал проверки); вручную `systemctl start goanime-restore-test.service` только если места достаточно; таймер воскресенье 05:30 Якутск/Чита; метрика `cat /var/lib/goanime/restore-test.prom` или `curl -s http://127.0.0.1:9100/metrics | grep goanime_restore_test` |
 
+
+## Очистка по срокам хранения (ADR 0085)
+Ночью (04:30 Asia/Yakutsk, `goanime-maintenance.timer`) обёртка вызывает `retention-purge` и `avatars-gc`. Сроки задаются в `goanime-maintenance.service` (`RETENTION_*`, значения по умолчанию — в `.env.example` и `/privacy`); переопределение — `systemctl edit goanime-maintenance` (и правка текста `/privacy`).
+Проверка без удаления (вывод — только счётчики):
+```
+cd /opt/anime_go && set -a; . ./.env.migrate; set +a
+bin/admin retention-purge --dry-run       # к удалению по категориям, первый проход
+APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars bin/admin avatars-gc --dry-run
+```
+Реальный запуск вручную — `systemctl start goanime-maintenance.service` (под пользователем `goanime`, с `ReadWritePaths`). Итог: `journalctl -u goanime-maintenance -n 40` и запись `retention.purge` в `/admin/audit`. Удаление необратимо (только из бэкапа). Открытые обращения, жалобы и апелляции, санкции и журнал действий не удаляются.
 
 ## Локальный нагрузочный прогон
 Только изолированный локальный экземпляр с seed (не сервер, не реальные данные):

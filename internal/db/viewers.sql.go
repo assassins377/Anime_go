@@ -31,6 +31,17 @@ func (q *Queries) ApproveViewerAvatar(ctx context.Context, arg ApproveViewerAvat
 	return result.RowsAffected(), nil
 }
 
+const avatarFileKeyInUse = `-- name: AvatarFileKeyInUse :one
+SELECT EXISTS(SELECT 1 FROM viewer_users WHERE avatar_key = $1::text OR avatar_pending_key = $1::text)
+`
+
+func (q *Queries) AvatarFileKeyInUse(ctx context.Context, key string) (bool, error) {
+	row := q.db.QueryRow(ctx, avatarFileKeyInUse, key)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const checkViewerEmailConfirm = `-- name: CheckViewerEmailConfirm :one
 SELECT r.user_id FROM viewer_email_confirmations r JOIN viewer_users u ON u.id = r.user_id
 WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND NOT u.disabled
@@ -547,6 +558,33 @@ func (q *Queries) GetViewerSession(ctx context.Context, tokenHash []byte) (GetVi
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const listAvatarFileKeys = `-- name: ListAvatarFileKeys :many
+SELECT avatar_key::text AS key FROM viewer_users WHERE avatar_key IS NOT NULL
+UNION
+SELECT avatar_pending_key::text FROM viewer_users WHERE avatar_pending_key IS NOT NULL
+`
+
+// Все ключи файлов аватаров, на которые ссылается учётка (одобренный и заявка) — avatars-gc (ADR 0085).
+func (q *Queries) ListAvatarFileKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAvatarFileKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPendingAvatarKeys = `-- name: ListPendingAvatarKeys :many
