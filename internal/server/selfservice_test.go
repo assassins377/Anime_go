@@ -23,11 +23,11 @@ var selfServiceFlags = flags.File{CurrentLevel: "L3", Flags: map[string]flags.Fl
 
 // fakeSelf — самообслуживание в памяти поверх fakeViewers (ADR 0087).
 type fakeSelf struct {
-	fv        *fakeViewers
-	mu        sync.Mutex
-	exported  map[string]bool
-	sanction  map[string]bool
-	deleted   []string
+	fv       *fakeViewers
+	mu       sync.Mutex
+	exported map[string]bool
+	sanction map[string]bool
+	deleted  []string
 }
 
 func (f *fakeSelf) auth(tok, pw string) (string, error) {
