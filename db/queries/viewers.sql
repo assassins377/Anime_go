@@ -287,3 +287,12 @@ SELECT EXISTS(SELECT 1 FROM viewer_users WHERE avatar_pending_key = sqlc.arg(key
 SELECT count(*)::bigint
 FROM viewer_users
 WHERE avatar_pending_key IS NOT NULL AND NOT disabled AND avatar_pending_at < sqlc.arg(before);
+
+-- Все ключи файлов аватаров, на которые ссылается учётка (одобренный и заявка) — avatars-gc (ADR 0085).
+-- name: ListAvatarFileKeys :many
+SELECT avatar_key::text AS key FROM viewer_users WHERE avatar_key IS NOT NULL
+UNION
+SELECT avatar_pending_key::text FROM viewer_users WHERE avatar_pending_key IS NOT NULL;
+
+-- name: AvatarFileKeyInUse :one
+SELECT EXISTS(SELECT 1 FROM viewer_users WHERE avatar_key = sqlc.arg(key)::text OR avatar_pending_key = sqlc.arg(key)::text);

@@ -65,11 +65,11 @@ import (
 	"goanime/internal/viewer"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | avatars-gc | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | notify-status | demo-seed | demo-purge [--dry-run|--yes] | webp-selftest | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | avatars-gc [--dry-run] | retention-purge [--dry-run] | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | notify-status | demo-seed | demo-purge [--dry-run|--yes] | webp-selftest | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "avatars-gc", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check", "notify-status", "demo-seed", "demo-purge", "webp-selftest"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "avatars-gc", "retention-purge", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check", "notify-status", "demo-seed", "demo-purge", "webp-selftest"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -124,6 +124,13 @@ func run(args []string) error {
 	}
 	if args[0] == "invite" || args[0] == "viewers" {
 		return viewers(dsn, args)
+	}
+	if args[0] == "retention-purge" {
+		return retentionPurge(dsn, args[1:])
+	}
+	dryRun := false
+	if len(args) == 2 && args[0] == "avatars-gc" && args[1] == "--dry-run" {
+		dryRun, args = true, args[:1]
 	}
 	cmd, name := args[0], ""
 	needName := map[string]bool{"create": true, "passwd": true, "disable": true, "enable": true, "revoke": true, "delete": true, "totp-reset": true, "passkey-enroll": true, "passkey-reset": true}
@@ -521,6 +528,16 @@ func run(args []string) error {
 		for _, k := range rows {
 			used[k] = true
 		}
+		if dryRun {
+			n := 0
+			for _, c := range cands {
+				if c.Key == "" || !used[c.Key] {
+					n++
+				}
+			}
+			fmt.Printf("аватары (проверка): к удалению файлов без заявки: %d\n", n)
+			return avatarsOrphanGC(ctx, q, st, tx, true)
+		}
 		var removed []string
 		for _, c := range cands {
 			if c.Key != "" && used[c.Key] {
@@ -551,6 +568,9 @@ func run(args []string) error {
 			}
 		}
 		fmt.Printf("аватары: удалено файлов без заявки (старше %s): %d\n", orphanGrace, len(removed))
+		if err := avatarsOrphanGC(ctx, q, st, tx, false); err != nil {
+			return err
+		}
 		oldN, err := q.CountOldPendingAvatars(ctx, pgtype.Timestamptz{Time: time.Now().Add(-viewer.PendingStaleAge), Valid: true})
 		if err != nil {
 			return err

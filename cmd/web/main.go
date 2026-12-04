@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -37,6 +38,7 @@ import (
 	"goanime/internal/notify"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
+	"goanime/internal/retention"
 	"goanime/internal/server"
 	"goanime/internal/trending"
 	"goanime/internal/viewer"
@@ -323,6 +325,25 @@ func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
 	}
 	reg.PendingOld = func(ctx context.Context) (int64, error) {
 		return q.CountOldPendingAvatars(ctx, pgtype.Timestamptz{Time: time.Now().Add(-viewer.PendingStaleAge), Valid: true})
+	}
+	reg.Retention = func(ctx context.Context) (metrics.RetentionStat, error) {
+		st := metrics.RetentionStat{Kinds: retention.Kinds, Deleted: make([]int64, len(retention.Kinds))}
+		row, err := q.LastRetentionRun(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return st, nil
+		}
+		if err != nil {
+			return st, err
+		}
+		res, err := retention.ParseDetails(row.Details)
+		if err != nil {
+			return st, err
+		}
+		st.LastRun = row.At.Time
+		for i, k := range retention.Kinds {
+			st.Deleted[i] = res[k]
+		}
+		return st, nil
 	}
 	return reg
 }

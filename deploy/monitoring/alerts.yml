@@ -130,3 +130,9 @@ groups:
         for: 1h
         labels: {severity: warning}
         annotations: {summary: "В очереди аватаров есть заявки старше 7 суток — /admin/avatars (ADR 0079)"}
+
+      - alert: GoanimeRetentionPurgeStale
+        expr: goanime_retention_last_run_timestamp_seconds > 0 and time() - goanime_retention_last_run_timestamp_seconds > 3 * 86400
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Очистка по срокам хранения не запускалась > 3 суток — goanime-maintenance.timer (ADR 0085)"}

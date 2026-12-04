@@ -37,6 +37,7 @@ func TestAlertRulesReferenceExportedMetrics(t *testing.T) {
 	r.Pool = func() PoolStat { return PoolStat{} }
 	r.Queue = func(context.Context) (QueueStat, error) { return QueueStat{}, nil }
 	r.PendingOld = func(context.Context) (int64, error) { return 0, nil }
+	r.Retention = func(context.Context) (RetentionStat, error) { return RetentionStat{}, nil }
 	r.Disks = map[string]string{"hls": t.TempDir()}
 	r.BackupFile = writeBackupFile(t, "goanime_backup_last_success_timestamp_seconds 1700000000\n")
 	r.Observe("/", "GET", 200, 0)
@@ -79,7 +80,7 @@ func TestAlertRulesPromtool(t *testing.T) {
 		}
 		t.Skip("promtool не установлен")
 	}
-	for _, args := range [][]string{{"check", "rules", "alerts.yml"}, {"test", "rules", "alerts_test.yml"}, {"test", "rules", "alerts_geoip_test.yml"}, {"test", "rules", "alerts_restore_test.yml"}, {"check", "config", "--syntax-only", "prometheus.yml"}} {
+	for _, args := range [][]string{{"check", "rules", "alerts.yml"}, {"test", "rules", "alerts_test.yml"}, {"test", "rules", "alerts_geoip_test.yml"}, {"test", "rules", "alerts_restore_test.yml"}, {"test", "rules", "alerts_retention_test.yml"}, {"check", "config", "--syntax-only", "prometheus.yml"}} {
 		cmd := exec.Command(pt, args...)
 		cmd.Dir = "../../deploy/monitoring"
 		if out, err := cmd.CombinedOutput(); err != nil {

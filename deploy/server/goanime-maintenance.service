@@ -1,5 +1,5 @@
 [Unit]
-Description=GO_anime_1: уборка сессий админки, срок хранения журнала, постеры без ссылки (ADR 0008)
+Description=GO_anime_1: уборка сессий админки, сроки хранения журнала и данных (ADR 0008, 0085), файлы без ссылки
 After=docker.service
 Requires=docker.service
 
@@ -10,6 +10,13 @@ WorkingDirectory=/opt/anime_go
 EnvironmentFile=/opt/anime_go/.env.migrate
 # Срок хранения журнала в днях (30–36500); переопределение: systemctl edit goanime-maintenance.
 Environment=AUDIT_RETENTION_DAYS=365
+# Сроки хранения данных (ADR 0085, совпадают с /privacy и .env.example); переопределение: systemctl edit.
+Environment=RETENTION_COMMENT_DELETED_DAYS=30
+Environment=RETENTION_COMMENT_REPORT_DAYS=365
+Environment=RETENTION_FEEDBACK_DAYS=365
+Environment=RETENTION_FEEDBACK_SPAM_DAYS=30
+Environment=RETENTION_APPEAL_DAYS=365
+Environment=RETENTION_BATCH=500
 Environment=APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters
 Environment=APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars
 Environment=APP_FRAME_UPLOAD_DIR=/opt/anime_go/media/uploads/frames

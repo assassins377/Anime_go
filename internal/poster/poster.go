@@ -14,6 +14,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"regexp"
@@ -222,6 +223,16 @@ type Candidate struct {
 // Stale — файлы постеров и временные файлы старше minAge (запас против гонки с идущей загрузкой:
 // файл пишется до транзакции в БД). Посторонние имена не трогаются.
 func (s *Store) Stale(minAge time.Duration, now time.Time) ([]Candidate, error) {
+	return s.stale(minAge, now, fs.FileInfo.ModTime)
+}
+
+// StaleChanged — как Stale, но возраст считается от последнего изменения inode (mtime или ctime):
+// для аватаров, куда файл попадает переименованием из pending/ (avatars-gc, ADR 0085).
+func (s *Store) StaleChanged(minAge time.Duration, now time.Time) ([]Candidate, error) {
+	return s.stale(minAge, now, lastChange)
+}
+
+func (s *Store) stale(minAge time.Duration, now time.Time, age func(fs.FileInfo) time.Time) ([]Candidate, error) {
 	d, err := s.Root.Open(".")
 	if err != nil {
 		return nil, err
@@ -238,7 +249,7 @@ func (s *Store) Stale(minAge time.Duration, now time.Time) ([]Candidate, error) 
 			continue
 		}
 		fi, err := e.Info()
-		if err != nil || now.Sub(fi.ModTime()) < minAge {
+		if err != nil || now.Sub(age(fi)) < minAge {
 			continue
 		}
 		out = append(out, Candidate{Name: e.Name(), Key: m[1]})
