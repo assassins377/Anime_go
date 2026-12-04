@@ -86,7 +86,7 @@ args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --config|--s3-acl|--retries|--low-level-retries|--include|--s3-upload-cutoff) shift 2 ;;
-    --checksum|--dirs-only) shift ;;
+    --checksum|--dirs-only|--files-only) shift ;;
     --*) shift ;;
     *) args+=("$1"); shift ;;
   esac
@@ -110,8 +110,23 @@ case "$cmd" in
     fi
     mkdir -p "$dest"
     if [ -d "$src" ]; then cp -a "$src"/. "$dest"/; else cp -a "$src" "$dest"; fi
+    # Настоящий rclone копирует только --include '*.age' и ciphertext.sha256; манифест без шифрования не выгружается.
+    if [[ "$dest" == */remote/* ]]; then rm -f "$dest/manifest.sha256"; fi
+    if [ "${BACKUP_FAKE_CORRUPT:-0}" = 1 ] && [[ "$dest" == */remote/* ]]; then
+      for f in "$dest"/*.dump.age; do [ -f "$f" ] && echo x >> "$f"; done
+    fi
     ;;
-  lsf) exit 0 ;;
+  lsf)
+    dir=$(to_local "${args[0]}")
+    [ -d "$dir" ] || exit 0
+    for d in "$dir"/*/; do [ -d "$d" ] && printf '%s/\n' "$(basename "$d")"; done
+    exit 0
+    ;;
+  md5sum)
+    dir=$(to_local "${args[0]}")
+    [ -d "$dir" ] || exit 0
+    ( cd "$dir" && md5sum -- * )
+    ;;
   purge) exit 0 ;;
   *) echo "fake rclone: неизвестная команда $cmd" >&2; exit 1 ;;
 esac

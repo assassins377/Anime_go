@@ -100,6 +100,13 @@ groups:
         for: 1h
         labels: {severity: critical}
         annotations: {summary: "Нет успешной выгрузки off-site > 2 суток — docs/runbooks/backup-restore.md"}
+      # Режим «только дозапись» (ADR 0089): удаляет только lifecycle бакета. Самый старый префикс старше 35 суток
+      # (срок 30 + 1 на нетекущие версии + запас) — lifecycle не работает, копии копятся.
+      - alert: GoanimeBackupOffsiteNotExpiring
+        expr: goanime_backup_offsite_oldest_timestamp_seconds > 0 and time() - goanime_backup_offsite_oldest_timestamp_seconds > 35 * 86400
+        for: 6h
+        labels: {severity: warning}
+        annotations: {summary: "В S3 есть копии старше 35 суток: lifecycle бакета не удаляет (ADR 0089, docs/runbooks/backup-restore.md)"}
 
       - alert: GoanimeGeoIPUpdateFailed
         expr: goanime_geoip_last_failure_timestamp_seconds > goanime_geoip_last_success_timestamp_seconds
