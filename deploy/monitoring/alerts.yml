@@ -136,3 +136,8 @@ groups:
         for: 1h
         labels: {severity: warning}
         annotations: {summary: "Очистка по срокам хранения не запускалась > 3 суток — goanime-maintenance.timer (ADR 0085)"}
+      - alert: GoanimeInactiveWarningFailed
+        expr: goanime_retention_inactive_warnings_failed > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "Есть письма-предупреждения о неактивности, не отправленные после всех попыток — учётки не удаляются (ADR 0086)"}

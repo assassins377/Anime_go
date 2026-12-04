@@ -330,6 +330,8 @@ type RetentionStat struct {
 	LastRun time.Time
 	Kinds   []string
 	Deleted []int64
+	// WarningsFailed — письма-предупреждения о неактивности, не отправленные после всех попыток (ADR 0086).
+	WarningsFailed int64
 }
 
 func (r *Registry) writeRetention(ctx context.Context, w io.Writer) {
@@ -344,11 +346,12 @@ func (r *Registry) writeRetention(ctx context.Context, w io.Writer) {
 			ts = float64(st.LastRun.Unix())
 		}
 		gauge(w, "goanime_retention_last_run_timestamp_seconds", "Время последнего запуска очистки по срокам хранения (0 — не было).", ts)
-		fmt.Fprintln(w, "# HELP goanime_retention_last_deleted Строк удалено последним запуском очистки по срокам, по категориям.")
+		fmt.Fprintln(w, "# HELP goanime_retention_last_deleted Строк удалено (inactive_warnings — писем поставлено) последним запуском очистки по срокам, по категориям.")
 		fmt.Fprintln(w, "# TYPE goanime_retention_last_deleted gauge")
 		for i, k := range st.Kinds {
 			fmt.Fprintf(w, "goanime_retention_last_deleted{kind=%q} %s\n", k, fmtFloat(float64(st.Deleted[i])))
 		}
+		gauge(w, "goanime_retention_inactive_warnings_failed", "Письма-предупреждения о неактивности, не отправленные после всех попыток (учётки не удаляются).", float64(st.WarningsFailed))
 	}
 	gauge(w, "goanime_retention_stats_up", "1 — статистика очистки по срокам прочитана.", up)
 }

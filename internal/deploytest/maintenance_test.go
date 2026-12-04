@@ -59,7 +59,8 @@ func TestMaintenanceUnits(t *testing.T) {
 	}
 	for _, w := range []string{"ExecStart=/usr/local/lib/goanime/maintenance.sh", "User=goanime", "ReadWritePaths=/opt/anime_go/media/uploads", "APP_POSTER_UPLOAD_DIR=/opt/anime_go/media/uploads/posters", "APP_AVATAR_UPLOAD_DIR=/opt/anime_go/media/uploads/avatars", "APP_FRAME_UPLOAD_DIR=/opt/anime_go/media/uploads/frames",
 		"Environment=AUDIT_RETENTION_DAYS=365", "Environment=RETENTION_COMMENT_DELETED_DAYS=30", "Environment=RETENTION_COMMENT_REPORT_DAYS=365",
-		"Environment=RETENTION_FEEDBACK_DAYS=365", "Environment=RETENTION_FEEDBACK_SPAM_DAYS=30", "Environment=RETENTION_APPEAL_DAYS=365", "Environment=RETENTION_BATCH=500"} {
+		"Environment=RETENTION_FEEDBACK_DAYS=365", "Environment=RETENTION_FEEDBACK_SPAM_DAYS=30", "Environment=RETENTION_APPEAL_DAYS=365", "Environment=RETENTION_BATCH=500",
+		"Environment=RETENTION_INACTIVE_ACCOUNT_DAYS=730", "Environment=RETENTION_INACTIVE_WARNING_DAYS=30", "Environment=RETENTION_INACTIVE_WARN_LIMIT=100"} {
 		if !strings.Contains(sv, w) {
 			t.Errorf("сервис: нет %q", w)
 		}

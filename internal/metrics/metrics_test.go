@@ -142,11 +142,12 @@ func TestRetentionMetrics(t *testing.T) {
 		t.Fatal(out)
 	}
 	r.Retention = func(context.Context) (RetentionStat, error) {
-		return RetentionStat{LastRun: time.Unix(1700000000, 0), Kinds: []string{"episode_comments", "feedback_spam"}, Deleted: []int64{3, 0}}, nil
+		return RetentionStat{LastRun: time.Unix(1700000000, 0), Kinds: []string{"episode_comments", "feedback_spam"}, Deleted: []int64{3, 0}, WarningsFailed: 2}, nil
 	}
 	out = scrape(t, r)
 	for _, want := range []string{"goanime_retention_stats_up 1", "goanime_retention_last_run_timestamp_seconds 1.7e+09",
-		`goanime_retention_last_deleted{kind="episode_comments"} 3`, `goanime_retention_last_deleted{kind="feedback_spam"} 0`} {
+		`goanime_retention_last_deleted{kind="episode_comments"} 3`, `goanime_retention_last_deleted{kind="feedback_spam"} 0`,
+		"goanime_retention_inactive_warnings_failed 2"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("нет %q\n%s", want, out)
 		}

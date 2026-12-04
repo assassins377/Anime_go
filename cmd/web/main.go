@@ -30,6 +30,7 @@ import (
 	"goanime/internal/frame"
 	"goanime/internal/geoip"
 	"goanime/internal/home"
+	"goanime/internal/inactive"
 	"goanime/internal/logsafe"
 	"goanime/internal/mail"
 	"goanime/internal/manage"
@@ -217,6 +218,11 @@ func run() error {
 			}
 			deps.Favorites = fs
 			deps.Watchlist = &watchlist.Service{DB: pool}
+			// Письма-предупреждения о неактивности (ADR 0086). Без почты воркер не запускается:
+			// задания ждут в очереди, а без отправленного письма учётка не удаляется.
+			if sender != nil {
+				go (&inactive.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}).Run(ctx)
+			}
 			if fl.Enabled("episode_notifications") {
 				ns := &notify.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}
 				deps.Follows = ns
@@ -340,6 +346,7 @@ func newMetrics(pool *pgxpool.Pool, cfg config.Config) *metrics.Registry {
 			return st, err
 		}
 		st.LastRun = row.At.Time
+		st.WarningsFailed = retention.ParseFailed(row.Details)
 		for i, k := range retention.Kinds {
 			st.Deleted[i] = res[k]
 		}
