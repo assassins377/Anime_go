@@ -2,6 +2,15 @@ package retention
 
 import "encoding/json"
 
+// ParseFailed — число неотправленных писем-предупреждений из записи журнала (0, если поля нет).
+func ParseFailed(b []byte) int64 {
+	var d struct {
+		Failed int64 `json:"inactive_warnings_failed"`
+	}
+	_ = json.Unmarshal(b, &d)
+	return d.Failed
+}
+
 // ParseDetails достаёт счётчики deleted из записи журнала; неизвестные ключи отбрасываются
 // (метка kind — только из закрытого набора Kinds).
 func ParseDetails(b []byte) (Result, error) {

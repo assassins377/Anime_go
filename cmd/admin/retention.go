@@ -14,7 +14,7 @@ import (
 	"goanime/internal/retention"
 )
 
-// retentionPurge — retention-purge [--dry-run] (ADR 0085): окончательное удаление по срокам
+// retentionPurge — retention-purge [--dry-run] (ADR 0085, неактивные аккаунты — ADR 0086): окончательное удаление по срокам
 // RETENTION_*. Каждый реальный запуск оставляет запись retention.purge со счётчиками (даже нулевыми)
 // — по ней метрики приложения видят, что очистка жива. --dry-run только считает и ничего не пишет.
 func retentionPurge(dsn string, args []string) error {
@@ -42,12 +42,16 @@ func retentionPurge(dsn string, args []string) error {
 		return err
 	}
 	res, runErr := retention.Run(ctx, conn, p, dry)
+	failed, ferr := retention.FailedWarnings(ctx, conn)
+	runErr = errors.Join(runErr, ferr)
 	if dry {
 		fmt.Printf("сроки хранения (проверка, ничего не удалено): к удалению %s\n", res)
+		fmt.Printf("неактивные аккаунты: писем-предупреждений с ошибкой отправки (учётки не удаляются): %d\n", failed)
 		return runErr
 	}
 	// Журнал — и при частичной ошибке: удалённое уже удалено.
 	det := retention.Details(res, p)
+	det["inactive_warnings_failed"] = failed
 	if runErr != nil {
 		det["error"] = true
 	}
@@ -63,6 +67,7 @@ func retentionPurge(dsn string, args []string) error {
 		return errors.Join(runErr, err)
 	}
 	fmt.Printf("сроки хранения: удалено %s (всего %d)\n", res, res.Total())
+	fmt.Printf("неактивные аккаунты: писем-предупреждений с ошибкой отправки (учётки не удаляются): %d\n", failed)
 	return runErr
 }
 

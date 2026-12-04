@@ -570,6 +570,20 @@ type Genre struct {
 	NameEn    string
 }
 
+type InactiveAccountWarning struct {
+	ID          int64
+	ViewerID    int64
+	ActiveAt    pgtype.Timestamptz
+	WarningDays int32
+	State       string
+	Attempts    int32
+	RunAfter    pgtype.Timestamptz
+	LastError   pgtype.Text
+	SentAt      pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type KillSwitch struct {
 	Name      string
 	Enabled   bool
@@ -716,6 +730,8 @@ type ViewerUser struct {
 	AvatarRejectReason    pgtype.Text
 	AvatarRejectedAt      pgtype.Timestamptz
 	WatchlistPublic       bool
+	LastActiveAt          pgtype.Timestamptz
+	InactiveWarnedAt      pgtype.Timestamptz
 }
 
 type ViewerWatchProgress struct {

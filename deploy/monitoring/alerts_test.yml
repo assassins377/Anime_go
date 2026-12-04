@@ -173,3 +173,22 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: goanime, instance: "127.0.0.1:9101"}
             exp_annotations: {summary: "В очереди аватаров есть заявки старше 7 суток — /admin/avatars (ADR 0079)"}
+
+  # Письма-предупреждения о неактивности: нет провалов — алерта нет; провал — через 1 ч (ADR 0086).
+  - interval: 1m
+    input_series:
+      - series: 'goanime_retention_inactive_warnings_failed{job="goanime",instance="127.0.0.1:9101"}'
+        values: '0x80'
+    alert_rule_test:
+      - {eval_time: 61m, alertname: GoanimeInactiveWarningFailed, exp_alerts: []}
+  - interval: 1m
+    input_series:
+      - series: 'goanime_retention_inactive_warnings_failed{job="goanime",instance="127.0.0.1:9101"}'
+        values: '1x80'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: GoanimeInactiveWarningFailed, exp_alerts: []}
+      - eval_time: 61m
+        alertname: GoanimeInactiveWarningFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime, instance: "127.0.0.1:9101"}
+            exp_annotations: {summary: "Есть письма-предупреждения о неактивности, не отправленные после всех попыток — учётки не удаляются (ADR 0086)"}
