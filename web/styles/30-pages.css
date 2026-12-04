@@ -32,3 +32,13 @@
 @media (prefers-reduced-motion: reduce){
 	.frame-row{scroll-snap-type:none}
 }
+
+/* Юридические страницы (/privacy, /terms): оглавление и тело из Markdown, узкий экран (internal/legaltext). */
+.legal{max-width:46rem;margin-inline:auto;overflow-wrap:anywhere}
+.legal-toc{margin:var(--space-4) 0;padding:var(--space-3) var(--space-4);border:1px solid var(--color-chip);border-radius:var(--radius-md)}
+.legal-toc ol{margin:0;padding-left:1.4rem}
+.legal-toc li{margin:.25rem 0}
+.legal-body h2{margin-top:var(--space-6);scroll-margin-top:var(--space-4)}
+.legal-body h3{margin-top:var(--space-4);scroll-margin-top:var(--space-4)}
+.legal-body ul,.legal-body ol{padding-left:1.4rem}
+.legal-body li{margin:.3rem 0}

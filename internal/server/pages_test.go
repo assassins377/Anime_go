@@ -82,8 +82,8 @@ func TestPagesStates(t *testing.T) {
 		{"/years/1800", 404, ""},
 		{"/years/20x1", 404, ""},
 		{"/help", 200, "Черновик"},
-		{"/privacy", 200, "юридической проверки"},
-		{"/terms", 200, "Черновик"},
+		{"/privacy", 200, "не проверен юристом"},
+		{"/terms", 200, "не проверен юристом"},
 	}
 	for _, c := range cases {
 		rec := req(t, deps(), http.MethodGet, c.path)
@@ -156,12 +156,11 @@ func TestLegalContact(t *testing.T) {
 			t.Errorf("%s: нет ссылки на контакт владельца", p)
 		}
 	}
-	if b := req(t, deps(), http.MethodGet, "/privacy").Body.String(); !strings.Contains(b, "IP-адрес") {
-		t.Error("/privacy: не описаны технические журналы")
-	}
 	priv := req(t, deps(), http.MethodGet, "/privacy").Body.String()
-	if !strings.Contains(priv, "https://db-ip.com") || !strings.Contains(priv, "третьим сторонам не передаётся") {
-		t.Error("/privacy: нет описания локальной GeoIP и атрибуции DB-IP")
+	for _, w := range []string{"IP-адрес", "не дольше 15 дней", "https://db-ip.com", "Сервер периодически скачивает"} {
+		if !strings.Contains(priv, w) {
+			t.Errorf("/privacy: нет %q (журналы, срок, локальная GeoIP, атрибуция DB-IP)", w)
+		}
 	}
 	if help := req(t, deps(), http.MethodGet, "/help").Body.String(); !strings.Contains(help, "https://db-ip.com") {
 		t.Error("/help: нет атрибуции DB-IP")
@@ -205,5 +204,28 @@ func TestDBUnavailable503(t *testing.T) {
 	// Ошибка запроса (не соединения) остаётся 500.
 	if c := req(t, Deps{Pages: fakePages{err: &pgconn.PgError{Code: "42P01"}}}, http.MethodGet, "/anime/lantern").Code; c != 500 {
 		t.Errorf("ошибка SQL: %d, ждали 500", c)
+	}
+}
+
+// Срок cookie подтверждения возраста на /privacy и /terms равен AgeMaxAge (docs/legal/privacy-terms-sync.md).
+func TestLegalAgeCookieTTLMatches(t *testing.T) {
+	days := fmt.Sprintf("%d суток", int(AgeMaxAge.Hours()/24))
+	for _, p := range []string{"/privacy", "/terms"} {
+		if b := req(t, deps(), http.MethodGet, p).Body.String(); !strings.Contains(b, days) {
+			t.Errorf("%s: нет срока cookie возраста %q", p, days)
+		}
+	}
+}
+
+// Оглавление и якоря: переход по #id работает, на английском выводится пометка о русском тексте.
+func TestLegalAnchorsAndEnglishNote(t *testing.T) {
+	b := req(t, deps(), http.MethodGet, "/privacy").Body.String()
+	for _, w := range []string{`class="legal-toc"`, `href="#cookies"`, `id="cookies"`, `lang="ru"`} {
+		if !strings.Contains(b, w) {
+			t.Errorf("/privacy: нет %q", w)
+		}
+	}
+	if strings.Contains(b, "only in Russian") {
+		t.Error("/privacy на русском: лишняя английская пометка")
 	}
 }

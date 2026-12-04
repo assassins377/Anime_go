@@ -231,3 +231,19 @@ func TestLangCSRFOrigin(t *testing.T) {
 		t.Fatalf("GET none: %d cookie=%v", rec.Code, hasLang(rec))
 	}
 }
+
+// /privacy и /terms только на русском: на английском интерфейсе — пометка, тело остаётся lang="ru"; баннер «черновик» на обоих языках.
+func TestLegalEnglishNote(t *testing.T) {
+	d := deps()
+	d.Flags = i18nOnFlags
+	for _, p := range []string{"/privacy", "/terms"} {
+		en := reqLang(t, d, http.MethodGet, p, "en").Body.String()
+		if !strings.Contains(en, "published in Russian only") || !strings.Contains(en, "not reviewed by a lawyer") || !strings.Contains(en, `<div class="legal-body" lang="ru">`) {
+			t.Errorf("%s (en): нет пометки о русском тексте, баннера или lang=ru", p)
+		}
+		ru := reqLang(t, d, http.MethodGet, p, "").Body.String()
+		if strings.Contains(ru, "published in Russian only") || !strings.Contains(ru, "не проверен юристом") {
+			t.Errorf("%s (ru): лишняя английская пометка или нет баннера", p)
+		}
+	}
+}

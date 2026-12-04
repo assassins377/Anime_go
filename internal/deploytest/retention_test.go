@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"goanime/internal/trending"
 )
 
 // retentionDays — срок хранения технических журналов, обещанный на /privacy (ADR 0009).
@@ -88,8 +90,29 @@ func TestLogRetentionConsistent(t *testing.T) {
 
 	// Обещание на /privacy совпадает со сроком.
 	phrase := "не дольше " + strconv.Itoa(retentionDays) + " дней"
-	if !strings.Contains(read(t, "../../web/templates/pages.templ"), phrase) &&
-		!strings.Contains(read(t, "../../internal/i18n/catalog.go"), phrase) {
+	if !strings.Contains(read(t, "../../internal/legaltext/texts/privacy.md"), phrase) {
 		t.Errorf("/privacy: нет срока «%s»", phrase)
+	}
+}
+
+// Сроки резервных копий и счётчиков просмотров на /privacy (раздел 3.3 и 3.8) совпадают со значениями по умолчанию
+// в scripts/backup.sh и internal/trending (docs/legal/privacy-terms-sync.md).
+func TestPrivacyBackupAndViewStatsPromises(t *testing.T) {
+	priv := read(t, "../../internal/legaltext/texts/privacy.md")
+	bk := read(t, "../../scripts/backup.sh")
+	for _, c := range []struct{ code, text string }{
+		{"BACKUP_KEEP:-3", "последние 3 копии"},
+		{"BACKUP_OFFSITE_KEEP_DAYS:-30", "хранятся 30 суток"},
+	} {
+		if !strings.Contains(bk, c.code) {
+			t.Errorf("scripts/backup.sh: нет значения по умолчанию %q — обновите /privacy и docs/legal/privacy-terms-sync.md", c.code)
+		}
+		if !strings.Contains(priv, c.text) {
+			t.Errorf("/privacy: нет фразы %q", c.text)
+		}
+	}
+	if !strings.Contains(priv, "не дольше "+strconv.Itoa(trending.EventRetainDays)+" суток") ||
+		!strings.Contains(priv, "до "+strconv.Itoa(trending.DailyRetainDays)+" суток") {
+		t.Errorf("/privacy: сроки счётчика просмотров не совпадают с trending (%d и %d суток)", trending.EventRetainDays, trending.DailyRetainDays)
 	}
 }

@@ -431,24 +431,33 @@ templ Offline(p view.Page) {
 	}
 }
 
-templ Legal(p view.Page, kind string, contact string) {
+templ Legal(p view.Page, kind string, contact string, doc view.LegalDoc) {
 	@Layout(p) {
 		<article class="legal">
 			<h1>{ p.Title }</h1>
 			<p class="draft-banner"><strong>{ msg(ctx, "legal.draft") }</strong> { msg(ctx, "legal.draft_body") }</p>
-			switch kind {
-				case "help":
-					<p>{ msg(ctx, "legal.help_1") }</p>
-					<p>{ msg(ctx, "legal.help_2") } <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a>.</p>
-				case "privacy":
-					<p>{ msg(ctx, "legal.privacy_1") }</p>
-					<p>{ msg(ctx, "legal.privacy_2") }</p>
-					<p>{ msg(ctx, "legal.privacy_3") } <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a> { msg(ctx, "legal.privacy_license") }</p>
-				case "terms":
-					<p>{ msg(ctx, "legal.terms_1") }</p>
-			}
-			if contact != "" {
-				<p class="legal-contact">{ msg(ctx, "legal.contact") } <a href={ templ.SafeURL("mailto:" + contact) }>{ contact }</a></p>
+			if kind == "help" {
+				<p>{ msg(ctx, "legal.help_1") }</p>
+				<p>{ msg(ctx, "legal.help_2") } <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a>.</p>
+				if contact != "" {
+					<p class="legal-contact">{ msg(ctx, "legal.contact") } <a href={ templ.SafeURL("mailto:" + contact) }>{ contact }</a></p>
+				}
+			} else {
+				if isEN(ctx) {
+					<p class="meta">{ msg(ctx, "legal.ru_only") }</p>
+				}
+				if len(doc.TOC) > 0 {
+					<nav class="legal-toc" aria-label={ msg(ctx, "legal.toc") }>
+						<ol>
+							for _, it := range doc.TOC {
+								<li><a href={ templ.SafeURL("#" + it.ID) }>{ it.Title }</a></li>
+							}
+						</ol>
+					</nav>
+				}
+				<div class="legal-body" lang="ru">
+					@SafeMarkdownHTML(doc.HTML)
+				</div>
 			}
 		</article>
 	}
