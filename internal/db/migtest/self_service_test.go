@@ -148,8 +148,7 @@ func TestViewerSelfService(t *testing.T) {
 			t.Errorf("%s: %d записей, ждали %d", k, got, n)
 		}
 	}
-	var all string
-	all = dataOnly(t, ex.JSON)
+	all := dataOnly(t, ex.JSON)
 	for _, must := range []string{"alice@example.com", "about alice", "alice episode comment", "alice article comment", "alice report details",
 		"alice feedback body", "alice-reply@example.com", "staff reply text", "alice sanction reason", "alice appeal text", "self-test", "Self Test"} {
 		if !strings.Contains(all, must) {

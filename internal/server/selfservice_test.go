@@ -28,7 +28,6 @@ type fakeSelf struct {
 	exported  map[string]bool
 	sanction  map[string]bool
 	deleted   []string
-	exportErr error
 }
 
 func (f *fakeSelf) auth(tok, pw string) (string, error) {
