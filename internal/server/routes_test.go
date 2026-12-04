@@ -74,6 +74,9 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	adminDeps.AdminRights = &fakeAdminRights{}
 	adminDeps.Viewers = newFakeViewers()
 	adminDeps.AdminViewers = newFakeViewers()
+	if fl.Enabled("account_self_service") {
+		adminDeps.SelfService = &fakeSelf{fv: newFakeViewers()}
+	}
 	adminDeps.AdminFeedback = newFakeFeedback()
 	adminDeps.Passkeys = &fakePasskeys{}
 	adminDeps.Enroll = &fakeEnroll{}

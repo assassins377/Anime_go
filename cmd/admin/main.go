@@ -33,6 +33,8 @@
 //	                        свои описания, программные постеры «ДЕМО», без серий и без записей прав.
 //	admin demo-purge [--dry-run|--yes] — список (по умолчанию / --dry-run) или удаление (--yes) карточек
 //	                        со слагом demo-*
+//	admin viewer-delete <email> — удаление аккаунта зрителя по запросу (ADR 0087): та же функция БД, что у
+//	                      самостоятельного и неактивного удаления; файл аватара удалит avatars-gc; адрес в журнал не пишется
 //	admin viewers         — список зрителей (адрес, заблокирован, создан, активных сессий)
 //	admin media-import <id эпизода> <файл> [--replace] — исходное видео эпизода в APP_MEDIA_DIR/sources и задача
 //	                        проверки для media-worker (ADR 0011); группа файла MEDIA_GROUP (по умолчанию goanime-media,
@@ -65,11 +67,11 @@ import (
 	"goanime/internal/viewer"
 )
 
-const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | avatars-gc [--dry-run] | retention-purge [--dry-run] | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | notify-status | demo-seed | demo-purge [--dry-run|--yes] | webp-selftest | commands"
+const usage = "usage: admin create|passwd|disable|enable|revoke|totp-reset|passkey-enroll|passkey-reset|delete <имя> | list | cleanup | audit-purge | views-purge | posters-gc | avatars-gc [--dry-run] | retention-purge [--dry-run] | posters-webp | media-import <id эпизода> <файл> [--replace] | invite <email> | viewers | viewer-delete <email> | publication on|off|status | mail-test <адрес> | geoip-check <файл.mmdb> [ip[=CC] ...] | notify-status | demo-seed | demo-purge [--dry-run|--yes] | webp-selftest | commands"
 
 // commands — поддерживаемые команды; по ним обёртка таймера обслуживания пропускает команды,
 // которых нет в установленном (например, откаченном) бинарнике.
-var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "avatars-gc", "retention-purge", "posters-webp", "media-import", "invite", "viewers", "publication", "mail-test", "geoip-check", "notify-status", "demo-seed", "demo-purge", "webp-selftest"}
+var commands = []string{"create", "passwd", "disable", "enable", "revoke", "totp-reset", "passkey-enroll", "passkey-reset", "delete", "list", "cleanup", "audit-purge", "views-purge", "posters-gc", "avatars-gc", "retention-purge", "posters-webp", "media-import", "invite", "viewers", "viewer-delete", "publication", "mail-test", "geoip-check", "notify-status", "demo-seed", "demo-purge", "webp-selftest"}
 
 // orphanGrace — постер без ссылки из anime удаляется не раньше чем через сутки: файл пишется до
 // транзакции в БД, запас исключает гонку с идущей загрузкой.
@@ -122,7 +124,7 @@ func run(args []string) error {
 	if args[0] == "demo-seed" || args[0] == "demo-purge" {
 		return demoCatalog(dsn, args)
 	}
-	if args[0] == "invite" || args[0] == "viewers" {
+	if args[0] == "invite" || args[0] == "viewers" || args[0] == "viewer-delete" {
 		return viewers(dsn, args)
 	}
 	if args[0] == "retention-purge" {

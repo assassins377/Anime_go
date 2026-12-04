@@ -616,6 +616,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	registerFollows(e, vf, d, mw)
 	registerFavorites(e, vf, d, mw)
 	registerWatchlist(e, vf, d, mw)
+	registerSelfService(e, vf, d, mw, showHome)
 	e.POST("/account/watch-prefs", withSession(func(c *echo.Context, _ viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()

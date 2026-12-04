@@ -233,6 +233,18 @@ WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f','S')
 		AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`).Scan(&fn); err != nil || fn != 0 {
 		t.Fatalf("функции с EXECUTE для PUBLIC: %d %v", fn, err)
 	}
+
+	// Удаление учёток зрителей (00046, ADR 0087): рантайм вызывает только самостоятельное удаление
+	// (владелец определяется сессией); общая функция — у роли-мигратора (bin/admin) и внутри SECURITY DEFINER.
+	var selfOK, sharedOK, sharedMig bool
+	if err := pool.QueryRow(ctx, `SELECT has_function_privilege($1, 'viewer_delete_self(bytea)', 'EXECUTE'),
+		has_function_privilege($1, 'delete_viewer_accounts(bigint[])', 'EXECUTE'),
+		has_function_privilege($2, 'delete_viewer_accounts(bigint[])', 'EXECUTE')`, appRole, migratorRole).Scan(&selfOK, &sharedOK, &sharedMig); err != nil {
+		t.Fatal(err)
+	}
+	if !selfOK || sharedOK || !sharedMig {
+		t.Fatalf("права на функции удаления: viewer_delete_self(app)=%v delete_viewer_accounts(app)=%v (migrator)=%v", selfOK, sharedOK, sharedMig)
+	}
 }
 
 func TestAppRoleRuntime(t *testing.T) {

@@ -176,9 +176,8 @@ func (q *Queries) RetentionCountInactiveWarnings(ctx context.Context, warnAfterD
 	return column_1, err
 }
 
-const retentionDeleteInactiveViewers = `-- name: RetentionDeleteInactiveViewers :execrows
-DELETE FROM viewer_users
-WHERE id IN (
+const retentionDeleteInactiveViewers = `-- name: RetentionDeleteInactiveViewers :one
+SELECT delete_viewer_accounts(ARRAY(
   SELECT u.id FROM viewer_users u
   WHERE u.last_active_at < now() - make_interval(days => $1::int)
     AND u.inactive_warned_at IS NOT NULL
@@ -190,8 +189,8 @@ WHERE id IN (
                       AND s.starts_at <= now() AND (s.ends_at IS NULL OR s.ends_at > now()))
   ORDER BY u.id
   LIMIT $3::int
-  FOR UPDATE OF u SKIP LOCKED
-)
+  FOR UPDATE SKIP LOCKED
+))::bigint AS deleted
 `
 
 type RetentionDeleteInactiveViewersParams struct {
@@ -202,14 +201,14 @@ type RetentionDeleteInactiveViewersParams struct {
 
 // Удалить: неактивен дольше срока, предупреждение этого цикла действительно отправлено (warned_at
 // позже last_active_at; любой вход его сбрасывает) не позже чем срок предупреждения назад.
-// Каскад: сессии, прогресс, избранное, «Буду смотреть», подписки, оценки, лайки, санкции и апелляции,
-// очередь писем; комментарии, обращения и жалобы остаются без привязки (ON DELETE SET NULL).
+// Удаление — общей функцией delete_viewer_accounts (миграция 00046, ADR 0087): тот же каскад, что при
+// самостоятельном удалении и удалении по запросу. Личные данные удаляются; комментарии, обращения и
+// жалобы остаются без привязки (ON DELETE SET NULL), приглашение с адресом удаляется.
 func (q *Queries) RetentionDeleteInactiveViewers(ctx context.Context, arg RetentionDeleteInactiveViewersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retentionDeleteInactiveViewers, arg.Days, arg.WarningDays, arg.Lim)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	row := q.db.QueryRow(ctx, retentionDeleteInactiveViewers, arg.Days, arg.WarningDays, arg.Lim)
+	var deleted int64
+	err := row.Scan(&deleted)
+	return deleted, err
 }
 
 const retentionEnqueueInactiveWarnings = `-- name: RetentionEnqueueInactiveWarnings :execrows

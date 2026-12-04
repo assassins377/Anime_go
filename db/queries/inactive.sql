@@ -35,11 +35,11 @@ WHERE u.last_active_at < now() - make_interval(days => sqlc.arg(warn_after_days)
 
 -- Удалить: неактивен дольше срока, предупреждение этого цикла действительно отправлено (warned_at
 -- позже last_active_at; любой вход его сбрасывает) не позже чем срок предупреждения назад.
--- Каскад: сессии, прогресс, избранное, «Буду смотреть», подписки, оценки, лайки, санкции и апелляции,
--- очередь писем; комментарии, обращения и жалобы остаются без привязки (ON DELETE SET NULL).
--- name: RetentionDeleteInactiveViewers :execrows
-DELETE FROM viewer_users
-WHERE id IN (
+-- Удаление — общей функцией delete_viewer_accounts (миграция 00046, ADR 0087): тот же каскад, что при
+-- самостоятельном удалении и удалении по запросу. Личные данные удаляются; комментарии, обращения и
+-- жалобы остаются без привязки (ON DELETE SET NULL), приглашение с адресом удаляется.
+-- name: RetentionDeleteInactiveViewers :one
+SELECT delete_viewer_accounts(ARRAY(
   SELECT u.id FROM viewer_users u
   WHERE u.last_active_at < now() - make_interval(days => sqlc.arg(days)::int)
     AND u.inactive_warned_at IS NOT NULL
@@ -51,8 +51,8 @@ WHERE id IN (
                       AND s.starts_at <= now() AND (s.ends_at IS NULL OR s.ends_at > now()))
   ORDER BY u.id
   LIMIT sqlc.arg(lim)::int
-  FOR UPDATE OF u SKIP LOCKED
-);
+  FOR UPDATE SKIP LOCKED
+))::bigint AS deleted;
 
 -- name: RetentionCountInactiveViewers :one
 SELECT count(*)::bigint FROM viewer_users u

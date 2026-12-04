@@ -244,3 +244,13 @@ func Clock(sec int) string {
 	}
 	return fmt.Sprintf("%d:%02d", m, s)
 }
+
+// AccountDelete — страница подтверждения удаления аккаунта (ADR 0087).
+type AccountDelete struct {
+	CSRF  string
+	Error string
+	// Sanctioned — действует ограничение: формы нет, только объяснение (удаление по запросу).
+	Sanctioned bool
+	// Contact — адрес владельца для запросов (/privacy §8); пусто — не выводится.
+	Contact string
+}
