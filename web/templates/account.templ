@@ -303,6 +303,18 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 			if !h.RememberProgress {
 				<p class="meta">{ msg(ctx, "account.progress_off") } <a href="/account/history">{ msg(ctx, "account.clear_link") }</a>.</p>
 			}
+			if p.Flags.AccountSelfService {
+				<section class="account-data" aria-labelledby="data-h">
+					<h2 id="data-h">{ msg(ctx, "account.data_h2") }</h2>
+					<p class="meta" id="data-hint">{ msg(ctx, "account.data_hint") }</p>
+					<form method="post" action="/account/export" class="auth-form">
+						<input type="hidden" name="_csrf" value={ h.CSRF }/>
+						<label for="export-password">{ msg(ctx, "account.data_password") }</label>
+						<input id="export-password" name="password" type="password" autocomplete="current-password" maxlength="256" required aria-describedby="data-hint"/>
+						<button type="submit">{ msg(ctx, "account.data_btn") }</button>
+					</form>
+				</section>
+			}
 			<h2>{ msg(ctx, "account.sessions") }</h2>
 			<ul class="account-sessions">
 				for _, s := range h.Sessions {
@@ -337,6 +349,13 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
 				<button type="submit" class="auth-secondary">{ msg(ctx, "account.logout_all") }</button>
 			</form>
+			if p.Flags.AccountSelfService {
+				<section class="account-delete" aria-labelledby="delete-h">
+					<h2 id="delete-h">{ msg(ctx, "account.delete_h2") }</h2>
+					<p class="meta">{ msg(ctx, "account.delete_hint") }</p>
+					<p><a class="account-danger-link" href="/account/delete">{ msg(ctx, "account.delete_link") }</a></p>
+				</section>
+			}
 		</div>
 	}
 }
@@ -542,6 +561,55 @@ templ AccountWatchlistPage(p view.Page, m view.AccountWatchlist) {
 					</nav>
 				}
 			}
+		</div>
+	}
+}
+
+// AccountDeletePage — подтверждение удаления аккаунта (ADR 0087): последствия, пароль, слово «удалить».
+templ AccountDeletePage(p view.Page, m view.AccountDelete) {
+	@Layout(p) {
+		<div class="auth-box account-box account-delete-box">
+			<h1>{ msg(ctx, "delete.h1") }</h1>
+			<p class="auth-error" role="note"><strong>{ msg(ctx, "delete.lead") }</strong></p>
+			if m.Error != "" {
+				<p class="auth-error" role="alert">{ m.Error }</p>
+			}
+			<h2>{ msg(ctx, "delete.what") }</h2>
+			<ul class="account-delete-list">
+				<li>{ msg(ctx, "delete.item_data") }</li>
+				<li>{ msg(ctx, "delete.item_sessions") }</li>
+				<li>{ msg(ctx, "delete.item_comments") }</li>
+				<li>{ msg(ctx, "delete.item_feedback") }</li>
+				<li>{ msg(ctx, "delete.item_email") }</li>
+			</ul>
+			<p class="meta">{ msg(ctx, "delete.export_first") } <a href="/account#data-h">{ msg(ctx, "account.data_btn") }</a></p>
+			if m.Sanctioned {
+				<p class="admin-notice" role="status">{ msg(ctx, "delete.sanctioned") }</p>
+				if m.Contact != "" {
+					<p class="meta"><a href={ templ.SafeURL("mailto:" + m.Contact) }>{ m.Contact }</a></p>
+				}
+			} else {
+				<form method="post" action="/account/delete" class="auth-form">
+					<input type="hidden" name="_csrf" value={ m.CSRF }/>
+					<label for="delete-password">{ msg(ctx, "delete.password") }</label>
+					<input id="delete-password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+					<label for="delete-confirm">{ msg(ctx, "delete.confirm_label") }</label>
+					<input id="delete-confirm" name="confirm" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required/>
+					<button type="submit" class="auth-danger">{ msg(ctx, "delete.submit") }</button>
+				</form>
+			}
+			<p class="account-links"><a href="/account">{ msg(ctx, "delete.cancel") }</a></p>
+		</div>
+	}
+}
+
+// AccountDeletedPage — после удаления аккаунта (ADR 0087): без сессии, noindex.
+templ AccountDeletedPage(p view.Page) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>{ msg(ctx, "deleted.h1") }</h1>
+			<p role="status">{ msg(ctx, "deleted.body") }</p>
+			<p class="account-links"><a href="/">{ msg(ctx, "deleted.home") }</a></p>
 		</div>
 	}
 }

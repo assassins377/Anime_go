@@ -124,6 +124,9 @@ type Deps struct {
 	Favorites Favorites
 	// Watchlist — список «Буду смотреть» (ADR 0080); маршруты только при флаге.
 	Watchlist Watchlist
+	// SelfService — выгрузка своих данных и удаление аккаунта (ADR 0087); nil — берётся из Viewers,
+	// если он умеет. Маршруты только при флаге account_self_service.
+	SelfService ViewerSelfService
 	// ViewStats — статистика просмотров в админке (ADR 0060); маршруты только при флаге.
 	ViewStats ViewStats
 	MailOn    bool
@@ -187,6 +190,7 @@ func ViewFlags(f flags.File) view.Flags {
 		Watchlist:            f.Enabled("watchlist"),
 		PopularSort:          f.Enabled("popular_sort"),
 		TitleFrames:          f.Enabled("title_frames"),
+		AccountSelfService:   f.Enabled("account_self_service"),
 	}
 }
 

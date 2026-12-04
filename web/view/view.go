@@ -36,6 +36,7 @@ type Flags struct {
 	Watchlist            bool // L3: список «Буду смотреть» (ADR 0080)
 	PopularSort          bool // L3: сортировка каталога «По популярности» (ADR 0058)
 	TitleFrames          bool // L3: галерея кадров на странице тайтла (ADR 0073)
+	AccountSelfService   bool // L4: выгрузка своих данных и удаление аккаунта (ADR 0087)
 }
 
 // Card — карточка тайтла.

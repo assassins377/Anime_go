@@ -47,7 +47,7 @@ func TestProjectFlagsLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Решение владельца: выше уровня включены ratings (ADR 0032), auth_ui и feedback (ADR 0033), articles (ADR 0035), episode_comments и moderation (ADR 0037), pwa (ADR 0049), feedback_replies (ADR 0051); остальные — выключены.
-	wantOn := map[string]bool{"ratings": true, "auth_ui": true, "feedback": true, "articles": true, "episode_comments": true, "moderation": true, "i18n_en": true, "i18n_en_content": true, "trending_auto": true, "watch_progress": true, "catalog_filters": true, "pwa": true, "feedback_replies": true, "public_profiles": true, "favorites": true, "watchlist": true, "popular_sort": true, "view_stats": true, "admin_passkey_login": true, "admin_action_passkey_confirm": true, "admin_role_management": true, "episode_notifications": true, "title_frames": true, "open_registration": true, "avatar_premoderation": true}
+	wantOn := map[string]bool{"ratings": true, "auth_ui": true, "feedback": true, "articles": true, "episode_comments": true, "moderation": true, "i18n_en": true, "i18n_en_content": true, "trending_auto": true, "watch_progress": true, "catalog_filters": true, "pwa": true, "feedback_replies": true, "public_profiles": true, "favorites": true, "watchlist": true, "popular_sort": true, "view_stats": true, "admin_passkey_login": true, "admin_action_passkey_confirm": true, "admin_role_management": true, "episode_notifications": true, "title_frames": true, "open_registration": true, "avatar_premoderation": true, "account_self_service": true}
 	for name, fl := range f.Flags {
 		if fl.Default != wantOn[name] {
 			t.Errorf("флаг %s: default=%v, ждали %v", name, fl.Default, wantOn[name])

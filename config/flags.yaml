@@ -185,3 +185,10 @@ flags:
     element: "Очереди жалоб, санкции зрителей и апелляции"
     exception: docs/adr/0037-moderation-flag-exception.md
     exception_until: "2027-02-11"
+  account_self_service:
+    level: L4
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0088.
+    default: true
+    exception: docs/adr/0088-account-self-service-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Аккаунт: «Скачать мои данные» (ZIP с JSON и аватаром) и «Удалить аккаунт» с подтверждением паролем (ADR 0087)"
