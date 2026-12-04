@@ -17,6 +17,10 @@
 # Использование: scripts/backup.sh [каталог]   (по умолчанию backups/, в .gitignore)
 # Ротация: хранится BACKUP_KEEP последних локальных копий (по умолчанию 3, ADR 0082); 0 — не удалять.
 # Off-site хранение: BACKUP_OFFSITE_KEEP_DAYS (по умолчанию 30), prune префиксов goanime/<UTC>/.
+# Режим «только дозапись» (ADR 0089): BACKUP_OFFSITE_APPEND_ONLY=1 — ключ S3 на сервере без прав на удаление и
+# чтение объектов (только List + Put). Скрипт тогда не делает prune и не скачивает копию: загрузка с
+# --s3-no-head, сверка по списку (имена, md5 из ETag), срок хранения задаёт lifecycle бакета
+# (BACKUP_OFFSITE_KEEP_DAYS в этом режиме только документирует его). По умолчанию 0 — прежнее поведение.
 # Порог одиночного PUT в S3: BACKUP_S3_UPLOAD_CUTOFF (по умолчанию 1G, максимум спецификации S3 — 5 GiB),
 # чтобы media.tar.age (~275–340 МиБ) не уходил в multipart rclone (дефолт cutoff 200Mi).
 # Состояние для метрик (L3 O4, ADR 0028): BACKUP_STATUS_FILE (по умолчанию APP_BACKUP_STATUS_FILE из .env,
@@ -54,20 +58,24 @@ read_metric() {
   printf '%s' "${v:-0}"
 }
 
-# write_status <лок.успех> <лок.провал> <лок.размер> <off.успех> <off.провал> <off.размер>
+# write_status <лок.успех> <лок.провал> <лок.размер> <off.успех> <off.провал> <off.размер> <off.префиксов> <off.старейший>
 # Пустой аргумент — сохранить прежнее значение.
 write_status() {
-  local ok fail size ook ofail osize
+  local ok fail size ook ofail osize opfx ooldest
   ok=$(read_metric goanime_backup_last_success_timestamp_seconds)
   fail=$(read_metric goanime_backup_last_failure_timestamp_seconds)
   size=$(read_metric goanime_backup_last_size_bytes)
   ook=$(read_metric goanime_backup_offsite_last_success_timestamp_seconds)
   ofail=$(read_metric goanime_backup_offsite_last_failure_timestamp_seconds)
   osize=$(read_metric goanime_backup_offsite_last_size_bytes)
+  opfx=$(read_metric goanime_backup_offsite_prefixes)
+  ooldest=$(read_metric goanime_backup_offsite_oldest_timestamp_seconds)
   ok=${1:-$ok}; fail=${2:-$fail}; size=${3:-$size}
   ook=${4:-$ook}; ofail=${5:-$ofail}; osize=${6:-$osize}
+  opfx=${7:-$opfx}; ooldest=${8:-$ooldest}
   ok=${ok:-0}; fail=${fail:-0}; size=${size:-0}
   ook=${ook:-0}; ofail=${ofail:-0}; osize=${osize:-0}
+  opfx=${opfx:-0}; ooldest=${ooldest:-0}
   mkdir -p "$(dirname "$STATUS")"
   {
     echo "# HELP goanime_backup_last_success_timestamp_seconds Время последней успешной локальной резервной копии (unix)."
@@ -88,6 +96,12 @@ write_status() {
     echo "# HELP goanime_backup_offsite_last_size_bytes Размер последней успешной off-site копии (шифротекст), байт."
     echo "# TYPE goanime_backup_offsite_last_size_bytes gauge"
     echo "goanime_backup_offsite_last_size_bytes $osize"
+    echo "# HELP goanime_backup_offsite_prefixes Число префиксов goanime/<UTC>/ в S3 (режим только дозапись; 0 — не измерялось)."
+    echo "# TYPE goanime_backup_offsite_prefixes gauge"
+    echo "goanime_backup_offsite_prefixes $opfx"
+    echo "# HELP goanime_backup_offsite_oldest_timestamp_seconds Время самого старого префикса в S3 (unix; 0 — не измерялось)."
+    echo "# TYPE goanime_backup_offsite_oldest_timestamp_seconds gauge"
+    echo "goanime_backup_offsite_oldest_timestamp_seconds $ooldest"
   } > "$STATUS.part"
   chmod 644 "$STATUS.part"
   mv -f "$STATUS.part" "$STATUS"
@@ -214,8 +228,13 @@ offsite_upload() {
   local bucket=${BACKUP_OFFSITE_BUCKET:-}
   local prefix=${BACKUP_OFFSITE_PREFIX:-goanime}
   local keep=${BACKUP_OFFSITE_KEEP_DAYS:-30}
+  local append=${BACKUP_OFFSITE_APPEND_ONLY:-0}
   local remote="twc:${bucket}/${prefix}/${ts}"
   case "$keep" in ''|*[!0-9]*) echo "BACKUP_OFFSITE_KEEP_DAYS должен быть числом" >&2; return 1;; esac
+  case "$append" in 0|1) ;; *) echo "BACKUP_OFFSITE_APPEND_ONLY должен быть 0 или 1" >&2; return 1;; esac
+  # Режим дозаписи: ключ без GetObject, поэтому rclone не должен делать HEAD после загрузки.
+  local up_extra=()
+  if [ "$append" = 1 ]; then up_extra=(--s3-no-head); fi
   [ -n "$bucket" ] || { echo "off-site: не задан BACKUP_OFFSITE_BUCKET" >&2; return 1; }
   [ -f "$recip" ] || { echo "off-site: нет открытого ключа age ($recip)" >&2; return 1; }
   [ -f "$s3env" ] || { echo "off-site: нет файла реквизитов S3" >&2; return 1; }
@@ -253,19 +272,40 @@ offsite_upload() {
 
   rclone copy "$tmp" "$remote" --config "$conf" --s3-acl private --retries 3 --low-level-retries 5 \
     --s3-upload-cutoff "${BACKUP_S3_UPLOAD_CUTOFF:-1G}" \
+    ${up_extra[@]+"${up_extra[@]}"} \
     --include '*.age' --include 'ciphertext.sha256' --checksum
-  # Сверка: размер и контрольная сумма шифротекста (скачивание во временный каталог на диске).
-  chk=$(mktemp -d "$BACKUP_TMPDIR/goanime-offsite-check-XXXXXX")
-  STAGING_DIRS+=("$chk")
-  rclone copy "$remote" "$chk" --config "$conf" --retries 3
-  ( cd "$chk" && sha256sum -c "$tmp/ciphertext.sha256" ) || { echo "off-site: сверка загрузки не совпала" >&2; return 1; }
+  if [ "$append" = 1 ]; then
+    # Сверка по списку объектов (нужен только s3:ListBucket): те же имена и md5 из ETag (одиночный PUT —
+    # настоящий md5 тела). Отличие, лишний или недостающий файл — провал.
+    local want got
+    want=$( cd "$tmp" && md5sum -- *.age ciphertext.sha256 | LC_ALL=C sort -k2 )
+    got=$(rclone md5sum "$remote" --config "$conf" --retries 3 | LC_ALL=C sort -k2)
+    [ "$want" = "$got" ] || { echo "off-site: сверка по списку (имена, md5) не совпала" >&2; return 1; }
+  else
+    # Сверка: размер и контрольная сумма шифротекста (скачивание во временный каталог на диске).
+    chk=$(mktemp -d "$BACKUP_TMPDIR/goanime-offsite-check-XXXXXX")
+    STAGING_DIRS+=("$chk")
+    rclone copy "$remote" "$chk" --config "$conf" --retries 3
+    ( cd "$chk" && sha256sum -c "$tmp/ciphertext.sha256" ) || { echo "off-site: сверка загрузки не совпала" >&2; return 1; }
+  fi
 
   local osz
   osz=$(find "$tmp" -maxdepth 1 -type f \( -name '*.age' -o -name 'ciphertext.sha256' \) -printf '%s\n' | awk '{s+=$1} END {print s+0}')
   echo "off-site: $remote (шифротекст ${osz} байт)"
 
   # Ротация: префиксы старше KEEP дней (имя = UTC метка). Только что загруженный не трогаем.
-  if [ "$keep" -gt 0 ]; then
+  # В режиме дозаписи удаляет lifecycle бакета (ADR 0089); скрипт только меряет префиксы для метрик.
+  if [ "$append" = 1 ]; then
+    local lst first
+    lst=$(rclone lsf --dirs-only --config "$conf" "twc:${bucket}/${prefix}/" 2>/dev/null | LC_ALL=C sort || true)
+    OFFSITE_PREFIXES=$(printf '%s\n' "$lst" | grep -cE '^[0-9]{8}T[0-9]{6}Z/?$' || true)
+    first=$(printf '%s\n' "$lst" | grep -E '^[0-9]{8}T[0-9]{6}Z/?$' | head -n 1 || true)
+    if [ -n "$first" ]; then
+      first=${first%/}
+      OFFSITE_OLDEST=$(date -u -d "${first:0:4}-${first:4:2}-${first:6:2} ${first:9:2}:${first:11:2}:${first:13:2}" +%s 2>/dev/null || true)
+    fi
+    echo "off-site: режим только дозапись, ротация — lifecycle бакета (префиксов: ${OFFSITE_PREFIXES:-?})"
+  elif [ "$keep" -gt 0 ]; then
     local cut names p d
     cut=$(date -u -d "@$(( $(date -u +%s) - keep*86400 ))" +%Y%m%dT%H%M%SZ)
     names=$(rclone lsf --dirs-only --config "$conf" "twc:${bucket}/${prefix}/" || true)
@@ -349,7 +389,9 @@ echo "состояние: $STATUS (локальная копия OK)"
 
 if [ "${BACKUP_OFFSITE:-0}" = 1 ]; then
   OFFSITE_SIZE=0
+  OFFSITE_PREFIXES=""
+  OFFSITE_OLDEST=""
   offsite_upload "$OUT" "$TS"
-  write_status "" "" "" "$(date +%s)" "" "$OFFSITE_SIZE"
+  write_status "" "" "" "$(date +%s)" "" "$OFFSITE_SIZE" "$OFFSITE_PREFIXES" "$OFFSITE_OLDEST"
   echo "состояние: $STATUS (off-site OK)"
 fi

@@ -20,7 +20,7 @@
 | Письма через SMTP хостера; отписка одним нажатием | ADR 0052; `internal/mail`; `APP_MAIL=smtp` | — |
 | Журналы не дольше 15 дней | ADR 0009; `deploy/server/logrotate-goanime`, `journald-goanime.conf` | `retention_test.go` |
 | Счётчик попыток по IP в БД (вход, регистрация, сброс), чистка ночью | `internal/viewer/viewer.go` (`ipKey`), `db/queries/auth.sql` (`DeleteStaleLoginThrottle`) | — |
-| Бэкапы: 3 локальных, 30 суток в S3 (ru-1), age-шифрование внешних | `scripts/backup.sh` (`BACKUP_KEEP`, `BACKUP_OFFSITE_KEEP_DAYS`), ADR 0028, 0082 | `retention_test.go` |
+| Бэкапы: 3 локальных, 30 суток в S3 (ru-1), age-шифрование внешних; в режиме «только дозапись» срок задаёт lifecycle бакета (30 суток + 1 на нетекущие версии, Object Lock 14 суток), ADR 0089 | `scripts/backup.sh` (`BACKUP_KEEP`, `BACKUP_OFFSITE_KEEP_DAYS`, `BACKUP_OFFSITE_APPEND_ONLY`), ADR 0028, 0082, 0089 | `retention_test.go` |
 | Нет аналитики, CDN, внешних шрифтов и встраиваний | CSP в `internal/server/server.go`; hls.js локально | — |
 | Метрики только loopback, без IP и cookie | ADR 0024 | — |
 | Cookie: `lang` ~1 год; `__Host-hp_viewer`, `__Host-hp_vlink`, `_csrf*` | `internal/i18n`, `internal/server/viewer.go`, `age.go`, `feedback.go`, `articles.go`, `episode_comments.go` | — |

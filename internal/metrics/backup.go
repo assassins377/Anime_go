@@ -21,7 +21,9 @@ const BackupMaxFile = 8192
 type BackupStat struct {
 	LastSuccess, LastFailure, SizeBytes              float64
 	OffsiteSuccess, OffsiteFailure, OffsiteSizeBytes float64
-	OK                                               bool
+	// Режим «только дозапись» (ADR 0089): число префиксов в S3 и время самого старого; 0 — не измерялось.
+	OffsitePrefixes, OffsiteOldest float64
+	OK                             bool
 }
 
 var backupNames = map[string]bool{
@@ -31,6 +33,8 @@ var backupNames = map[string]bool{
 	"goanime_backup_offsite_last_success_timestamp_seconds": true,
 	"goanime_backup_offsite_last_failure_timestamp_seconds": true,
 	"goanime_backup_offsite_last_size_bytes":                true,
+	"goanime_backup_offsite_prefixes":                       true,
+	"goanime_backup_offsite_oldest_timestamp_seconds":       true,
 }
 
 // ReadBackupStatus — разбор файла; ошибка чтения или формата — OK=false (значения не публикуются).
@@ -69,6 +73,10 @@ func ReadBackupStatus(path string, now time.Time) BackupStat {
 			st.OffsiteFailure = v
 		case "goanime_backup_offsite_last_size_bytes":
 			st.OffsiteSizeBytes = v
+		case "goanime_backup_offsite_prefixes":
+			st.OffsitePrefixes = v
+		case "goanime_backup_offsite_oldest_timestamp_seconds":
+			st.OffsiteOldest = v
 		}
 	}
 	if sc.Err() != nil || st.LastSuccess <= 0 || st.LastSuccess > float64(now.Add(time.Hour).Unix()) {
@@ -89,6 +97,8 @@ func (r *Registry) writeBackup(w io.Writer) {
 		gauge(w, "goanime_backup_offsite_last_success_timestamp_seconds", "Время последней успешной выгрузки off-site (unix).", st.OffsiteSuccess)
 		gauge(w, "goanime_backup_offsite_last_failure_timestamp_seconds", "Время последнего провала выгрузки off-site (unix; 0 — не было).", st.OffsiteFailure)
 		gauge(w, "goanime_backup_offsite_last_size_bytes", "Размер последней успешной off-site копии (шифротекст), байт.", st.OffsiteSizeBytes)
+		gauge(w, "goanime_backup_offsite_prefixes", "Число префиксов goanime/<UTC>/ в S3 (режим только дозапись, ADR 0089; 0 — не измерялось).", st.OffsitePrefixes)
+		gauge(w, "goanime_backup_offsite_oldest_timestamp_seconds", "Время самого старого префикса в S3 (unix; 0 — не измерялось).", st.OffsiteOldest)
 	}
 	gauge(w, "goanime_backup_status_up", "1 — файл состояния бэкапа прочитан (APP_BACKUP_STATUS_FILE).", up)
 }

@@ -143,9 +143,29 @@ cd /opt/anime_go && scripts/restore-test.sh /opt/anime_go/backups/goanime-<UTC>.
 
 ## Off-site копия (Timeweb S3, 2026-11-10)
 
-Endpoint: `https://s3.twcstorage.ru`, регион `ru-1`, бакет `d9571db0-ee04-40cb-bbfe-6c34c9f9bacc`, префикс `goanime/<метка UTC>/`. Файлы на сервере шифруются age (только открытый ключ: `/etc/goanime/backup-age.pub`) и загружаются rclone. Секрет S3 — `/root/goanime-s3.env` (0600). Секретный ключ age **на сервере не хранится**.
+Endpoint: `https://s3.twcstorage.ru`, регион `ru-1`, бакет `<БАКЕТ>`, префикс `goanime/<метка UTC>/`. Файлы на сервере шифруются age (только открытый ключ: `/etc/goanime/backup-age.pub`) и загружаются rclone. Секрет S3 — `/root/goanime-s3.env` (0600). Секретный ключ age **на сервере не хранится**.
 
 Включение: `BACKUP_OFFSITE=1` в `/etc/goanime/backup-offsite.env` (пример — `deploy/server/backup-offsite.env.example`). Таймер `goanime-backup.timer` вызывает тот же `scripts/backup.sh`. Провал выгрузки не удаляет локальные копии (`/opt/anime_go/backups`) и ставит `goanime_backup_offsite_last_failure_timestamp_seconds`. Срок хранения off-site — 30 дней (prune в скрипте). Шифрование и сверка идут во временный каталог `BACKUP_TMPDIR` (по умолчанию `/opt/anime_go/backups/.tmp`, права 0700), не в `/tmp`: на srv177 `/tmp` — tmpfs ~445 МБ, меньше `media.tar`. Ротация локальных копий и подсчёт размера не учитывают `.tmp*`. Порог перехода rclone на multipart при загрузке — `BACKUP_S3_UPLOAD_CUTOFF` (по умолчанию `1G`, одиночный PUT в S3 до 5 GiB), чтобы `media.tar.age` не резался на части с дефолтным cutoff 200Mi.
+
+### Только дозапись: ключ без удаления (ADR 0089)
+
+Зачем: захваченный сервер не должен удалять и перезаписывать копии в S3. Режим включается `BACKUP_OFFSITE_APPEND_ONLY=1` в `/etc/goanime/backup-offsite.env` (по умолчанию `0`). Скрипт тогда не делает prune и не скачивает копию (нужны только `ListBucket` и `PutObject`), сверяет имена и md5 по списку, а сроком хранения управляет lifecycle бакета.
+
+**Настройка в панели Timeweb (делает владелец).**
+1. Хранилище S3 → «Пользователи» → «Добавить пользователя»: имя `goanime-backup-writer`, для бакета с копиями — «Нет доступа» → «Создать».
+2. Открыть пользователя → «Права доступа» → «Политика» → вставить содержимое `deploy/server/s3-writer-policy.json`, заменив `<БАКЕТ>` на имя бакета (в трёх местах) → «Сохранить».
+3. Вкладка «Информация»: S3 Access Key и S3 Secret Key — передать боту только через защищённую форму, не в чат.
+4. Бакет → «Настройки» → «Блокировка объектов» → «Изменить» → «Включить блокировку объектов» (включится и версионирование, обратно нельзя). Режим по умолчанию **GOVERNANCE**, срок **14** дней → сохранить.
+5. Там же «Жизненный цикл» → «Настроить» → три правила с префиксом `goanime/`: «Удалить объекты» — 30 дней; «Удалить нетекущий» — 1 день; «Прервать незавершённую загрузку» — 2 дня.
+6. После переключения сервера на новый ключ: перевыпустить (сменить) старый ключ главного пользователя, если панель это позволяет.
+
+**Переключение на сервере** (после слияния PR и деплоя; бэкап и проверка ключа до этого): в `/root/goanime-s3.env` (0600) подставить ключ записи в `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`; в `backup-offsite.env` — `BACKUP_OFFSITE_APPEND_ONLY=1`; `systemctl start goanime-backup.service`; проверить `journalctl -u goanime-backup` (в журнале «режим только дозапись»), `cat /var/lib/goanime/backup.prom` (`offsite_last_success` свежий, `goanime_backup_offsite_prefixes` > 0).
+
+**Проверка ключа (один раз, до переключения):** новым ключом загрузить маленький файл в `goanime/_selftest/`; `delete`, повторная загрузка того же имени, `put-bucket-lifecycle-configuration`, `put-object-retention` должны вернуть `AccessDenied`; `rclone copy --s3-no-head` и `rclone md5sum` с этим ключом работают. Тестовый объект уйдёт по lifecycle.
+
+**Алерты и сбои.** `GoanimeBackupOffsiteFailed` после включения режима — прежде всего права: смотреть `journalctl -u goanime-backup` на `AccessDenied` (политика слишком узкая или срок блокировки). `GoanimeBackupOffsiteNotExpiring` — в S3 есть префикс старше 35 суток: проверить правила lifecycle в панели (включены ли, префикс `goanime/`), список — главным ключом. Удалить копию раньше срока (например, по обращению об удалении персональных данных) можно только главным ключом с обходом GOVERNANCE (`--bypass-governance-retention`).
+
+**Откат:** вернуть прежний ключ и `BACKUP_OFFSITE_APPEND_ONLY=0`. Версионирование и Object Lock остаются (отключить нельзя), lifecycle и пользователей можно менять.
 
 ### Где ключ age и как восстановить из S3
 
@@ -155,7 +175,7 @@ Endpoint: `https://s3.twcstorage.ru`, регион `ru-1`, бакет `d9571db0-
 
 ```bash
 # скачать префикс (с машины, где резолвится s3.twcstorage.ru; с box может понадобиться --resolve / привязка IP)
-rclone copy "twc:d9571db0-ee04-40cb-bbfe-6c34c9f9bacc/goanime/<UTC>/" ./from-s3 --config /etc/goanime/rclone.conf
+rclone copy "twc:<БАКЕТ>/goanime/<UTC>/" ./from-s3 --config /etc/goanime/rclone.conf
 age -d -i /home/box/.secrets/goanime-backup-age.key -o goanime-<UTC>.manifest.sha256 from-s3/goanime-<UTC>.manifest.sha256.age
 age -d -i /home/box/.secrets/goanime-backup-age.key -o goanime-<UTC>.dump from-s3/goanime-<UTC>.dump.age
 # то же для posters/media при наличии
@@ -167,7 +187,7 @@ sha256sum -c goanime-<UTC>.manifest.sha256
 
 ### Журнал: srv177, выгрузка в S3 и восстановление, 2026-11-10 (Asia/Chita, UTC+9)
 
-Снято `scripts/backup.sh` в 20:11:48 (локально + off-site): дамп `goanime-20261110T111148Z.dump` (96581 байт). Шифротекст в `s3://d9571db0-ee04-40cb-bbfe-6c34c9f9bacc/goanime/20261110T111148Z/` — 110572 байт (8 файлов `.age` + `ciphertext.sha256`). Стена 3,97 с. Метрики: локальный успех 107347 байт, off-site успех 110572 байт, провалов 0. Postgres 42,5→44,1 / 256 MiB; host available 495→475 MiB.
+Снято `scripts/backup.sh` в 20:11:48 (локально + off-site): дамп `goanime-20261110T111148Z.dump` (96581 байт). Шифротекст в `s3://<БАКЕТ>/goanime/20261110T111148Z/` — 110572 байт (8 файлов `.age` + `ciphertext.sha256`). Стена 3,97 с. Метрики: локальный успех 107347 байт, off-site успех 110572 байт, провалов 0. Postgres 42,5→44,1 / 256 MiB; host available 495→475 MiB.
 
 Восстановление с box: скачивание префикса 12,53 с (sha256 шифротекста OK), расшифровка age 0,058 с, манифест plaintext OK. `pg_restore` в `goanime_restore_drill` 1,00 с (полная сверка всех 27 таблиц — повтор  после исправления stdin у psql); схема 24, строки совпали с live (audit 2, admin_users 1, goose_db_version 25, kill_switches 1). Scratch удалена, расшифрованные копии на box и сервере удалены. Живой `/readyz` 200. **OK**.
 

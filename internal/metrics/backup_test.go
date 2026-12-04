@@ -29,6 +29,10 @@ func TestReadBackupStatus(t *testing.T) {
 	if st := ReadBackupStatus(writeBackupFile(t, withOff), now); !st.OK || st.OffsiteSuccess != 1799990100 || st.OffsiteSizeBytes != 99 {
 		t.Fatalf("offsite: %+v", st)
 	}
+	withPfx := withOff + "goanime_backup_offsite_prefixes 31\ngoanime_backup_offsite_oldest_timestamp_seconds 1797000000\n"
+	if st := ReadBackupStatus(writeBackupFile(t, withPfx), now); !st.OK || st.OffsitePrefixes != 31 || st.OffsiteOldest != 1797000000 {
+		t.Fatalf("префиксы off-site: %+v", st)
+	}
 	for name, s := range map[string]string{
 		"нет успеха":      "goanime_backup_last_success_timestamp_seconds 0\n",
 		"будущее":         "goanime_backup_last_success_timestamp_seconds 1900000000\n",
@@ -56,7 +60,7 @@ func TestBackupMetricsExport(t *testing.T) {
 	var b bytes.Buffer
 	r.Write(context.Background(), &b)
 	out := b.String()
-	for _, want := range []string{"\ngoanime_backup_last_success_timestamp_seconds 1.7e+09\n", "\ngoanime_backup_last_size_bytes 42\n", "\ngoanime_backup_offsite_last_success_timestamp_seconds 0\n", "\ngoanime_backup_status_up 1\n"} {
+	for _, want := range []string{"\ngoanime_backup_last_success_timestamp_seconds 1.7e+09\n", "\ngoanime_backup_last_size_bytes 42\n", "\ngoanime_backup_offsite_last_success_timestamp_seconds 0\n", "\ngoanime_backup_offsite_prefixes 0\n", "\ngoanime_backup_status_up 1\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("нет %q:\n%s", want, out)
 		}

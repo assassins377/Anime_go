@@ -96,6 +96,20 @@ tests:
         values: '0x3100'
     alert_rule_test:
       - {eval_time: 50h, alertname: GoanimeBackupOffsiteStale, exp_alerts: []}
+  # Режим только дозапись: самый старый префикс старше 35 суток (+ for 6 ч) — предупреждение; 0 (не измерялось) — нет.
+  - interval: 2m
+    input_series:
+      - series: 'goanime_backup_offsite_oldest_timestamp_seconds{job="goanime",instance="a"}'
+        values: '1x30000'
+      - series: 'goanime_backup_offsite_oldest_timestamp_seconds{job="goanime",instance="b"}'
+        values: '0x30000'
+    alert_rule_test:
+      - {eval_time: 800h, alertname: GoanimeBackupOffsiteNotExpiring, exp_alerts: []}
+      - eval_time: 900h
+        alertname: GoanimeBackupOffsiteNotExpiring
+        exp_alerts:
+          - exp_labels: {severity: warning, job: goanime, instance: a}
+            exp_annotations: {summary: "В S3 есть копии старше 35 суток: lifecycle бакета не удаляет (ADR 0089, docs/runbooks/backup-restore.md)"}
   # Остальные правила: приложение недоступно → GoanimeDown; диск.
   - interval: 1m
     input_series:
