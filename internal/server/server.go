@@ -24,6 +24,7 @@ import (
 	"goanime/internal/frame"
 	"goanime/internal/geoip"
 	"goanime/internal/i18n"
+	"goanime/internal/legaltext"
 	"goanime/internal/logsafe"
 	"goanime/internal/metrics"
 	"goanime/internal/poster"
@@ -454,8 +455,20 @@ func New(d Deps) *echo.Echo {
 	}
 	for path, titleKey := range map[string]string{"/help": "page.help", "/privacy": "page.privacy", "/terms": "page.terms"} {
 		kind, key, descKey := path[1:], titleKey, "meta."+path[1:]
+		var doc view.LegalDoc
+		if kind != "help" {
+			// Тексты /privacy и /terms — встроенный Markdown (internal/legaltext); сборка без них невозможна.
+			ld, err := legaltext.Render(kind, d.ContactEmail)
+			if err != nil {
+				panic(err)
+			}
+			doc.HTML = ld.HTML
+			for _, it := range ld.TOC {
+				doc.TOC = append(doc.TOC, view.LegalTOCItem{ID: it.ID, Title: it.Title})
+			}
+		}
 		e.GET(path, func(c *echo.Context) error {
-			return render(c, http.StatusOK, templates.Legal(view.Page{Title: lt(c, key), Flags: vf, Indexable: true, Description: lt(c, descKey)}, kind, d.ContactEmail))
+			return render(c, http.StatusOK, templates.Legal(view.Page{Title: lt(c, key), Flags: vf, Indexable: true, Description: lt(c, descKey)}, kind, d.ContactEmail, doc))
 		})
 	}
 	registerAge(e, vf, d.SecureCookies, ageBarrier{key: d.AgeKey, prev: d.AgeKeyPrevious})

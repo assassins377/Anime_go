@@ -510,6 +510,19 @@ type AgePage struct {
 	CSRF string
 }
 
+// LegalDoc — тело юридической страницы (/privacy, /terms): безопасный HTML из встроенного Markdown
+// (internal/legaltext) и оглавление по разделам. У /help не используется.
+type LegalDoc struct {
+	HTML string
+	TOC  []LegalTOCItem
+}
+
+// LegalTOCItem — пункт оглавления: якорь и заголовок раздела.
+type LegalTOCItem struct {
+	ID    string
+	Title string
+}
+
 // AssetVersion — короткий хеш web/static/app.css, задаётся при старте сервера (сброс кэша браузера после деплоя).
 var AssetVersion string
 

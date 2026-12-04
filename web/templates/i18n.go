@@ -16,6 +16,10 @@ func htmlLang(ctx context.Context) string {
 	return i18n.LangFrom(ctx).HTML()
 }
 
+func isEN(ctx context.Context) bool {
+	return i18n.LangFrom(ctx) == i18n.EN
+}
+
 func returnPath(ctx context.Context) string {
 	return i18n.ReturnPath(ctx)
 }
