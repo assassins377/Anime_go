@@ -627,6 +627,33 @@ type MediaSource struct {
 	HlsAt       pgtype.Timestamptz
 }
 
+type OauthPendingSignup struct {
+	TokenHash     []byte
+	Provider      string
+	Subject       string
+	Email         string
+	EmailVerified bool
+	InviteHash    []byte
+	Next          string
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+}
+
+type OauthState struct {
+	StateHash    []byte
+	BindingHash  []byte
+	Provider     string
+	Purpose      string
+	UserID       pgtype.Int8
+	SessionHash  []byte
+	CodeVerifier string
+	Nonce        string
+	Next         string
+	InviteHash   []byte
+	CreatedAt    pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
+
 type SanctionAppeal struct {
 	ID         int64
 	SanctionID int64
@@ -672,6 +699,16 @@ type ViewerInvite struct {
 	UsedAt    pgtype.Timestamptz
 	RevokedAt pgtype.Timestamptz
 	UserID    pgtype.Int8
+}
+
+type ViewerOauthIdentity struct {
+	ID          int64
+	UserID      int64
+	Provider    string
+	Subject     string
+	Email       pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+	LastLoginAt pgtype.Timestamptz
 }
 
 type ViewerPasswordReset struct {
@@ -732,6 +769,7 @@ type ViewerUser struct {
 	WatchlistPublic       bool
 	LastActiveAt          pgtype.Timestamptz
 	InactiveWarnedAt      pgtype.Timestamptz
+	PasswordSet           bool
 }
 
 type ViewerWatchProgress struct {

@@ -18,6 +18,32 @@ type AccountForm struct {
 	Open bool
 	// OpenReg — на странице входа показать ссылку «Создать аккаунт».
 	OpenReg bool
+	// OAuth — кнопки входа через провайдеров с ключами (флаг oauth_login, ADR 0090).
+	OAuth []OAuthButton
+}
+
+// OAuthButton — кнопка провайдера: ID — часть пути, Label — название.
+type OAuthButton struct {
+	ID    string
+	Label string
+}
+
+// OAuthLinked — привязанный провайдер на странице аккаунта.
+type OAuthLinked struct {
+	ID    string
+	Label string
+	Email string
+	Since string
+}
+
+// OAuthComplete — согласие 18+ перед созданием аккаунта через провайдера (ADR 0090).
+type OAuthComplete struct {
+	CSRF     string
+	Invalid  bool
+	Error    string
+	Provider string
+	Email    string
+	Verified bool
 }
 
 // AccountHome — страница аккаунта: адрес, смена пароля, выход.
@@ -52,6 +78,12 @@ type AccountHome struct {
 	AvatarRejectReason string
 	FavoritesPublic    bool
 	WatchlistPublic    bool
+	// Вход через провайдеров (флаг oauth_login, ADR 0090). NoPassword — аккаунт без пароля:
+	// повторное подтверждение — свежий вход через провайдера, формы без поля пароля.
+	OAuthOn        bool
+	OAuthLinked    []OAuthLinked
+	OAuthAvailable []OAuthButton
+	NoPassword     bool
 }
 
 // AccountFollow — строка списка отслеживаемых тайтлов (ADR 0052).
@@ -253,4 +285,6 @@ type AccountDelete struct {
 	Sanctioned bool
 	// Contact — адрес владельца для запросов (/privacy §8); пусто — не выводится.
 	Contact string
+	// NoPassword — аккаунт без пароля (ADR 0090): подтверждение — свежий вход через провайдера.
+	NoPassword bool
 }

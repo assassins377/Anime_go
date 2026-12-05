@@ -37,6 +37,7 @@ type Flags struct {
 	PopularSort          bool // L3: сортировка каталога «По популярности» (ADR 0058)
 	TitleFrames          bool // L3: галерея кадров на странице тайтла (ADR 0073)
 	AccountSelfService   bool // L4: выгрузка своих данных и удаление аккаунта (ADR 0087)
+	OAuthLogin           bool // L4: вход через Google, Яндекс ID и VK ID (ADR 0090); кнопки — только у провайдеров с ключами
 }
 
 // Card — карточка тайтла.

@@ -1,0 +1,11 @@
+/* Вход через Google, Яндекс ID и VK ID (ADR 0090): крупные кнопки на всю ширину, мобильные в первую очередь. */
+.oauth-box { margin: 1rem 0; display: grid; gap: .5rem; }
+.oauth-or { text-align: center; color: var(--muted, #666); margin: .25rem 0; }
+.oauth-form { margin: 0; }
+.oauth-btn { display: block; width: 100%; min-height: 44px; padding: .6rem 1rem; border: 1px solid #c9c9c9; border-radius: 8px; background: #fff; color: #222; font-weight: 600; cursor: pointer; }
+.oauth-btn:focus-visible { outline: 3px solid #2d6cdf; outline-offset: 2px; }
+.oauth-yandex { border-color: #fc3f1d; }
+.oauth-vk { border-color: #0077ff; }
+.account-oauth-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .75rem; }
+.account-oauth-item { display: grid; gap: .5rem; padding: .75rem; border: 1px solid #e3e3e3; border-radius: 8px; }
+@media (min-width: 640px) { .account-oauth-item { grid-template-columns: 1fr auto; align-items: center; } }

@@ -465,7 +465,7 @@ func (s Service) Login(ctx context.Context, email, password, ip string) (string,
 		hash = dummy()
 	}
 	match, verr := s.verify(password, hash)
-	if err != nil || verr != nil || !match || u.Disabled || !u.EmailConfirmed {
+	if err != nil || verr != nil || !match || u.Disabled || !u.EmailConfirmed || !u.PasswordSet {
 		return "", ErrInvalid
 	}
 	if s.LoginBlocker != nil {
@@ -678,7 +678,7 @@ func (s Service) ChangePassword(ctx context.Context, tok, current, next string) 
 	if err != nil {
 		return "", err
 	}
-	if ok, err := s.verify(current, u.PasswordHash); err != nil || !ok {
+	if ok, err := s.verify(current, u.PasswordHash); err != nil || !ok || !u.PasswordSet {
 		return "", ErrInvalid
 	}
 	hash, err := auth.HashPassword(next)

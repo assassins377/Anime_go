@@ -27,6 +27,7 @@ import (
 	"goanime/internal/legaltext"
 	"goanime/internal/logsafe"
 	"goanime/internal/metrics"
+	"goanime/internal/oauth"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/web/templates"
@@ -127,6 +128,10 @@ type Deps struct {
 	// SelfService — выгрузка своих данных и удаление аккаунта (ADR 0087); nil — берётся из Viewers,
 	// если он умеет. Маршруты только при флаге account_self_service.
 	SelfService ViewerSelfService
+	// OAuth — провайдеры входа с ключами (APP_OAUTH_*, ADR 0090); ViewerOAuth — сервис (nil — из Viewers).
+	// Маршруты /account/oauth/… только при флаге oauth_login и хотя бы одном провайдере.
+	OAuth       oauth.Set
+	ViewerOAuth ViewerOAuth
 	// ViewStats — статистика просмотров в админке (ADR 0060); маршруты только при флаге.
 	ViewStats ViewStats
 	MailOn    bool
@@ -191,6 +196,7 @@ func ViewFlags(f flags.File) view.Flags {
 		PopularSort:          f.Enabled("popular_sort"),
 		TitleFrames:          f.Enabled("title_frames"),
 		AccountSelfService:   f.Enabled("account_self_service"),
+		OAuthLogin:           f.Enabled("oauth_login"),
 	}
 }
 

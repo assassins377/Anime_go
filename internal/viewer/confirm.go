@@ -63,6 +63,10 @@ func (s Service) RegisterOpen(ctx context.Context, email, password, ip string) (
 			if _, err := q.RevokeViewerSessions(ctx, u.ID); err != nil {
 				return err
 			}
+			// Привязки провайдеров прежнего владельца неподтверждённого адреса снимаются (ADR 0090).
+			if _, err := q.DeleteOAuthIdentitiesOfUser(ctx, u.ID); err != nil {
+				return err
+			}
 			uid, sendTo = u.ID, u.ID
 			rememberLocale(ctx, q, u.ID)
 			return nil
