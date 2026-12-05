@@ -47,6 +47,7 @@ SELECT
         'created_at', u.created_at,
         'email_confirmed_at', u.email_confirmed_at,
         'password_changed_at', u.password_changed_at,
+        'password_set', u.password_set,
         'last_active_at', u.last_active_at,
         'inactive_warning_sent_at', u.inactive_warned_at,
         'public_profile', jsonb_build_object(
@@ -60,6 +61,9 @@ SELECT
           'show_continue_watching', u.show_continue_watching,
           'episode_notifications_opted_out_at', u.episode_notify_opt_out_at))
       FROM viewer_users u WHERE u.id = $1),
+    'oauth_identities', coalesce((SELECT jsonb_agg(jsonb_build_object('provider', o.provider, 'subject', o.subject, 'email', o.email,
+        'linked_at', o.created_at, 'last_login_at', o.last_login_at) ORDER BY o.provider)
+      FROM viewer_oauth_identities o WHERE o.user_id = $1), '[]'::jsonb),
     'invite', (SELECT jsonb_agg(jsonb_build_object('created_at', i.created_at, 'used_at', i.used_at) ORDER BY i.id)
       FROM viewer_invites i WHERE i.user_id = $1),
     'active_sessions', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM (

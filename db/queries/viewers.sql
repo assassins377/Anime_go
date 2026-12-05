@@ -38,11 +38,11 @@ VALUES ($1, $2, sqlc.narg(email_confirmed_at))
 RETURNING id;
 
 -- name: GetViewerByEmail :one
-SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed, password_set
 FROM viewer_users WHERE email = $1;
 
 -- name: GetViewerByID :one
-SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed, password_set
 FROM viewer_users WHERE id = $1;
 
 -- Никнейм (L3): NULL — убрать. Уникальность без учёта регистра — индекс viewer_users_nickname_key.
@@ -57,7 +57,7 @@ UPDATE viewer_users
  WHERE id = sqlc.arg(id) AND NOT disabled;
 
 -- name: SetViewerPassword :execrows
-UPDATE viewer_users SET password_hash = $2, password_changed_at = now() WHERE id = $1;
+UPDATE viewer_users SET password_hash = $2, password_changed_at = now(), password_set = true WHERE id = $1;
 
 -- name: SetViewerDisabled :execrows
 UPDATE viewer_users SET disabled = $2 WHERE id = $1 AND disabled <> $2;
@@ -151,7 +151,7 @@ WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled;
 
 -- Смена пароля неподтверждённого при повторной открытой регистрации.
 -- name: SetViewerPasswordIfUnconfirmed :execrows
-UPDATE viewer_users SET password_hash = $2, password_changed_at = now()
+UPDATE viewer_users SET password_hash = $2, password_changed_at = now(), password_set = true
 WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled;
 
 -- CLI: уборка истёкших сессий, ссылок сброса и приглашений.

@@ -348,7 +348,7 @@ func (q *Queries) GetViewerAvatarStateForUpdate(ctx context.Context, id int64) (
 }
 
 const getViewerByEmail = `-- name: GetViewerByEmail :one
-SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed, password_set
 FROM viewer_users WHERE email = $1
 `
 
@@ -358,6 +358,7 @@ type GetViewerByEmailRow struct {
 	PasswordHash   string
 	Disabled       bool
 	EmailConfirmed bool
+	PasswordSet    bool
 }
 
 func (q *Queries) GetViewerByEmail(ctx context.Context, email string) (GetViewerByEmailRow, error) {
@@ -369,12 +370,13 @@ func (q *Queries) GetViewerByEmail(ctx context.Context, email string) (GetViewer
 		&i.PasswordHash,
 		&i.Disabled,
 		&i.EmailConfirmed,
+		&i.PasswordSet,
 	)
 	return i, err
 }
 
 const getViewerByID = `-- name: GetViewerByID :one
-SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed
+SELECT id, email, password_hash, disabled, (email_confirmed_at IS NOT NULL)::boolean AS email_confirmed, password_set
 FROM viewer_users WHERE id = $1
 `
 
@@ -384,6 +386,7 @@ type GetViewerByIDRow struct {
 	PasswordHash   string
 	Disabled       bool
 	EmailConfirmed bool
+	PasswordSet    bool
 }
 
 func (q *Queries) GetViewerByID(ctx context.Context, id int64) (GetViewerByIDRow, error) {
@@ -395,6 +398,7 @@ func (q *Queries) GetViewerByID(ctx context.Context, id int64) (GetViewerByIDRow
 		&i.PasswordHash,
 		&i.Disabled,
 		&i.EmailConfirmed,
+		&i.PasswordSet,
 	)
 	return i, err
 }
@@ -1097,7 +1101,7 @@ func (q *Queries) SetViewerNickname(ctx context.Context, arg SetViewerNicknamePa
 }
 
 const setViewerPassword = `-- name: SetViewerPassword :execrows
-UPDATE viewer_users SET password_hash = $2, password_changed_at = now() WHERE id = $1
+UPDATE viewer_users SET password_hash = $2, password_changed_at = now(), password_set = true WHERE id = $1
 `
 
 type SetViewerPasswordParams struct {
@@ -1114,7 +1118,7 @@ func (q *Queries) SetViewerPassword(ctx context.Context, arg SetViewerPasswordPa
 }
 
 const setViewerPasswordIfUnconfirmed = `-- name: SetViewerPasswordIfUnconfirmed :execrows
-UPDATE viewer_users SET password_hash = $2, password_changed_at = now()
+UPDATE viewer_users SET password_hash = $2, password_changed_at = now(), password_set = true
 WHERE id = $1 AND email_confirmed_at IS NULL AND NOT disabled
 `
 

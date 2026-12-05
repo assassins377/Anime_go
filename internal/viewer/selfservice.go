@@ -85,13 +85,24 @@ func (s Service) reauth(ctx context.Context, tok, password string) (Session, err
 	} else if n > p.EmailLimit {
 		return Session{}, ErrThrottled
 	}
-	if password == "" || len(password) > auth.MaxPasswordLen {
-		_, _ = s.verify(password, dummy())
-		return Session{}, ErrInvalid
-	}
 	u, err := db.New(s.DB).GetViewerByID(ctx, se.UserID)
 	if err != nil {
 		return Session{}, err
+	}
+	if !u.PasswordSet {
+		// Аккаунт без пароля (вход через провайдера, ADR 0090): подтверждение — свежий вход, не старше FreshLogin.
+		info, err := db.New(s.DB).GetViewerAuthInfo(ctx, auth.HashToken(tok))
+		if err != nil {
+			return Session{}, ErrNoSession
+		}
+		if s.now().Sub(info.SessionCreatedAt.Time) > FreshLogin {
+			return Session{}, ErrReauthStale
+		}
+		return se, nil
+	}
+	if password == "" || len(password) > auth.MaxPasswordLen {
+		_, _ = s.verify(password, dummy())
+		return Session{}, ErrInvalid
 	}
 	if ok, err := s.verify(password, u.PasswordHash); err != nil || !ok {
 		return Session{}, ErrInvalid
