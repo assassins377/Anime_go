@@ -228,7 +228,9 @@ func TestOAuthCallbackNegative(t *testing.T) {
 			return cb + "?state=" + oauthStart(t, c, "google") + "&code=good&iss=" + url.QueryEscape("https://evil.example")
 		}, "state"},
 		{"нет кода", func(c *adminClient) string { return cb + "?state=" + oauthStart(t, c, "google") + gIss }, "state"},
-		{"отказ у провайдера", func(c *adminClient) string { return cb + "?state=" + oauthStart(t, c, "google") + "&error=access_denied" }, "cancel"},
+		{"отказ у провайдера", func(c *adminClient) string {
+			return cb + "?state=" + oauthStart(t, c, "google") + "&error=access_denied"
+		}, "cancel"},
 		{"неверный код", func(c *adminClient) string { return cb + "?state=" + oauthStart(t, c, "google") + "&code=bad" + gIss }, "failed"},
 		{"повтор state и кода", func(c *adminClient) string {
 			st := oauthStart(t, c, "google")
