@@ -31,6 +31,7 @@ templ AccountLogin(p view.Page, f view.AccountForm) {
 				<input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
 				<button type="submit">{ msg(ctx, "account.submit_login") }</button>
 			</form>
+			@oauthButtons(f.CSRF, f.Next, f.OAuth)
 			<p class="account-links"><a href="/account/password/forgot">{ msg(ctx, "account.forgot") }</a></p>
 			if f.OpenReg {
 				<p class="account-links"><a href="/account/register">{ msg(ctx, "account.create") }</a></p>
@@ -67,6 +68,7 @@ templ AccountRegister(p view.Page, f view.AccountForm) {
 					<label class="account-check"><input type="checkbox" name="adult" value="1" required/> <span>{ msg(ctx, "account.age_accept") } <a href="/terms">{ msg(ctx, "account.terms_link") }</a> { msg(ctx, "account.and") } <a href="/privacy">{ msg(ctx, "account.privacy_link") }</a>.</span></label>
 					<button type="submit">{ msg(ctx, "account.create") }</button>
 				</form>
+				@oauthButtons(f.CSRF, "", f.OAuth)
 				<p class="account-links"><a href="/account/login">{ msg(ctx, "account.have_account") }</a></p>
 			}
 		</div>
@@ -227,14 +229,21 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 				}
 			}
 			<h2>{ msg(ctx, "account.change_password") }</h2>
-			<form method="post" action="/account/password" class="auth-form">
-				<input type="hidden" name="_csrf" value={ h.CSRF }/>
-				<label for="current">{ msg(ctx, "account.password_current") }</label>
-				<input id="current" name="current" type="password" autocomplete="current-password" maxlength="256" required/>
-				<label for="password">{ msg(ctx, "account.password_new") }</label>
-				<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required/>
-				<button type="submit">{ msg(ctx, "account.change_password_btn") }</button>
-			</form>
+			if h.NoPassword {
+				<p class="meta">{ msg(ctx, "oauth.no_password") } <a href="/account/password/forgot">{ msg(ctx, "oauth.set_password") }</a></p>
+			} else {
+				<form method="post" action="/account/password" class="auth-form">
+					<input type="hidden" name="_csrf" value={ h.CSRF }/>
+					<label for="current">{ msg(ctx, "account.password_current") }</label>
+					<input id="current" name="current" type="password" autocomplete="current-password" maxlength="256" required/>
+					<label for="password">{ msg(ctx, "account.password_new") }</label>
+					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required/>
+					<button type="submit">{ msg(ctx, "account.change_password_btn") }</button>
+				</form>
+			}
+			if h.OAuthOn {
+				@accountOAuth(h)
+			}
 			<h2>{ msg(ctx, "account.home_prefs") }</h2>
 			<form method="post" action="/account/watch-prefs" class="auth-form">
 				<input type="hidden" name="_csrf" value={ h.CSRF }/>
@@ -309,8 +318,12 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 					<p class="meta" id="data-hint">{ msg(ctx, "account.data_hint") }</p>
 					<form method="post" action="/account/export" class="auth-form">
 						<input type="hidden" name="_csrf" value={ h.CSRF }/>
-						<label for="export-password">{ msg(ctx, "account.data_password") }</label>
-						<input id="export-password" name="password" type="password" autocomplete="current-password" maxlength="256" required aria-describedby="data-hint"/>
+						if h.NoPassword {
+							<p class="meta">{ msg(ctx, "oauth.fresh_hint") }</p>
+						} else {
+							<label for="export-password">{ msg(ctx, "account.data_password") }</label>
+							<input id="export-password" name="password" type="password" autocomplete="current-password" maxlength="256" required aria-describedby="data-hint"/>
+						}
 						<button type="submit">{ msg(ctx, "account.data_btn") }</button>
 					</form>
 				</section>
@@ -591,8 +604,12 @@ templ AccountDeletePage(p view.Page, m view.AccountDelete) {
 			} else {
 				<form method="post" action="/account/delete" class="auth-form">
 					<input type="hidden" name="_csrf" value={ m.CSRF }/>
-					<label for="delete-password">{ msg(ctx, "delete.password") }</label>
-					<input id="delete-password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+					if m.NoPassword {
+						<p class="meta">{ msg(ctx, "oauth.fresh_hint") }</p>
+					} else {
+						<label for="delete-password">{ msg(ctx, "delete.password") }</label>
+						<input id="delete-password" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+					}
 					<label for="delete-confirm">{ msg(ctx, "delete.confirm_label") }</label>
 					<input id="delete-confirm" name="confirm" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required/>
 					<button type="submit" class="auth-danger">{ msg(ctx, "delete.submit") }</button>
@@ -610,6 +627,95 @@ templ AccountDeletedPage(p view.Page) {
 			<h1>{ msg(ctx, "deleted.h1") }</h1>
 			<p role="status">{ msg(ctx, "deleted.body") }</p>
 			<p class="account-links"><a href="/">{ msg(ctx, "deleted.home") }</a></p>
+		</div>
+	}
+}
+
+// oauthButtons — вход через провайдеров с ключами (флаг oauth_login, ADR 0090): POST-формы с CSRF.
+templ oauthButtons(csrf, next string, bs []view.OAuthButton) {
+	if len(bs) > 0 {
+		<div class="oauth-box" role="group" aria-label={ msg(ctx, "oauth.group") }>
+			<p class="oauth-or">{ msg(ctx, "oauth.or") }</p>
+			for _, b := range bs {
+				<form method="post" action={ templ.SafeURL("/account/oauth/" + b.ID + "/start") } class="oauth-form">
+					<input type="hidden" name="_csrf" value={ csrf }/>
+					if next != "" {
+						<input type="hidden" name="next" value={ next }/>
+					}
+					<button type="submit" class={ "oauth-btn", "oauth-" + b.ID }>{ msg(ctx, "oauth.login_with", b.Label) }</button>
+				</form>
+			}
+			<p class="meta">{ msg(ctx, "oauth.hint") }</p>
+		</div>
+	}
+}
+
+// accountOAuth — привязанные провайдеры, привязка и отвязка (повторное подтверждение паролем
+// или, у аккаунта без пароля, свежим входом через провайдера).
+templ accountOAuth(h view.AccountHome) {
+	<section class="account-oauth" aria-labelledby="oauth-h">
+		<h2 id="oauth-h">{ msg(ctx, "oauth.h2") }</h2>
+		if h.NoPassword {
+			<p class="meta">{ msg(ctx, "oauth.fresh_hint") }</p>
+		}
+		if len(h.OAuthLinked) > 0 {
+			<ul class="account-oauth-list">
+				for _, l := range h.OAuthLinked {
+					<li class="account-oauth-item">
+						<div><strong>{ l.Label }</strong>
+							if l.Email != "" {
+								<span class="meta"> · { l.Email }</span>
+							}
+							<div class="meta">{ msg(ctx, "oauth.since") } <time>{ l.Since }</time> UTC</div>
+						</div>
+						<form method="post" action={ templ.SafeURL("/account/oauth/" + l.ID + "/unlink") } class="auth-form">
+							<input type="hidden" name="_csrf" value={ h.CSRF }/>
+							if !h.NoPassword {
+								<label for={ "unlink-pw-" + l.ID }>{ msg(ctx, "oauth.password") }</label>
+								<input id={ "unlink-pw-" + l.ID } name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+							}
+							<button type="submit" class="auth-secondary">{ msg(ctx, "oauth.unlink") }</button>
+						</form>
+					</li>
+				}
+			</ul>
+		}
+		for _, b := range h.OAuthAvailable {
+			<form method="post" action={ templ.SafeURL("/account/oauth/" + b.ID + "/link") } class="auth-form">
+				<input type="hidden" name="_csrf" value={ h.CSRF }/>
+				if !h.NoPassword {
+					<label for={ "link-pw-" + b.ID }>{ msg(ctx, "oauth.password") }</label>
+					<input id={ "link-pw-" + b.ID } name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+				}
+				<button type="submit" class={ "oauth-btn", "oauth-" + b.ID }>{ msg(ctx, "oauth.link", b.Label) }</button>
+			</form>
+		}
+	</section>
+}
+
+// AccountOAuthComplete — согласие 18+ перед созданием аккаунта через провайдера (ADR 0090).
+templ AccountOAuthComplete(p view.Page, m view.OAuthComplete) {
+	@Layout(p) {
+		<div class="auth-box account-box">
+			<h1>{ msg(ctx, "oauth.complete_h1") }</h1>
+			if m.Invalid {
+				<p class="auth-error" role="alert">{ msg(ctx, "oauth.complete_invalid") }</p>
+				<p class="account-links"><a href="/account/login">{ msg(ctx, "nav.login") }</a></p>
+			} else {
+				if m.Error != "" {
+					<p class="auth-error" role="alert">{ m.Error }</p>
+				}
+				<p>{ msg(ctx, "oauth.complete_lead", m.Provider) } <strong>{ m.Email }</strong></p>
+				if !m.Verified {
+					<p class="meta">{ msg(ctx, "oauth.complete_unverified", m.Provider) }</p>
+				}
+				<form method="post" action="/account/oauth/complete" class="auth-form">
+					<input type="hidden" name="_csrf" value={ m.CSRF }/>
+					<label class="account-check"><input type="checkbox" name="adult" value="1" required/> <span>{ msg(ctx, "account.age_accept") } <a href="/terms">{ msg(ctx, "account.terms_link") }</a> { msg(ctx, "account.and") } <a href="/privacy">{ msg(ctx, "account.privacy_link") }</a>.</span></label>
+					<button type="submit">{ msg(ctx, "account.create") }</button>
+				</form>
+				<p class="account-links"><a href="/account/login">{ msg(ctx, "delete.cancel") }</a></p>
+			}
 		</div>
 	}
 }

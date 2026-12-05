@@ -83,6 +83,7 @@ func registerSelfService(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middlewa
 	}
 	showDelete := func(c *echo.Context, code int, s viewer.Session, m view.AccountDelete) error {
 		m.CSRF, m.Contact = viewerCSRFToken(c), d.ContactEmail
+		m.NoPassword = noPassword(c, d, token(c))
 		pg := view.Page{Title: lt(c, "page.account_delete"), Flags: vf, Viewer: displayName(c, s)}
 		return render(c, code, templates.AccountDeletePage(pg, m))
 	}
@@ -110,6 +111,8 @@ func registerSelfService(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middlewa
 			return showHome(c, http.StatusTooManyRequests, s, view.AccountHome{Error: lt(c, "notice.too_many")})
 		case errors.Is(err, viewer.ErrInvalid):
 			return showHome(c, http.StatusUnauthorized, s, view.AccountHome{Error: lt(c, "error.current_password")})
+		case errors.Is(err, viewer.ErrReauthStale):
+			return showHome(c, http.StatusForbidden, s, view.AccountHome{Error: lt(c, "oauth.err_stale")})
 		case err != nil:
 			return err
 		}
@@ -174,6 +177,8 @@ func registerSelfService(e *echo.Echo, vf view.Flags, d Deps, mw []echo.Middlewa
 			return showDelete(c, http.StatusTooManyRequests, s, view.AccountDelete{Error: lt(c, "notice.too_many")})
 		case errors.Is(err, viewer.ErrInvalid):
 			return showDelete(c, http.StatusUnauthorized, s, view.AccountDelete{Error: lt(c, "error.current_password")})
+		case errors.Is(err, viewer.ErrReauthStale):
+			return showDelete(c, http.StatusForbidden, s, view.AccountDelete{Error: lt(c, "oauth.err_stale")})
 		case errors.Is(err, viewer.ErrSanctioned):
 			return showDelete(c, http.StatusForbidden, s, view.AccountDelete{Sanctioned: true})
 		case err != nil:

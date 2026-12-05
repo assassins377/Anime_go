@@ -180,6 +180,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	showLogin := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
 		f.OpenReg = vf.OpenRegistration
+		f.OAuth = oauthButtons(vf, d)
 		return render(c, code, templates.AccountLogin(page(lt(c, "page.login")), f))
 	}
 	e.GET("/account/login", func(c *echo.Context) error {
@@ -197,6 +198,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		case "checkmail":
 			f.Notice = lt(c, "notice.confirm_mail_sent")
 		}
+		oauthNotice(c, vf, &f.Notice, &f.Error)
 		return showLogin(c, http.StatusOK, f)
 	}, mw...)
 	e.POST("/account/login", func(c *echo.Context) error {
@@ -268,6 +270,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 
 	showRegister := func(c *echo.Context, code int, f view.AccountForm) error {
 		f.CSRF = csrfTok(c)
+		f.OAuth = oauthButtons(vf, d)
 		return render(c, code, templates.AccountRegister(page(lt(c, "page.register")), f))
 	}
 	e.GET("/account/register", func(c *echo.Context) error {
@@ -518,6 +521,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 			return err
 		}
 		fillAccountProfile(c, d, vf, token(c), &h)
+		fillOAuth(c, vf, d, token(c), &h)
 		pg := page(lt(c, "page.account"))
 		pg.Viewer = displayName(c, s)
 		return render(c, code, templates.AccountHomePage(pg, h))
@@ -572,6 +576,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		case "avatar_size":
 			h.Error = lt(c, "error.avatar_size")
 		}
+		oauthNotice(c, vf, &h.Notice, &h.Error)
 		return showHome(c, http.StatusOK, s, h)
 	}, mw...)
 	e.POST("/account/password", func(c *echo.Context) error {
@@ -617,6 +622,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	registerFavorites(e, vf, d, mw)
 	registerWatchlist(e, vf, d, mw)
 	registerSelfService(e, vf, d, mw, showHome)
+	registerOAuth(e, vf, d, mw, showHome)
 	e.POST("/account/watch-prefs", withSession(func(c *echo.Context, _ viewer.Session) error {
 		ctx, cancel := timeout(c)
 		defer cancel()

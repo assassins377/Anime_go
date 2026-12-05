@@ -192,3 +192,11 @@ flags:
     exception: docs/adr/0088-account-self-service-flag-exception.md
     exception_until: "2027-02-11"
     element: "Аккаунт: «Скачать мои данные» (ZIP с JSON и аватаром) и «Удалить аккаунт» с подтверждением паролем (ADR 0087)"
+  oauth_login:
+    level: L4
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0091.
+    # Кнопки и маршруты есть только у провайдеров с ключами APP_OAUTH_* (ADR 0090).
+    default: true
+    exception: docs/adr/0091-oauth-login-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Вход через Google, Яндекс ID и VK ID: кнопки на входе и регистрации, привязка и отвязка в аккаунте"

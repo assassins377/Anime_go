@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -37,6 +38,7 @@ import (
 	"goanime/internal/metrics"
 	"goanime/internal/moderation"
 	"goanime/internal/notify"
+	"goanime/internal/oauth"
 	"goanime/internal/poster"
 	"goanime/internal/ratelimit"
 	"goanime/internal/retention"
@@ -210,6 +212,17 @@ func run() error {
 			}
 			vs := viewer.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL, LoginBlocker: ms, Sanctions: ms}
 			deps.Viewers, deps.AdminViewers, deps.MailOn = vs, vs, sender != nil
+			// Вход через Google, Яндекс ID и VK ID (ADR 0090): только провайдеры с ключами из окружения
+			// (/root/goanime-oauth.env, 0600); значения ключей в журнал не пишутся.
+			if fl.Enabled("oauth_login") {
+				set, err := oauth.FromEnv(os.Getenv, cfg.BaseURL)
+				if err != nil {
+					slog.Error("oauth: настройка провайдеров", "err", err)
+					os.Exit(1)
+				}
+				deps.OAuth = set
+				slog.Info("вход через провайдеров", "providers", fmt.Sprint(set.Enabled()))
+			}
 			fs := &favorite.Service{DB: pool}
 			if fl.Enabled("episode_notifications") {
 				fs.FollowOnAdd = func(ctx context.Context, q *db.Queries, userID, animeID int64) error {

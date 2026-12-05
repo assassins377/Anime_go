@@ -83,6 +83,7 @@ type OAuthPending struct {
 	Provider oauth.Provider
 	Email    string
 	Invite   bool
+	Verified bool // адрес подтверждён провайдером или приглашением
 }
 
 // OAuthLinked — привязанный внешний аккаунт.
@@ -266,7 +267,7 @@ func (s Service) OAuthPendingInfo(ctx context.Context, tok string) (OAuthPending
 	if err != nil {
 		return OAuthPending{}, err
 	}
-	return OAuthPending{Provider: oauth.Provider(r.Provider), Email: r.Email, Invite: r.InviteHash != nil}, nil
+	return OAuthPending{Provider: oauth.Provider(r.Provider), Email: r.Email, Invite: r.InviteHash != nil, Verified: r.EmailVerified}, nil
 }
 
 // OAuthSignup — создание аккаунта после согласия 18+: пароль не задан (случайный хеш, вход по паролю
