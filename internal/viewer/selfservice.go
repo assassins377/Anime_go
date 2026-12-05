@@ -98,6 +98,7 @@ func (s Service) reauth(ctx context.Context, tok, password string) (Session, err
 		if s.now().Sub(info.SessionCreatedAt.Time) > FreshLogin {
 			return Session{}, ErrReauthStale
 		}
+		_ = db.New(s.DB).ClearLoginFailures(ctx, key)
 		return se, nil
 	}
 	if password == "" || len(password) > auth.MaxPasswordLen {
