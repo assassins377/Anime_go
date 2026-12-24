@@ -216,3 +216,35 @@ func TestInAppNotificationsBellListAndRead(t *testing.T) {
 		t.Fatalf("unsubscribe: %d", r.Code)
 	}
 }
+
+// TestInAppNotificationsRepliesAndModerationKinds — ADR 0096: новые виды уведомлений выводятся
+// со своей подписью и ссылкой; без ссылки подпись показывается текстом.
+func TestInAppNotificationsRepliesAndModerationKinds(t *testing.T) {
+	c, fv, fn := inAppClient(t, true)
+	fv.add("kinds@example.com", "correct horse battery")
+	c.viewerLogin("kinds@example.com", "correct horse battery", "")
+	uid := fv.ids["kinds@example.com"]
+	fn.items[uid] = []view.NotificationItem{
+		{ID: 20, Kind: "episode_comment_reply", Text: "Ответ на ваш комментарий: Фонарь, серия 2", URL: "/anime/lantern/episodes/2#c77"},
+		{ID: 21, Kind: "article_comment_reply", Text: "Ответ на ваш комментарий к статье «Новости»", URL: "/articles/news#c5"},
+		{ID: 22, Kind: "article_comment_reply", Text: "Ответ на ваш комментарий к статье «Архив»"},
+		{ID: 23, Kind: "moderation_sanction", Text: "Модерация: для вашего аккаунта вынесено ограничение", URL: "/account"},
+		{ID: 24, Kind: "moderation_appeal_approved", Text: "Модерация: ваша апелляция удовлетворена", URL: "/account"},
+	}
+	r := c.get("/account/notifications")
+	if r.Code != http.StatusOK {
+		t.Fatalf("GET: %d", r.Code)
+	}
+	body := r.Body.String()
+	for _, want := range []string{
+		`href="/anime/lantern/episodes/2#c77">Ответ на ваш комментарий: Фонарь, серия 2<`,
+		`href="/articles/news#c5">Ответ на ваш комментарий к статье «Новости»<`,
+		`<span class="notif-item-link">Ответ на ваш комментарий к статье «Архив»</span>`,
+		`href="/account">Модерация: для вашего аккаунта вынесено ограничение<`,
+		`href="/account">Модерация: ваша апелляция удовлетворена<`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("нет %s", want)
+		}
+	}
+}

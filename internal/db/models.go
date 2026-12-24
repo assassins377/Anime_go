@@ -709,14 +709,19 @@ type ViewerMute struct {
 }
 
 type ViewerNotification struct {
-	ID        int64
-	UserID    int64
-	Kind      string
-	AnimeID   int64
-	EpisodeID pgtype.Int8
-	DedupeKey string
-	ReadAt    pgtype.Timestamptz
-	CreatedAt pgtype.Timestamptz
+	ID               int64
+	UserID           int64
+	Kind             string
+	AnimeID          pgtype.Int8
+	EpisodeID        pgtype.Int8
+	DedupeKey        string
+	ReadAt           pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	CommentID        pgtype.Int8
+	ArticleID        pgtype.Int8
+	ArticleCommentID pgtype.Int8
+	SanctionID       pgtype.Int8
+	AppealID         pgtype.Int8
 }
 
 type ViewerOauthIdentity struct {

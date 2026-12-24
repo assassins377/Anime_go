@@ -92,8 +92,9 @@ SELECT
         FROM episode_notification_jobs j JOIN episodes e ON e.id = j.episode_id JOIN anime a ON a.id = e.anime_id
         WHERE j.viewer_id = $1 ORDER BY j.id DESC LIMIT $2::int) x), '[]'::jsonb),
     'in_app_notifications', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC) FROM (
-        SELECT n.kind, a.slug AS anime, e.number AS episode, n.read_at, n.created_at
-        FROM viewer_notifications n JOIN anime a ON a.id = n.anime_id LEFT JOIN episodes e ON e.id = n.episode_id
+        SELECT n.kind, a.slug AS anime, e.number AS episode, ar.slug AS article, n.read_at, n.created_at
+        FROM viewer_notifications n LEFT JOIN anime a ON a.id = n.anime_id LEFT JOIN episodes e ON e.id = n.episode_id
+        LEFT JOIN articles ar ON ar.id = n.article_id
         WHERE n.user_id = $1 ORDER BY n.id DESC LIMIT $2::int) x), '[]'::jsonb),
     'viewer_mutes', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC) FROM (
         SELECT m.muted_user_id,

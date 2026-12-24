@@ -758,6 +758,13 @@ templ AccountNotificationsPage(p view.Page, m view.AccountNotifications) {
 					for _, n := range m.Items {
 						<li class={ "notif-item", templ.KV("notif-item--unread", !n.Read) }>
 							<div class="notif-item-main">
+								if n.Text != "" {
+									if n.URL != "" {
+										<a class="notif-item-link" href={ templ.SafeURL(n.URL) }>{ n.Text }</a>
+									} else {
+										<span class="notif-item-link">{ n.Text }</span>
+									}
+								} else if n.URL != "" {
 								<a class="notif-item-link" href={ templ.SafeURL(n.URL) }>
 									<strong>{ n.AnimeTitle }</strong>
 									if n.EpisodeNumber > 0 {
@@ -767,6 +774,9 @@ templ AccountNotificationsPage(p view.Page, m view.AccountNotifications) {
 										<span>: { n.EpisodeTitle }</span>
 									}
 								</a>
+								} else {
+									<span class="notif-item-link"><strong>{ n.AnimeTitle }</strong></span>
+								}
 								<div class="notif-item-meta meta">
 									if !n.Read {
 										<span class="notif-state">{ msg(ctx, "notif.unread_label") }</span>
