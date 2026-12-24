@@ -16,6 +16,7 @@ import (
 	dbfiles "goanime/db"
 	"goanime/internal/catalog"
 	"goanime/internal/db"
+	"goanime/internal/feed"
 	"goanime/internal/feedback"
 	"goanime/internal/flags"
 	"goanime/internal/home"
@@ -36,6 +37,7 @@ var samples = map[string][]sample{
 	"GET /media/posters/*": {{"/media/posters/frieren.webp", 404, "missing"}, {"/media/posters/..%2Fx.webp", 404, "missing"}}, // без APP_POSTERS_DIR; выдача и барьер — internal/server/media_test.go
 	"GET /media/avatars/*": {{"/media/avatars/0123456789abcdef0123456789abcdef.webp", 404, "missing"}, {"/media/avatars/..%2Fx.webp", 404, "missing"}},
 	"GET /media/frames/*":  {{"/media/frames/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp", 404, "missing"}, {"/media/frames/..%2Fx.webp", 404, "missing"}},
+	"GET /feed":            {{"/feed", 200, "published"}, {"/feed?kind=comments&page=2", 200, "published"}, {"/feed?kind=users", 400, "bad"}, {"/feed?page=0", 400, "bad"}},
 	"GET /u/{code}":        {{"/u/0123456789abcdef0123456789abcdef", 404, "missing"}, {"/u/not-a-code", 404, "bad"}},
 	"GET /":                {{"/", 200, "published"}},
 	"GET /age":             {{"/age", 200, "static"}},
@@ -130,7 +132,8 @@ func TestL1AcceptanceWalk(t *testing.T) {
 	}
 	q := db.New(pool)
 	h := server.New(server.Deps{DB: pool, Home: home.Service{Q: q}, Catalog: catalog.Service{Q: q}, Pages: catalog.Service{Q: q},
-		Flags: fl, Feedback: feedback.Service{DB: pool}, StaticDir: root + "web/static", BaseURL: "https://example.org"})
+		Flags: fl, Feedback: feedback.Service{DB: pool}, StaticDir: root + "web/static", BaseURL: "https://example.org",
+		Feed: feed.Service{DB: pool}})
 	do := func(method, path string, adult bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		if adult {

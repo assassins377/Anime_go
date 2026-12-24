@@ -1,0 +1,91 @@
+package templates
+
+import "goanime/web/view"
+
+// FeedPage — социальная лента активности /feed (L5, ADR 0097). Тексты выводятся только с экранированием templ.
+templ FeedPage(p view.Page, m view.Feed) {
+	@Layout(p) {
+		<div class="feed">
+			<h1>{ msg(ctx, "page.feed") }</h1>
+			<p class="meta">{ msg(ctx, "feed.intro") }</p>
+			<nav class="feed-tabs" aria-label={ msg(ctx, "feed.filter_aria") }>
+				for _, t := range m.Tabs {
+					if t.Active {
+						<a href={ templ.SafeURL(t.Href) } class="feed-tab feed-tab--active" aria-current="page">{ t.Label }</a>
+					} else {
+						<a href={ templ.SafeURL(t.Href) } class="feed-tab">{ t.Label }</a>
+					}
+				}
+			</nav>
+			if len(m.Items) == 0 {
+				<p class="meta feed-empty">{ msg(ctx, "feed.empty") }</p>
+			} else {
+				<ol class="feed-list">
+					for _, it := range m.Items {
+						<li class={ "feed-item", "feed-item--" + it.Kind }>
+							if it.Actor != "" {
+								@feedActor(it)
+							}
+							<div class="feed-item-main">
+								<div class="feed-item-head">
+									<span class="feed-kind">{ it.KindLabel }</span>
+									if it.Actor != "" {
+										if it.ActorURL != "" {
+											<a class="feed-actor-name" href={ templ.SafeURL(it.ActorURL) }>{ it.Actor }</a>
+										} else {
+											<span class="feed-actor-name">{ it.Actor }</span>
+										}
+									}
+								</div>
+								<a class="feed-target" href={ templ.SafeURL(it.TargetURL) }>
+									<strong>{ it.Target }</strong>
+									if it.EpisodeNumber > 0 {
+										<span>— { msg(ctx, "feed.episode_num", it.EpisodeNumber) }</span>
+									}
+								</a>
+								if it.Snippet != "" {
+									<blockquote class="feed-snippet">{ it.Snippet }</blockquote>
+								}
+								if it.When != "" {
+									<time class="meta" datetime={ it.WhenISO }>{ it.When } UTC</time>
+								}
+							</div>
+						</li>
+					}
+				</ol>
+			}
+			if m.HasPrev || m.HasNext {
+				<nav class="feed-pager" aria-label={ msg(ctx, "pager.aria") }>
+					if m.HasPrev {
+						<a href={ templ.SafeURL(m.PrevURL) } rel="prev">{ msg(ctx, "feed.page_prev") }</a>
+					}
+					<span class="meta">{ msg(ctx, "feed.page_num", m.Page) }</span>
+					if m.HasNext {
+						<a href={ templ.SafeURL(m.NextURL) } rel="next">{ msg(ctx, "feed.page_next") }</a>
+					}
+				</nav>
+			}
+		</div>
+	}
+}
+
+// feedActor — аватар или буква; ссылка на /u/{код} только для открытого профиля.
+templ feedActor(it view.FeedItem) {
+	if it.ActorURL != "" {
+		<a class="feed-actor" href={ templ.SafeURL(it.ActorURL) } aria-label={ it.Actor }>
+			@feedActorImage(it)
+		</a>
+	} else {
+		<span class="feed-actor" aria-hidden="true">
+			@feedActorImage(it)
+		</span>
+	}
+}
+
+templ feedActorImage(it view.FeedItem) {
+	if it.ActorAvatar != "" {
+		<img class="feed-avatar" src={ it.ActorAvatar } width="40" height="40" alt="" loading="lazy"/>
+	} else {
+		<span class="feed-avatar-ph" aria-hidden="true">{ it.ActorInitial }</span>
+	}
+}

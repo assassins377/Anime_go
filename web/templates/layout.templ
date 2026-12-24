@@ -52,6 +52,9 @@ templ Layout(p view.Page) {
 					if p.Flags.Articles {
 						@navLink("/articles", msg(ctx, "nav.articles"), p.Section == "articles")
 					}
+					if p.Flags.SocialFeed {
+						@navLink("/feed", msg(ctx, "nav.feed"), p.Section == "feed")
+					}
 					if p.Flags.AuthUI && p.Flags.InAppNotifications && headerViewer(ctx, p) != "" {
 						<a class="nav-notif-mobile" href="/account/notifications">
 							{ msg(ctx, "nav.notifications") }

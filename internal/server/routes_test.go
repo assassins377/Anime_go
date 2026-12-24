@@ -60,6 +60,9 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	if fl.Enabled("feedback") {
 		public.Feedback = newFakeFeedback()
 	}
+	if fl.Enabled("social_feed") {
+		public.Feed = &fakeFeed{}
+	}
 	if fl.Enabled("title_frames") {
 		st, err := frame.Open(t.TempDir())
 		if err != nil {
@@ -104,6 +107,9 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	}
 	if fl.Enabled("user_mute") {
 		adminDeps.Mutes = fakeMutes{}
+	}
+	if fl.Enabled("social_feed") {
+		adminDeps.Feed = &fakeFeed{}
 	}
 	if fl.Enabled("view_stats") {
 		adminDeps.ViewStats = fakeViewStats{}

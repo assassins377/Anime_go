@@ -214,3 +214,10 @@ flags:
     exception: docs/adr/0095-user-mute-flag-exception.md
     exception_until: "2027-02-11"
     element: "Пользовательский mute: скрыть для себя комментарии другого зрителя в сериях и статьях, список /account/mutes"
+  social_feed:
+    level: L5
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0098.
+    default: true
+    exception: docs/adr/0098-social-feed-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Социальная лента активности: /feed и ссылка «Лента» в шапке (ADR 0097)"
