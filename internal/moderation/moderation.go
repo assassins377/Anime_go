@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"goanime/internal/comment"
 	"goanime/internal/db"
 	"goanime/internal/i18n"
+	"goanime/internal/logsafe"
 	"goanime/internal/manage"
 	"goanime/web/view"
 )
@@ -65,6 +67,9 @@ func validKind(k string) bool {
 // Service — операции модерации.
 type Service struct {
 	DB manage.DB
+	// NotifyDecisions — уведомления на сайте о санкциях и решениях по апелляциям
+	// (ADR 0096, флаг in_app_notifications). Запись best-effort после успешной транзакции.
+	NotifyDecisions bool
 }
 
 func (s Service) q() *db.Queries { return db.New(s.DB) }
@@ -171,7 +176,20 @@ func (s Service) Issue(ctx context.Context, a manage.Actor, viewerID int64, kind
 		}
 		return manage.Audit(ctx, q, a, "sanction.issue", "viewer_sanction", id, det)
 	})
+	if err == nil {
+		s.notifySanction(ctx, id, "moderation_sanction")
+	}
 	return id, err
+}
+
+// notifySanction — уведомление зрителю о вынесенной или снятой санкции (ADR 0096).
+func (s Service) notifySanction(ctx context.Context, id int64, kind string) {
+	if !s.NotifyDecisions {
+		return
+	}
+	if _, err := s.q().InsertSanctionNotification(ctx, db.InsertSanctionNotificationParams{Kind: kind, SanctionID: id}); err != nil {
+		slog.Error("уведомление о решении модерации", "err", logsafe.Scrub(err.Error()))
+	}
 }
 
 // Revoke — снять санкцию (вручную или после удовлетворения апелляции).
@@ -180,7 +198,7 @@ func (s Service) Revoke(ctx context.Context, a manage.Actor, id int64, why strin
 	if utf8.RuneCountInString(why) > 2000 {
 		return comment.Invalid{"note": "Пояснение: не больше 2000 символов."}
 	}
-	return s.tx(ctx, func(q *db.Queries) error {
+	err := s.tx(ctx, func(q *db.Queries) error {
 		n, err := q.RevokeViewerSanction(ctx, db.RevokeViewerSanctionParams{
 			ID: id, RevokedBy: pgtype.Int8{Int64: a.ID, Valid: a.ID != 0}, RevokeReason: why,
 		})
@@ -192,6 +210,10 @@ func (s Service) Revoke(ctx context.Context, a manage.Actor, id int64, why strin
 		}
 		return manage.Audit(ctx, q, a, "sanction.revoke", "viewer_sanction", id, map[string]any{"note": why})
 	})
+	if err == nil {
+		s.notifySanction(ctx, id, "moderation_sanction_revoked")
+	}
+	return err
 }
 
 // ListSanctions — очередь/список санкций без почты зрителя.
@@ -306,7 +328,7 @@ func (s Service) DecideAppeal(ctx context.Context, a manage.Actor, role string, 
 	if approve {
 		status = "approved"
 	}
-	return s.tx(ctx, func(q *db.Queries) error {
+	err := s.tx(ctx, func(q *db.Queries) error {
 		ap, err := q.GetSanctionAppeal(ctx, appealID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -340,6 +362,13 @@ func (s Service) DecideAppeal(ctx context.Context, a manage.Actor, role string, 
 			"sanction_id": ap.SanctionID, "note": note,
 		})
 	})
+	if err == nil && s.NotifyDecisions {
+		// Удовлетворённая апелляция снимает санкцию, но зрителю приходит одно уведомление — о решении.
+		if _, nerr := s.q().InsertAppealDecisionNotification(ctx, appealID); nerr != nil {
+			slog.Error("уведомление о решении по апелляции", "err", logsafe.Scrub(nerr.Error()))
+		}
+	}
+	return err
 }
 
 // ListReports — очередь жалоб.

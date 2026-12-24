@@ -392,6 +392,121 @@ func (q *Queries) GetNotifyJobMail(ctx context.Context, id int64) (GetNotifyJobM
 	return i, err
 }
 
+const insertAppealDecisionNotification = `-- name: InsertAppealDecisionNotification :execrows
+INSERT INTO viewer_notifications (user_id, kind, appeal_id, sanction_id, dedupe_key)
+SELECT a.viewer_id,
+       CASE WHEN a.status = 'approved' THEN 'moderation_appeal_approved' ELSE 'moderation_appeal_rejected' END,
+       a.id, a.sanction_id, 'apl:' || a.id::text
+FROM sanction_appeals a
+JOIN viewer_users u ON u.id = a.viewer_id
+WHERE a.id = $1
+  AND a.status IN ('approved', 'rejected')
+  AND u.disabled = false
+ON CONFLICT (dedupe_key) DO NOTHING
+`
+
+// Решение по апелляции (удовлетворена / отклонена).
+func (q *Queries) InsertAppealDecisionNotification(ctx context.Context, appealID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, insertAppealDecisionNotification, appealID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertArticleCommentReplyNotification = `-- name: InsertArticleCommentReplyNotification :execrows
+INSERT INTO viewer_notifications (user_id, kind, article_id, article_comment_id, dedupe_key)
+SELECT p.viewer_id, 'article_comment_reply', r.article_id, r.id, 'acr:' || r.id::text
+FROM article_comments r
+JOIN article_comments p ON p.id = r.parent_id
+JOIN viewer_users u ON u.id = p.viewer_id
+WHERE r.id = $1
+  AND r.viewer_id IS NOT NULL
+  AND p.viewer_id IS NOT NULL
+  AND p.viewer_id <> r.viewer_id
+  AND u.disabled = false
+  AND (NOT $2::bool OR NOT EXISTS (
+    SELECT 1 FROM viewer_mutes m
+    WHERE m.user_id = p.viewer_id AND m.muted_user_id = r.viewer_id
+  ))
+ON CONFLICT (dedupe_key) DO NOTHING
+`
+
+type InsertArticleCommentReplyNotificationParams struct {
+	ReplyID     int64
+	RespectMute bool
+}
+
+func (q *Queries) InsertArticleCommentReplyNotification(ctx context.Context, arg InsertArticleCommentReplyNotificationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertArticleCommentReplyNotification, arg.ReplyID, arg.RespectMute)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertEpisodeCommentReplyNotification = `-- name: InsertEpisodeCommentReplyNotification :execrows
+
+INSERT INTO viewer_notifications (user_id, kind, anime_id, episode_id, comment_id, dedupe_key)
+SELECT p.viewer_id, 'episode_comment_reply', e.anime_id, e.id, r.id, 'ecr:' || r.id::text
+FROM episode_comments r
+JOIN episode_comments p ON p.id = r.parent_id
+JOIN episodes e ON e.id = r.episode_id
+JOIN viewer_users u ON u.id = p.viewer_id
+WHERE r.id = $1
+  AND r.viewer_id IS NOT NULL
+  AND p.viewer_id IS NOT NULL
+  AND p.viewer_id <> r.viewer_id
+  AND u.disabled = false
+  AND (NOT $2::bool OR NOT EXISTS (
+    SELECT 1 FROM viewer_mutes m
+    WHERE m.user_id = p.viewer_id AND m.muted_user_id = r.viewer_id
+  ))
+ON CONFLICT (dedupe_key) DO NOTHING
+`
+
+type InsertEpisodeCommentReplyNotificationParams struct {
+	ReplyID     int64
+	RespectMute bool
+}
+
+// Ответы на комментарии и решения модерации (ADR 0096). Условия отбора проверяются в самом INSERT:
+// не себе, получатель не заблокирован, автор ответа не скрыт получателем (при включённом user_mute).
+// Текст ответа не копируется.
+func (q *Queries) InsertEpisodeCommentReplyNotification(ctx context.Context, arg InsertEpisodeCommentReplyNotificationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertEpisodeCommentReplyNotification, arg.ReplyID, arg.RespectMute)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSanctionNotification = `-- name: InsertSanctionNotification :execrows
+INSERT INTO viewer_notifications (user_id, kind, sanction_id, dedupe_key)
+SELECT s.viewer_id, $1::text, s.id,
+       CASE WHEN $1::text = 'moderation_sanction' THEN 'san:' ELSE 'sanr:' END || s.id::text
+FROM viewer_sanctions s
+JOIN viewer_users u ON u.id = s.viewer_id
+WHERE s.id = $2
+  AND $1::text IN ('moderation_sanction', 'moderation_sanction_revoked')
+  AND u.disabled = false
+ON CONFLICT (dedupe_key) DO NOTHING
+`
+
+type InsertSanctionNotificationParams struct {
+	Kind       string
+	SanctionID int64
+}
+
+// Санкция вынесена или снята. Только структурированные ссылки; причина санкции читается зрителем в /account.
+func (q *Queries) InsertSanctionNotification(ctx context.Context, arg InsertSanctionNotificationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSanctionNotification, arg.Kind, arg.SanctionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listViewerFollows = `-- name: ListViewerFollows :many
 SELECT a.id, a.slug, a.title, a.title_en, f.created_at
 FROM anime_follows f
@@ -436,13 +551,24 @@ func (q *Queries) ListViewerFollows(ctx context.Context, viewerID int64) ([]List
 
 const listViewerNotifications = `-- name: ListViewerNotifications :many
 SELECT n.id, n.kind, n.read_at, n.created_at,
-       a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en,
+       COALESCE(a.slug, '') AS anime_slug,
+       COALESCE(a.title, '') AS anime_title,
+       COALESCE(a.title_en, '') AS anime_title_en,
        COALESCE(e.number, 0)::int AS episode_number,
        COALESCE(e.title, '') AS episode_title,
-       COALESCE(e.title_en, '') AS episode_title_en
+       COALESCE(e.title_en, '') AS episode_title_en,
+       COALESCE(ar.slug, '') AS article_slug,
+       COALESCE(ar.title, '') AS article_title,
+       COALESCE(ar.status, '') AS article_status,
+       n.comment_id, n.article_comment_id,
+       COALESCE(ec.hidden_at IS NOT NULL OR ec.deleted_at IS NOT NULL, false)::bool AS comment_gone,
+       COALESCE(ac.hidden_at IS NOT NULL OR ac.deleted_at IS NOT NULL, false)::bool AS article_comment_gone
 FROM viewer_notifications n
-JOIN anime a ON a.id = n.anime_id
+LEFT JOIN anime a ON a.id = n.anime_id
 LEFT JOIN episodes e ON e.id = n.episode_id
+LEFT JOIN articles ar ON ar.id = n.article_id
+LEFT JOIN episode_comments ec ON ec.id = n.comment_id
+LEFT JOIN article_comments ac ON ac.id = n.article_comment_id
 WHERE n.user_id = $1
 ORDER BY n.created_at DESC, n.id DESC
 LIMIT $3::int OFFSET $2::int
@@ -455,16 +581,23 @@ type ListViewerNotificationsParams struct {
 }
 
 type ListViewerNotificationsRow struct {
-	ID             int64
-	Kind           string
-	ReadAt         pgtype.Timestamptz
-	CreatedAt      pgtype.Timestamptz
-	AnimeSlug      string
-	AnimeTitle     string
-	AnimeTitleEn   string
-	EpisodeNumber  int32
-	EpisodeTitle   string
-	EpisodeTitleEn string
+	ID                 int64
+	Kind               string
+	ReadAt             pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	AnimeSlug          string
+	AnimeTitle         string
+	AnimeTitleEn       string
+	EpisodeNumber      int32
+	EpisodeTitle       string
+	EpisodeTitleEn     string
+	ArticleSlug        string
+	ArticleTitle       string
+	ArticleStatus      string
+	CommentID          pgtype.Int8
+	ArticleCommentID   pgtype.Int8
+	CommentGone        bool
+	ArticleCommentGone bool
 }
 
 func (q *Queries) ListViewerNotifications(ctx context.Context, arg ListViewerNotificationsParams) ([]ListViewerNotificationsRow, error) {
@@ -487,6 +620,13 @@ func (q *Queries) ListViewerNotifications(ctx context.Context, arg ListViewerNot
 			&i.EpisodeNumber,
 			&i.EpisodeTitle,
 			&i.EpisodeTitleEn,
+			&i.ArticleSlug,
+			&i.ArticleTitle,
+			&i.ArticleStatus,
+			&i.CommentID,
+			&i.ArticleCommentID,
+			&i.CommentGone,
+			&i.ArticleCommentGone,
 		); err != nil {
 			return nil, err
 		}

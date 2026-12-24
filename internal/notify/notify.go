@@ -432,6 +432,30 @@ func (s *Service) ListNotifications(ctx context.Context, userID int64, page, per
 		if r.EpisodeNumber > 0 {
 			u = u + "/episodes/" + strconv.Itoa(int(r.EpisodeNumber))
 		}
+		switch r.Kind {
+		case KindEpisodeCommentReply:
+			if r.CommentID.Valid && !r.CommentGone {
+				u += "#c" + strconv.FormatInt(r.CommentID.Int64, 10)
+			} else {
+				u += "#comments-h"
+			}
+		case KindArticleCommentReply:
+			if r.ArticleSlug == "" || r.ArticleStatus != "published" {
+				u = ""
+			} else {
+				u = "/articles/" + r.ArticleSlug
+				if r.ArticleCommentID.Valid && !r.ArticleCommentGone {
+					u += "#c" + strconv.FormatInt(r.ArticleCommentID.Int64, 10)
+				} else {
+					u += "#comments-h"
+				}
+			}
+		case KindSanction, KindSanctionRevoked, KindAppealApproved, KindAppealRejected:
+			u = "/account"
+		}
+		if r.Kind == KindEpisodePublished && r.AnimeSlug == "" {
+			u = ""
+		}
 		var when, whenISO string
 		if r.CreatedAt.Valid {
 			t := r.CreatedAt.Time.UTC()
@@ -446,12 +470,43 @@ func (s *Service) ListNotifications(ctx context.Context, userID int64, page, per
 			EpisodeNumber: int(r.EpisodeNumber),
 			EpisodeTitle:  epTitle,
 			URL:           u,
+			Text:          notificationText(i18n.With(ctx, lang, "/"), r.Kind, title, int(r.EpisodeNumber), r.ArticleTitle),
 			Read:          r.ReadAt.Valid,
 			When:          when,
 			WhenISO:       whenISO,
 		})
 	}
 	return out, hasMore, nil
+}
+
+// Виды уведомлений на сайте (ADR 0092, ADR 0096).
+const (
+	KindEpisodePublished    = "episode_published"
+	KindEpisodeCommentReply = "episode_comment_reply"
+	KindArticleCommentReply = "article_comment_reply"
+	KindSanction            = "moderation_sanction"
+	KindSanctionRevoked     = "moderation_sanction_revoked"
+	KindAppealApproved      = "moderation_appeal_approved"
+	KindAppealRejected      = "moderation_appeal_rejected"
+)
+
+// notificationText — безопасная подпись без текста комментария и без сведений о модераторе.
+func notificationText(ctx context.Context, kind, anime string, ep int, article string) string {
+	switch kind {
+	case KindEpisodeCommentReply:
+		return i18n.T(ctx, "notif.episode_comment_reply", anime, ep)
+	case KindArticleCommentReply:
+		return i18n.T(ctx, "notif.article_comment_reply", article)
+	case KindSanction:
+		return i18n.T(ctx, "notif.moderation_sanction")
+	case KindSanctionRevoked:
+		return i18n.T(ctx, "notif.moderation_sanction_revoked")
+	case KindAppealApproved:
+		return i18n.T(ctx, "notif.moderation_appeal_approved")
+	case KindAppealRejected:
+		return i18n.T(ctx, "notif.moderation_appeal_rejected")
+	}
+	return ""
 }
 
 // MarkRead отмечает одно уведомление прочитанным (только своё).

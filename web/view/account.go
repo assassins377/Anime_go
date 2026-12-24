@@ -359,9 +359,11 @@ type NotificationItem struct {
 	EpisodeNumber int
 	EpisodeTitle  string
 	URL           string
-	Read          bool
-	When          string
-	WhenISO       string
+	// Text — готовая подпись для ответов и решений модерации (ADR 0096); пусто для новой серии.
+	Text    string
+	Read    bool
+	When    string
+	WhenISO string
 }
 
 // AccountNotifications — страница /account/notifications (ADR 0092).

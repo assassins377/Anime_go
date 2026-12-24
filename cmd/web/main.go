@@ -207,7 +207,7 @@ func run() error {
 				st.Mail = sender
 				deps.AdminStaff = st
 			}
-			ms := moderation.Service{DB: pool}
+			ms := moderation.Service{DB: pool, NotifyDecisions: fl.Enabled("in_app_notifications")}
 			muted := func(ctx context.Context, id int64) (bool, error) {
 				return ms.Has(ctx, id, moderation.KindComments)
 			}
@@ -255,11 +255,13 @@ func run() error {
 				slog.Info("уведомления о сериях", "email", epEmail, "in_app", epInApp, "mail", sender != nil)
 			}
 			deps.Moderation = ms
-			deps.Comments = comment.Service{DB: pool, Muted: muted}
+			deps.Comments = comment.Service{DB: pool, Muted: muted,
+				NotifyReplies: fl.Enabled("in_app_notifications"), RespectMutes: fl.Enabled("user_mute")}
 			if fl.Enabled("user_mute") {
 				deps.Mutes = mute.Service{DB: pool}
 			}
-			deps.Articles = article.Service{DB: pool, Muted: muted}
+			deps.Articles = article.Service{DB: pool, Muted: muted,
+				NotifyReplies: fl.Enabled("in_app_notifications"), RespectMutes: fl.Enabled("user_mute")}
 			deps.HLSLimiter = ratelimit.New(cfg.HLSRPS, cfg.HLSBurst, cfg.RateMaxClients, nil)
 			slog.Info("аккаунты зрителей", "mail", map[bool]string{true: k, false: "off"}[sender != nil])
 			slog.Info("admin login enabled (APP_ADMIN=true)")

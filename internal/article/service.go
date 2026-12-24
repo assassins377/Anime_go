@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ import (
 	"goanime/internal/comment"
 	"goanime/internal/db"
 	"goanime/internal/i18n"
+	"goanime/internal/logsafe"
 	"goanime/web/view"
 )
 
@@ -51,6 +53,10 @@ type Service struct {
 	DB interface{ db.DBTX }
 	// Muted — активна ли санкция «комментарии» (nil — не проверять).
 	Muted func(ctx context.Context, viewerID int64) (bool, error)
+	// NotifyReplies — уведомления на сайте об ответах (ADR 0096, флаг in_app_notifications).
+	NotifyReplies bool
+	// RespectMutes — не уведомлять автора, скрывшего отвечающего (флаг user_mute).
+	RespectMutes bool
 }
 
 // ListFilter — год публикации (UTC) и слаг связанного тайтла.
@@ -280,6 +286,14 @@ func (s Service) AddComment(ctx context.Context, slug string, userID int64, ip, 
 	})
 	if err != nil {
 		return 0, err
+	}
+	if parent.Valid && s.NotifyReplies {
+		// Best-effort: сбой уведомления не отменяет сохранённый ответ (ADR 0096).
+		if _, err := s.q().InsertArticleCommentReplyNotification(ctx, db.InsertArticleCommentReplyNotificationParams{
+			ReplyID: row.ID, RespectMute: s.RespectMutes,
+		}); err != nil {
+			slog.Error("уведомление об ответе на комментарий к статье", "err", logsafe.Scrub(err.Error()))
+		}
 	}
 	return row.ID, nil
 }
