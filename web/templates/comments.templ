@@ -43,50 +43,60 @@ templ episodeComments(e view.EpisodePage) {
 			} else if len(t.Comments) > 0 {
 				<ol class="comments">
 					for _, c := range t.Comments {
-						<li class={ commentClass(c.ParentID) } id={ fmt.Sprintf("c%d", c.ID) }>
-							<p class="comment-meta">
-								<span>{ c.Author }</span>
-								<span class="muted">· { c.Date }</span>
-								if c.Edited {
-									<span class="muted">· { msg(ctx, "articles.edited") }</span>
+						if c.MutedByViewer {
+							@mutedCommentPlaceholder(c.ParentID, c.ID, commentAction(t, c.ID, "unmute"), t.CSRF, t.MuteOn)
+						} else {
+							<li class={ commentClass(c.ParentID) } id={ fmt.Sprintf("c%d", c.ID) }>
+								<p class="comment-meta">
+									<span>{ c.Author }</span>
+									<span class="muted">· { c.Date }</span>
+									if c.Edited {
+										<span class="muted">· { msg(ctx, "articles.edited") }</span>
+									}
+								</p>
+								<p class="comment-body">{ c.Body }</p>
+								if t.CSRF != "" {
+									<div class="comment-actions">
+										if c.Editable && t.CanPost {
+											<form method="post" action={ commentAction(t, c.ID, "edit") } class="comment-edit">
+												<input type="hidden" name="_csrf" value={ t.CSRF }/>
+												<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>{ msg(ctx, "comments.edit") }</label>
+												<textarea id={ fmt.Sprintf("e%d", c.ID) } name="body" maxlength="2000" required minlength="3">{ c.Body }</textarea>
+												<button type="submit">{ msg(ctx, "comments.save") }</button>
+											</form>
+										}
+										if c.Own {
+											<form method="post" action={ commentAction(t, c.ID, "delete") }>
+												<input type="hidden" name="_csrf" value={ t.CSRF }/>
+												<button type="submit">{ msg(ctx, "comments.delete") }</button>
+											</form>
+										}
+										if !c.Own {
+											<form method="post" action={ commentAction(t, c.ID, "report") } class="comment-report">
+												<input type="hidden" name="_csrf" value={ t.CSRF }/>
+												@reportReasonFields(strconv.FormatInt(c.ID, 10))
+												<button type="submit">{ msg(ctx, "comments.report") }</button>
+											</form>
+										}
+										if t.MuteOn && !c.Own && c.AuthorID > 0 {
+											<form method="post" action={ commentAction(t, c.ID, "mute") } class="comment-mute">
+												<input type="hidden" name="_csrf" value={ t.CSRF }/>
+												<button type="submit">{ msg(ctx, "mute.button") }</button>
+											</form>
+										}
+										if c.ParentID == 0 && t.CanPost {
+											<form method="post" action={ commentAction(t, 0, "") } class="comment-reply">
+												<input type="hidden" name="_csrf" value={ t.CSRF }/>
+												<input type="hidden" name="parent" value={ strconv.FormatInt(c.ID, 10) }/>
+												<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>{ msg(ctx, "comments.reply_label") }</label>
+												<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder={ msg(ctx, "comments.reply_label") }></textarea>
+												<button type="submit">{ msg(ctx, "comments.reply") }</button>
+											</form>
+										}
+									</div>
 								}
-							</p>
-							<p class="comment-body">{ c.Body }</p>
-							if t.CSRF != "" {
-								<div class="comment-actions">
-									if c.Editable && t.CanPost {
-										<form method="post" action={ commentAction(t, c.ID, "edit") } class="comment-edit">
-											<input type="hidden" name="_csrf" value={ t.CSRF }/>
-											<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>{ msg(ctx, "comments.edit") }</label>
-											<textarea id={ fmt.Sprintf("e%d", c.ID) } name="body" maxlength="2000" required minlength="3">{ c.Body }</textarea>
-											<button type="submit">{ msg(ctx, "comments.save") }</button>
-										</form>
-									}
-									if c.Own {
-										<form method="post" action={ commentAction(t, c.ID, "delete") }>
-											<input type="hidden" name="_csrf" value={ t.CSRF }/>
-											<button type="submit">{ msg(ctx, "comments.delete") }</button>
-										</form>
-									}
-									if !c.Own {
-										<form method="post" action={ commentAction(t, c.ID, "report") } class="comment-report">
-											<input type="hidden" name="_csrf" value={ t.CSRF }/>
-											@reportReasonFields(strconv.FormatInt(c.ID, 10))
-											<button type="submit">{ msg(ctx, "comments.report") }</button>
-										</form>
-									}
-									if c.ParentID == 0 && t.CanPost {
-										<form method="post" action={ commentAction(t, 0, "") } class="comment-reply">
-											<input type="hidden" name="_csrf" value={ t.CSRF }/>
-											<input type="hidden" name="parent" value={ strconv.FormatInt(c.ID, 10) }/>
-											<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>{ msg(ctx, "comments.reply_label") }</label>
-											<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder={ msg(ctx, "comments.reply_label") }></textarea>
-											<button type="submit">{ msg(ctx, "comments.reply") }</button>
-										</form>
-									}
-								</div>
-							}
-						</li>
+							</li>
+						}
 					}
 				</ol>
 			}
@@ -141,4 +151,20 @@ templ AccountAppeal(p view.Page, f view.AppealForm) {
 			}
 		</div>
 	}
+}
+
+// mutedCommentPlaceholder — комментарий автора из списка скрытых этого зрителя: одна строка-заглушка
+// без имени и текста, ответы под ним остаются на месте (ADR 0094).
+templ mutedCommentPlaceholder(parentID, id int64, unmute templ.SafeURL, csrf string, muteOn bool) {
+	<li class={ commentClass(parentID), "comment--muted" } id={ fmt.Sprintf("c%d", id) }>
+		<p class="comment-muted-note muted">
+			{ msg(ctx, "mute.hidden") }
+			if muteOn && csrf != "" {
+				<form method="post" action={ unmute } class="inline-form comment-mute">
+					<input type="hidden" name="_csrf" value={ csrf }/>
+					<button type="submit">{ msg(ctx, "mute.unmute") }</button>
+				</form>
+			}
+		</p>
+	</li>
 }

@@ -39,6 +39,7 @@ type Flags struct {
 	AccountSelfService   bool // L4: выгрузка своих данных и удаление аккаунта (ADR 0087)
 	OAuthLogin           bool // L4: вход через Google, Яндекс ID и VK ID (ADR 0090); кнопки — только у провайдеров с ключами
 	InAppNotifications   bool // L4: уведомления на сайте — колокольчик в шапке и список (ADR 0092)
+	UserMute             bool // L4: пользовательский mute — скрыть комментарии другого зрителя для себя (ADR 0094)
 }
 
 // Card — карточка тайтла.
@@ -639,6 +640,8 @@ type Comment struct {
 	ID, ParentID          int64
 	Body, Author, Date    string
 	Edited, Own, Editable bool
+	AuthorID              int64 // внутренний id автора (0 — удалённый аккаунт); в HTML не выводится, нужен для mute (ADR 0094)
+	MutedByViewer         bool  // автор в списке скрытых этого зрителя: показывается заглушка
 }
 
 // CommentThread — список комментариев на странице серии.
@@ -655,6 +658,7 @@ type CommentThread struct {
 	CanPost                   bool // подтверждённый зритель без санкции «комментарии»
 	Muted                     bool
 	MutedText                 string
+	MuteOn                    bool // флаг user_mute: кнопки «Скрывать комментарии» (ADR 0094)
 }
 
 // SanctionNotice — действующее ограничение, которое видит зритель (причина и срок, без внутренних имён).

@@ -207,3 +207,10 @@ flags:
     exception: docs/adr/0093-in-app-notifications-flag-exception.md
     exception_until: "2027-02-11"
     element: "Уведомления на сайте: колокольчик в шапке со счётчиком непрочитанных и страница /account/notifications"
+  user_mute:
+    level: L4
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0095.
+    default: true
+    exception: docs/adr/0095-user-mute-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Пользовательский mute: скрыть для себя комментарии другого зрителя в сериях и статьях, список /account/mutes"

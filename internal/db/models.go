@@ -702,6 +702,12 @@ type ViewerInvite struct {
 	UserID    pgtype.Int8
 }
 
+type ViewerMute struct {
+	UserID      int64
+	MutedUserID int64
+	CreatedAt   pgtype.Timestamptz
+}
+
 type ViewerNotification struct {
 	ID        int64
 	UserID    int64

@@ -195,6 +195,7 @@ func (s Service) Get(ctx context.Context, slug string, userID int64) (view.Artic
 		item := view.ArticleComment{
 			ID: c.ID, Body: c.Body, Date: FormatDate(c.CreatedAt.Time),
 			Author: commentAuthor(c.Nickname, c.ViewerID), Own: userID > 0 && c.ViewerID.Valid && c.ViewerID.Int64 == userID,
+			AuthorID: c.ViewerID.Int64,
 			Editable: userID > 0 && c.ViewerID.Valid && c.ViewerID.Int64 == userID && time.Since(c.CreatedAt.Time) <= EditWindow,
 		}
 		if c.EditedAt.Valid {

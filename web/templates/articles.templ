@@ -159,48 +159,58 @@ templ Article(p view.Page, a view.ArticlePage) {
 				} else {
 					<ol class="comments">
 						for _, c := range a.Comments {
-							<li class={ commentClass(c.ParentID) } id={ fmt.Sprintf("c%d", c.ID) }>
-								<p class="comment-meta">
-									<span>{ c.Author }</span>
-									<span class="muted">· { c.Date }</span>
-									if c.Edited {
-										<span class="muted">· { msg(ctx, "articles.edited") }</span>
+							if c.MutedByViewer {
+								@mutedCommentPlaceholder(c.ParentID, c.ID, templ.SafeURL("/articles/"+a.Slug+"/comments/"+strconv.FormatInt(c.ID, 10)+"/unmute"), a.CSRF, a.MuteOn)
+							} else {
+								<li class={ commentClass(c.ParentID) } id={ fmt.Sprintf("c%d", c.ID) }>
+									<p class="comment-meta">
+										<span>{ c.Author }</span>
+										<span class="muted">· { c.Date }</span>
+										if c.Edited {
+											<span class="muted">· { msg(ctx, "articles.edited") }</span>
+										}
+									</p>
+									<p class="comment-body">{ c.Body }</p>
+									if a.CSRF != "" {
+										<div class="comment-actions">
+											if c.Editable {
+												<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/edit") } class="comment-edit">
+													<input type="hidden" name="_csrf" value={ a.CSRF }/>
+													<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>{ msg(ctx, "comments.edit") }</label>
+													<textarea id={ fmt.Sprintf("e%d", c.ID) } name="body" maxlength="2000" required minlength="3">{ c.Body }</textarea>
+													<button type="submit">{ msg(ctx, "comments.save") }</button>
+												</form>
+												<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/delete") }>
+													<input type="hidden" name="_csrf" value={ a.CSRF }/>
+													<button type="submit">{ msg(ctx, "comments.delete") }</button>
+												</form>
+											}
+											if !c.Own {
+												<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/report") } class="comment-report">
+													<input type="hidden" name="_csrf" value={ a.CSRF }/>
+													@reportReasonFields(strconv.FormatInt(c.ID, 10))
+													<button type="submit">{ msg(ctx, "comments.report") }</button>
+												</form>
+											}
+											if a.MuteOn && !c.Own && c.AuthorID > 0 {
+												<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/mute") } class="comment-mute">
+													<input type="hidden" name="_csrf" value={ a.CSRF }/>
+													<button type="submit">{ msg(ctx, "mute.button") }</button>
+												</form>
+											}
+											if c.ParentID == 0 {
+												<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments") } class="comment-reply">
+													<input type="hidden" name="_csrf" value={ a.CSRF }/>
+													<input type="hidden" name="parent" value={ strconv.FormatInt(c.ID, 10) }/>
+													<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>{ msg(ctx, "comments.reply_label") }</label>
+													<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder={ msg(ctx, "comments.reply_label") }></textarea>
+													<button type="submit">{ msg(ctx, "comments.reply") }</button>
+												</form>
+											}
+										</div>
 									}
-								</p>
-								<p class="comment-body">{ c.Body }</p>
-								if a.CSRF != "" {
-									<div class="comment-actions">
-										if c.Editable {
-											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/edit") } class="comment-edit">
-												<input type="hidden" name="_csrf" value={ a.CSRF }/>
-												<label class="sr" for={ fmt.Sprintf("e%d", c.ID) }>{ msg(ctx, "comments.edit") }</label>
-												<textarea id={ fmt.Sprintf("e%d", c.ID) } name="body" maxlength="2000" required minlength="3">{ c.Body }</textarea>
-												<button type="submit">{ msg(ctx, "comments.save") }</button>
-											</form>
-											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/delete") }>
-												<input type="hidden" name="_csrf" value={ a.CSRF }/>
-												<button type="submit">{ msg(ctx, "comments.delete") }</button>
-											</form>
-										}
-										if !c.Own {
-											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments/" + strconv.FormatInt(c.ID, 10) + "/report") } class="comment-report">
-												<input type="hidden" name="_csrf" value={ a.CSRF }/>
-												@reportReasonFields(strconv.FormatInt(c.ID, 10))
-												<button type="submit">{ msg(ctx, "comments.report") }</button>
-											</form>
-										}
-										if c.ParentID == 0 {
-											<form method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/comments") } class="comment-reply">
-												<input type="hidden" name="_csrf" value={ a.CSRF }/>
-												<input type="hidden" name="parent" value={ strconv.FormatInt(c.ID, 10) }/>
-												<label class="sr" for={ fmt.Sprintf("r%d", c.ID) }>{ msg(ctx, "comments.reply_label") }</label>
-												<textarea id={ fmt.Sprintf("r%d", c.ID) } name="body" rows="3" maxlength="2000" required minlength="3" placeholder={ msg(ctx, "comments.reply_label") }></textarea>
-												<button type="submit">{ msg(ctx, "comments.reply") }</button>
-											</form>
-										}
-									</div>
-								}
-							</li>
+								</li>
+							}
 						}
 					</ol>
 				}

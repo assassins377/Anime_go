@@ -149,6 +149,12 @@ func registerArticles(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		a.CSRF = articlesCSRFToken(c)
 		a.Notice, a.Error, a.FormBody, a.FormErrors = notice, errMsg, formBody, formErrs
+		if notice == "" {
+			if key, ok := muteNotices[c.QueryParam("ok")]; ok && userMuteOn(vf, d) {
+				a.Notice = lt(c, key)
+			}
+		}
+		applyArticleMutes(c, d, vf, uid, &a)
 		return render(c, code, templates.Article(page(a.Title, "articles"), a))
 	}
 

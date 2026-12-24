@@ -162,6 +162,39 @@ type PublicProfile struct {
 	ShowWatchlist bool
 	Watchlist     []Card
 	WatchlistNext string
+	Mute          ProfileMute // кнопка mute (ADR 0094), Show=false — не показывать
+}
+
+// ProfileMute — кнопка «Скрывать комментарии» / «Снять скрытие» на публичном профиле (ADR 0094).
+type ProfileMute struct {
+	Show   bool
+	Muted  bool
+	Code   string
+	CSRF   string
+	Notice string
+	Error  string
+}
+
+// MutedUser — строка списка /account/mutes (только публичные поля, без почты).
+type MutedUser struct {
+	UserID    int64
+	Name      string
+	Initial   string
+	AvatarURL string
+	Profile   string // /u/{код}, если профиль открыт
+	Since     string
+}
+
+// AccountMutes — страница /account/mutes.
+type AccountMutes struct {
+	CSRF    string
+	Notice  string
+	Error   string
+	Items   []MutedUser
+	Total   int64
+	Page    int
+	HasPrev bool
+	HasNext bool
 }
 
 // AccountFavorites — страница «Избранное» в аккаунте (ADR 0056).

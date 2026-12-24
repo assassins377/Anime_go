@@ -45,18 +45,21 @@ type ArticlePage struct {
 	Error      string
 	FormBody   string
 	FormErrors map[string]string
+	MuteOn     bool // флаг user_mute: кнопки «Скрывать комментарии» (ADR 0094)
 }
 
 // ArticleComment — публичный комментарий (тело заранее экранируется шаблоном).
 type ArticleComment struct {
-	ID       int64
-	ParentID int64
-	Author   string
-	Body     string
-	Date     string
-	Edited   bool
-	Own      bool
-	Editable bool
+	ID            int64
+	ParentID      int64
+	Author        string
+	Body          string
+	Date          string
+	Edited        bool
+	Own           bool
+	Editable      bool
+	AuthorID      int64 // внутренний id автора (0 — удалённый аккаунт); в HTML не выводится, нужен для mute (ADR 0094)
+	MutedByViewer bool  // автор в списке скрытых этого зрителя: показывается заглушка
 }
 
 // ArticleBookmarks — /account/bookmarks.

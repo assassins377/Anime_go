@@ -123,6 +123,8 @@ type Deps struct {
 	Follows EpisodeNotify
 	// Notifications — уведомления на сайте (ADR 0092); колокольчик и маршруты только при флаге.
 	Notifications InAppNotifications
+	// Mutes — пользовательский mute комментариев (ADR 0094); кнопки и маршруты только при флаге.
+	Mutes UserMutes
 	// Favorites — избранное (ADR 0056); маршруты только при флаге.
 	Favorites Favorites
 	// Watchlist — список «Буду смотреть» (ADR 0080); маршруты только при флаге.
@@ -200,6 +202,7 @@ func ViewFlags(f flags.File) view.Flags {
 		AccountSelfService:   f.Enabled("account_self_service"),
 		OAuthLogin:           f.Enabled("oauth_login"),
 		InAppNotifications:   f.Enabled("in_app_notifications"),
+		UserMute:             f.Enabled("user_mute"),
 	}
 }
 

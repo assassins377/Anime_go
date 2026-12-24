@@ -1,0 +1,15 @@
+/* Пользовательский mute комментариев (ADR 0094, флаг user_mute). */
+.comment-mute{display:inline-flex;align-items:center}
+.comment-mute button{min-height:44px}
+.comment--muted{border-style:dashed}
+.comment-muted-note{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin:0;font-size:var(--fs-sm)}
+.profile-mute{display:flex;flex-direction:column;align-items:center;gap:var(--space-2);width:100%}
+.profile-mute .meta{margin:0}
+.mutes-list{list-style:none;margin:var(--space-3) 0;padding:0;display:grid;gap:var(--space-2)}
+.mutes-item{display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-md)}
+.mutes-item-main{min-width:0;display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.mutes-avatar,.mutes-avatar-ph{width:40px;height:40px;border-radius:50%;flex-shrink:0}
+.mutes-avatar{object-fit:cover}
+.mutes-avatar-ph{display:grid;place-items:center;background:var(--color-line);font-weight:700;text-transform:uppercase}
+.mutes-name{overflow-wrap:anywhere}
+@media (max-width:520px){.mutes-item{flex-direction:column;align-items:stretch}.mutes-item .inline-form button{width:100%;min-height:44px}}

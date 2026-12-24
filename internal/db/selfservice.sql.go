@@ -95,6 +95,12 @@ SELECT
         SELECT n.kind, a.slug AS anime, e.number AS episode, n.read_at, n.created_at
         FROM viewer_notifications n JOIN anime a ON a.id = n.anime_id LEFT JOIN episodes e ON e.id = n.episode_id
         WHERE n.user_id = $1 ORDER BY n.id DESC LIMIT $2::int) x), '[]'::jsonb),
+    'viewer_mutes', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC) FROM (
+        SELECT m.muted_user_id,
+               nullif(CASE WHEN v.profile_public AND NOT v.disabled THEN coalesce(v.public_id, '') ELSE '' END, '') AS code,
+               m.created_at
+        FROM viewer_mutes m JOIN viewer_users v ON v.id = m.muted_user_id
+        WHERE m.user_id = $1 ORDER BY m.created_at DESC, m.muted_user_id DESC LIMIT $2::int) x), '[]'::jsonb),
     'ratings', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.updated_at DESC) FROM (
         SELECT a.slug AS anime, a.title, r.score, r.created_at, r.updated_at
         FROM anime_ratings r JOIN anime a ON a.id = r.anime_id
@@ -150,6 +156,7 @@ SELECT
       'article_comments', (SELECT count(*) FROM article_comments c WHERE c.viewer_id = $1),
       'episode_notifications', (SELECT count(*) FROM episode_notification_jobs j WHERE j.viewer_id = $1),
       'in_app_notifications', (SELECT count(*) FROM viewer_notifications n WHERE n.user_id = $1),
+      'viewer_mutes', (SELECT count(*) FROM viewer_mutes m WHERE m.user_id = $1),
       'account_events', (SELECT count(*) FROM admin_audit_log l
                          WHERE l.object_type IN ('viewer', 'viewer_user') AND l.object_id = $1))
   )::jsonb AS data,
