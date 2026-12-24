@@ -109,7 +109,9 @@ var expectedAppPrivs = map[string]string{
 	"table:anime_follows":                 "SELECT,INSERT,DELETE",
 	"table:episode_notification_releases": "SELECT,INSERT", // + UPDATE (enqueued_at, inapp_enqueued_at)
 	// Уведомления на сайте (00048, ADR 0092): SELECT, INSERT и UPDATE (read_at); без DELETE.
-	"table:viewer_notifications":                "SELECT,INSERT",
+	"table:viewer_notifications": "SELECT,INSERT",
+	// Пользовательский mute (00049, ADR 0094): строки только SELECT/INSERT/DELETE, без UPDATE.
+	"table:viewer_mutes":                        "SELECT,INSERT,DELETE",
 	"sequence:viewer_notifications_id_seq":      "",
 	"table:episode_notification_jobs":           "SELECT,INSERT", // + UPDATE (state, attempts, run_after, last_error, unsub_token_hash, sent_at, updated_at)
 	"sequence:episode_notification_jobs_id_seq": "",
@@ -360,7 +362,9 @@ func TestAppRoleRuntime(t *testing.T) {
 		`UPDATE episode_notification_releases SET visible_at = now()`,
 		// Уведомления на сайте (00048): без DELETE/TRUNCATE, UPDATE только read_at.
 		`DELETE FROM viewer_notifications`, `TRUNCATE viewer_notifications`,
-		`UPDATE viewer_notifications SET created_at = now()`)
+		`UPDATE viewer_notifications SET created_at = now()`,
+		// Пользовательский mute (00049): без UPDATE/TRUNCATE.
+		`UPDATE viewer_mutes SET created_at = now()`, `TRUNCATE viewer_mutes`)
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {

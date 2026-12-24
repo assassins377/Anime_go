@@ -37,6 +37,7 @@ import (
 	"goanime/internal/manage"
 	"goanime/internal/metrics"
 	"goanime/internal/moderation"
+	"goanime/internal/mute"
 	"goanime/internal/notify"
 	"goanime/internal/oauth"
 	"goanime/internal/poster"
@@ -255,6 +256,9 @@ func run() error {
 			}
 			deps.Moderation = ms
 			deps.Comments = comment.Service{DB: pool, Muted: muted}
+			if fl.Enabled("user_mute") {
+				deps.Mutes = mute.Service{DB: pool}
+			}
 			deps.Articles = article.Service{DB: pool, Muted: muted}
 			deps.HLSLimiter = ratelimit.New(cfg.HLSRPS, cfg.HLSBurst, cfg.RateMaxClients, nil)
 			slog.Info("аккаунты зрителей", "mail", map[bool]string{true: k, false: "off"}[sender != nil])

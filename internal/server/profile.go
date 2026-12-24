@@ -142,6 +142,14 @@ func registerAvatars(e *echo.Echo, store *poster.Store) {
 	})
 }
 
+// profileMuteMW — CSRF-токен для форм mute на /u/{код} (только при включённом user_mute).
+func profileMuteMW(vf view.Flags, d Deps) []echo.MiddlewareFunc {
+	if !userMuteOn(vf, d) {
+		return nil
+	}
+	return []echo.MiddlewareFunc{profileCSRF(d.SecureCookies)}
+}
+
 func registerPublicProfiles(e *echo.Echo, vf view.Flags, d Deps) {
 	if !vf.PublicProfiles {
 		return
@@ -174,8 +182,9 @@ func registerPublicProfiles(e *echo.Echo, vf view.Flags, d Deps) {
 		}
 		fillPublicFavorites(c, d, vf, p.PublicID, p.FavoritesPublic, &m)
 		fillPublicWatchlist(c, d, vf, p.PublicID, p.WatchlistPublic, &m)
+		fillProfileMute(c, d, vf, code, &m)
 		return render(c, http.StatusOK, templates.PublicProfilePage(pg, m))
-	})
+	}, profileMuteMW(vf, d)...)
 }
 
 func fillAccountProfile(c *echo.Context, d Deps, vf view.Flags, tok string, h *view.AccountHome) {

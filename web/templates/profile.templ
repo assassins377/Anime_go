@@ -2,6 +2,7 @@ package templates
 
 import (
 	"fmt"
+	"strconv"
 	"goanime/web/view"
 )
 
@@ -20,6 +21,7 @@ templ PublicProfilePage(p view.Page, m view.PublicProfile) {
 			if m.Bio != "" {
 				<p class="profile-bio">{ m.Bio }</p>
 			}
+			@profileMute(m.Mute)
 			if m.ShowFavorites {
 				<section class="profile-favorites" aria-labelledby="profile-fav-h">
 					<h2 id="profile-fav-h">{ msg(ctx, "profile.favorites") }</h2>
@@ -169,5 +171,94 @@ templ AdminAvatarsPage(p view.Page, m view.AdminAvatars) {
 				}
 			</ol>
 		}
+	}
+}
+
+// profileMute — кнопка «Скрывать комментарии» / «Снять скрытие» на публичном профиле (ADR 0094).
+templ profileMute(m view.ProfileMute) {
+	if m.Show && m.CSRF != "" {
+		<div class="profile-mute">
+			if m.Notice != "" {
+				<p class="admin-notice" role="status">{ m.Notice }</p>
+			}
+			if m.Error != "" {
+				<p class="auth-error" role="alert">{ m.Error }</p>
+			}
+			if m.Muted {
+				<p class="meta">{ msg(ctx, "mute.profile_muted") }</p>
+				<form method="post" action={ templ.SafeURL("/u/" + m.Code + "/unmute") } class="inline-form">
+					<input type="hidden" name="_csrf" value={ m.CSRF }/>
+					<button type="submit">{ msg(ctx, "mute.unmute") }</button>
+				</form>
+			} else {
+				<form method="post" action={ templ.SafeURL("/u/" + m.Code + "/mute") } class="inline-form">
+					<input type="hidden" name="_csrf" value={ m.CSRF }/>
+					<button type="submit">{ msg(ctx, "mute.button") }</button>
+				</form>
+				<p class="meta">{ msg(ctx, "mute.profile_hint") }</p>
+			}
+		</div>
+	}
+}
+
+// AccountMutesPage — «Скрытые пользователи» /account/mutes (ADR 0094): только публичные поля, без почты.
+templ AccountMutesPage(p view.Page, m view.AccountMutes) {
+	@Layout(p) {
+		<div class="auth-box account-box mutes-box">
+			<p class="account-links"><a href="/account">{ msg(ctx, "account.back") }</a></p>
+			<h1>{ msg(ctx, "page.mutes") }</h1>
+			<p class="meta">{ msg(ctx, "mute.list_hint") }</p>
+			if m.Notice != "" {
+				<p class="admin-notice" role="status">{ m.Notice }</p>
+			}
+			if m.Error != "" {
+				<p class="auth-error" role="alert">{ m.Error }</p>
+			}
+			if len(m.Items) == 0 {
+				<p class="meta">{ msg(ctx, "mute.list_empty") }</p>
+			} else {
+				<ul class="mutes-list">
+					for _, u := range m.Items {
+						<li class="mutes-item">
+							<div class="mutes-item-main">
+								if u.AvatarURL != "" {
+									<img class="mutes-avatar" src={ u.AvatarURL } width="40" height="40" alt=""/>
+								} else {
+									<span class="mutes-avatar-ph" aria-hidden="true">{ u.Initial }</span>
+								}
+								<span class="mutes-name">
+									if u.Profile != "" {
+										<a href={ templ.SafeURL(u.Profile) }>{ u.Name }</a>
+									} else {
+										{ u.Name }
+									}
+								</span>
+								if u.Since != "" {
+									<span class="meta">{ msg(ctx, "mute.since", u.Since) }</span>
+								}
+							</div>
+							<form method="post" action={ templ.SafeURL(fmt.Sprintf("/account/mutes/%d/unmute", u.UserID)) } class="inline-form">
+								<input type="hidden" name="_csrf" value={ m.CSRF }/>
+								if m.Page > 1 {
+									<input type="hidden" name="page" value={ strconv.Itoa(m.Page) }/>
+								}
+								<button type="submit" class="auth-secondary">{ msg(ctx, "mute.unmute") }</button>
+							</form>
+						</li>
+					}
+				</ul>
+				if m.HasPrev || m.HasNext {
+					<nav class="notif-pager" aria-label={ msg(ctx, "page.mutes") }>
+						if m.HasPrev {
+							<a href={ templ.SafeURL(fmt.Sprintf("/account/mutes?page=%d", m.Page-1)) }>{ msg(ctx, "notif.page_prev") }</a>
+						}
+						<span class="meta">{ msg(ctx, "notif.page_num", m.Page) }</span>
+						if m.HasNext {
+							<a href={ templ.SafeURL(fmt.Sprintf("/account/mutes?page=%d", m.Page+1)) }>{ msg(ctx, "notif.page_next") }</a>
+						}
+					</nav>
+				}
+			}
+		</div>
 	}
 }

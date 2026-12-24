@@ -94,6 +94,8 @@ func TestViewerSelfService(t *testing.T) {
 	exec1(`INSERT INTO sanction_appeals (sanction_id, viewer_id, body, note) VALUES ($1, $2, 'alice appeal text', 'staff-secret-note')`, sanc, a)
 	exec1(`INSERT INTO viewer_invites (email, token_hash, created_by, expires_at, used_at, user_id) VALUES ('alice@example.com', $1, $2, now() + interval '1 day', now(), $3)`, sha256Of("invite-token"), staff, a)
 	exec1(`INSERT INTO viewer_sanctions (viewer_id, kind, reason) VALUES ($1, 'comments', 'bob sanction reason')`, b)
+	// Пользовательский mute (00049, ADR 0094): Алиса скрыла Боба; Боб скрыл Алису — этого в выгрузке Алисы быть не должно.
+	exec1(`INSERT INTO viewer_mutes (user_id, muted_user_id) VALUES ($1, $2), ($2, $1)`, a, b)
 
 	tok, err := svc.Login(ctx, "alice@example.com", pw, "192.0.2.1")
 	if err != nil {
@@ -128,7 +130,7 @@ func TestViewerSelfService(t *testing.T) {
 	}
 	for _, k := range []string{"profile", "active_sessions", "watch_history", "favorites", "watchlist", "follows", "episode_notifications",
 		"ratings", "article_likes", "article_bookmarks", "episode_comments", "article_comments", "reports_filed", "feedback", "sanctions",
-		"appeals", "inactivity_warnings", "account_events", "totals"} {
+		"appeals", "inactivity_warnings", "account_events", "viewer_mutes", "totals"} {
 		if _, ok := doc.Data[k]; !ok {
 			t.Errorf("в выгрузке нет раздела %q", k)
 		}
@@ -142,7 +144,7 @@ func TestViewerSelfService(t *testing.T) {
 	}
 	want := map[string]int{"active_sessions": 2, "watch_history": 1, "favorites": 1, "watchlist": 1, "follows": 1, "episode_notifications": 1,
 		"ratings": 1, "article_likes": 1, "article_bookmarks": 1, "episode_comments": 1, "article_comments": 1, "reports_filed": 1,
-		"feedback": 1, "sanctions": 1, "appeals": 1}
+		"feedback": 1, "sanctions": 1, "appeals": 1, "viewer_mutes": 1}
 	for k, n := range want {
 		if got := count(k); got != n {
 			t.Errorf("%s: %d записей, ждали %d", k, got, n)

@@ -114,8 +114,11 @@ func commentsFor(c *echo.Context, d Deps, ep *view.EpisodePage) {
 	if q := c.QueryParam("ok"); q != "" {
 		if key, ok := commentNotices[q]; ok {
 			thread.Notice = lt(c, key)
+		} else if key, ok := muteNotices[q]; ok && userMuteOn(ViewFlags(d.Flags), d) {
+			thread.Notice = lt(c, key)
 		}
 	}
+	applyEpisodeMutes(c, d, ViewFlags(d.Flags), s.UserID, &thread)
 	ep.Comments = thread
 }
 
@@ -202,6 +205,7 @@ func registerEpisodeComments(e *echo.Echo, vf view.Flags, d Deps) {
 			return err
 		}
 		p.Player = playerFor(c, d, p.ID)
+		applyEpisodeMutes(c, d, vf, userID, &t)
 		p.Comments = t
 		return render(c, http.StatusUnprocessableEntity, templates.Episode(view.Page{Title: p.AnimeTitle, Flags: vf, Section: "catalog"}, p))
 	}

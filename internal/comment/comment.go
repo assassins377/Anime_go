@@ -140,6 +140,7 @@ func (s Service) Thread(ctx context.Context, slug string, number, userID int64, 
 			Edited:   c.EditedAt.Valid,
 			Own:      userID > 0 && c.ViewerID.Valid && c.ViewerID.Int64 == userID,
 			Editable: userID > 0 && c.ViewerID.Valid && c.ViewerID.Int64 == userID && time.Since(c.CreatedAt.Time) <= EditWindow,
+			AuthorID: c.ViewerID.Int64,
 		}
 		t.Comments = append(t.Comments, item)
 	}

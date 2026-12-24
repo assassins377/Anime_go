@@ -287,6 +287,10 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 					{ " " }{ msg(ctx, "notif.account_hint") }
 				</p>
 			}
+			if p.Flags.UserMute {
+				<h2>{ msg(ctx, "page.mutes") }</h2>
+				<p><a href="/account/mutes">{ msg(ctx, "mute.account_open") }</a> { msg(ctx, "mute.account_hint") }</p>
+			}
 			<h2>{ msg(ctx, "account.history") }</h2>
 			<p><a href="/account/history">{ msg(ctx, "account.open_history") }</a> { msg(ctx, "account.history_hint") }</p>
 			if p.Flags.EpisodeNotifications {
