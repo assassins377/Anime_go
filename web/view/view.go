@@ -40,6 +40,7 @@ type Flags struct {
 	OAuthLogin           bool // L4: вход через Google, Яндекс ID и VK ID (ADR 0090); кнопки — только у провайдеров с ключами
 	InAppNotifications   bool // L4: уведомления на сайте — колокольчик в шапке и список (ADR 0092)
 	UserMute             bool // L4: пользовательский mute — скрыть комментарии другого зрителя для себя (ADR 0094)
+	SocialFeed           bool // L5: социальная лента активности /feed (ADR 0097)
 }
 
 // Card — карточка тайтла.
@@ -687,4 +688,32 @@ type AppealForm struct {
 // IsDemoSlug — демонстрационная карточка каталога (ADR 0072, слаг с префиксом demo-).
 func IsDemoSlug(slug string) bool {
 	return strings.HasPrefix(slug, "demo-")
+}
+
+// FeedTab — вкладка фильтра ленты (ADR 0097).
+type FeedTab struct {
+	Kind, Label, Href string
+	Active            bool
+}
+
+// FeedItem — запись социальной ленты (только публичные поля).
+type FeedItem struct {
+	Kind, KindLabel   string
+	Actor, ActorURL   string // автор комментария или владелец избранного; ActorURL — только открытый профиль
+	ActorAvatar       string // URL одобренного аватара; пусто — буква
+	ActorInitial      string
+	Target, TargetURL string
+	EpisodeNumber     int
+	Snippet           string // фрагмент комментария, простой текст
+	When, WhenISO     string
+}
+
+// Feed — страница /feed.
+type Feed struct {
+	Kind             string
+	Tabs             []FeedTab
+	Items            []FeedItem
+	Page             int
+	HasPrev, HasNext bool
+	PrevURL, NextURL string
 }

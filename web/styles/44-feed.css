@@ -1,0 +1,21 @@
+/* Социальная лента активности (ADR 0097, флаг social_feed). */
+.feed{max-width:760px}
+.feed-tabs{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-3) 0}
+.feed-tab{display:inline-flex;align-items:center;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-pill);background:var(--color-chip);text-decoration:none;color:var(--color-text)}
+.feed-tab:hover{background:var(--color-chip-hover)}
+.feed-tab--active{background:var(--color-primary);color:#fff}
+.feed-list{list-style:none;margin:var(--space-3) 0;padding:0;display:grid;gap:var(--space-2)}
+.feed-item{display:flex;gap:var(--space-3);align-items:flex-start;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-md)}
+.feed-actor{flex-shrink:0;text-decoration:none;color:var(--color-text)}
+.feed-avatar,.feed-avatar-ph{width:40px;height:40px;border-radius:50%;display:block}
+.feed-avatar{object-fit:cover}
+.feed-avatar-ph{display:grid;place-items:center;background:var(--color-line);font-weight:700;text-transform:uppercase}
+.feed-item-main{min-width:0;display:grid;gap:var(--space-1);flex:1}
+.feed-item-head{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:baseline;font-size:var(--fs-sm)}
+.feed-kind{font-weight:700;color:var(--color-primary)}
+.feed-actor-name{overflow-wrap:anywhere}
+.feed-target{text-decoration:none;color:var(--color-text);overflow-wrap:anywhere;display:inline-flex;flex-wrap:wrap;gap:var(--space-1)}
+.feed-target:hover{text-decoration:underline}
+.feed-snippet{margin:0;padding:var(--space-2) var(--space-3);border-left:3px solid var(--color-line);white-space:pre-wrap;overflow-wrap:anywhere}
+.feed-pager{display:flex;flex-wrap:wrap;gap:var(--space-4);align-items:center;justify-content:space-between;margin-top:var(--space-4)}
+.feed-pager a{display:inline-flex;align-items:center;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-pill);background:var(--color-chip);text-decoration:none}

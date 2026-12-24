@@ -125,6 +125,8 @@ type Deps struct {
 	Notifications InAppNotifications
 	// Mutes — пользовательский mute комментариев (ADR 0094); кнопки и маршруты только при флаге.
 	Mutes UserMutes
+	// Feed — социальная лента активности (ADR 0097); /feed и ссылка в шапке только при флаге social_feed.
+	Feed ActivityFeed
 	// Favorites — избранное (ADR 0056); маршруты только при флаге.
 	Favorites Favorites
 	// Watchlist — список «Буду смотреть» (ADR 0080); маршруты только при флаге.
@@ -203,6 +205,7 @@ func ViewFlags(f flags.File) view.Flags {
 		OAuthLogin:           f.Enabled("oauth_login"),
 		InAppNotifications:   f.Enabled("in_app_notifications"),
 		UserMute:             f.Enabled("user_mute"),
+		SocialFeed:           f.Enabled("social_feed"),
 	}
 }
 
@@ -501,6 +504,7 @@ func New(d Deps) *echo.Echo {
 	registerPosters(e, d.PostersDir, d.PosterUploads)
 	registerFrames(e, vf, d)
 	registerPublicProfiles(e, vf, d)
+	registerSocialFeed(e, vf, d)
 	if vf.PublicProfiles {
 		registerAvatars(e, d.Avatars)
 	}

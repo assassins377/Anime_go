@@ -26,6 +26,7 @@ import (
 	"goanime/internal/dbrole"
 	"goanime/internal/dbtrace"
 	"goanime/internal/favorite"
+	"goanime/internal/feed"
 	"goanime/internal/feedback"
 	"goanime/internal/flags"
 	"goanime/internal/frame"
@@ -98,6 +99,9 @@ func run() error {
 		}
 		deps.DB = pool
 		pgPool = pool
+		if fl.Enabled("social_feed") {
+			deps.Feed = feed.Service{DB: pool}
+		}
 		q := db.New(pool)
 		var posters *poster.Store
 		var frames *frame.Store
