@@ -10,7 +10,7 @@
 
 Стек (менять только через ADR; версии — из репозитория):
 
-- Go 1.26.11 (`go.mod`)
+- Go 1.26.12 (`go.mod`)
 - Echo v5 (`github.com/labstack/echo/v5`)
 - templ, sqlc, goose, pgx
 - PostgreSQL 17 (`postgres:17-alpine` в `docker-compose.yml`)

@@ -121,6 +121,8 @@ type Deps struct {
 	AdminViewers AdminViewers
 	// Follows — подписка на тайтл и отписка от писем (ADR 0052); маршруты только при флаге.
 	Follows EpisodeNotify
+	// Notifications — уведомления на сайте (ADR 0092); колокольчик и маршруты только при флаге.
+	Notifications InAppNotifications
 	// Favorites — избранное (ADR 0056); маршруты только при флаге.
 	Favorites Favorites
 	// Watchlist — список «Буду смотреть» (ADR 0080); маршруты только при флаге.
@@ -197,6 +199,7 @@ func ViewFlags(f flags.File) view.Flags {
 		TitleFrames:          f.Enabled("title_frames"),
 		AccountSelfService:   f.Enabled("account_self_service"),
 		OAuthLogin:           f.Enabled("oauth_login"),
+		InAppNotifications:   f.Enabled("in_app_notifications"),
 	}
 }
 

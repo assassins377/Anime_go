@@ -18,7 +18,7 @@ import (
 
 // Kinds — закрытый набор категорий: порядок выполнения, ключи журнала и метка kind в метриках.
 // inactive_accounts — удалено неактивных аккаунтов, inactive_warnings — поставлено писем-предупреждений (ADR 0086).
-var Kinds = []string{"episode_comments", "article_comments", "comment_reports", "feedback_closed", "feedback_spam", "sanction_appeals", "inactive_accounts", "inactive_warnings"}
+var Kinds = []string{"episode_comments", "article_comments", "comment_reports", "feedback_closed", "feedback_spam", "sanction_appeals", "read_notifications", "inactive_accounts", "inactive_warnings"}
 
 // Policy — сроки в сутках и размер пакета.
 type Policy struct {
@@ -27,6 +27,7 @@ type Policy struct {
 	FeedbackDays     int // закрытое обращение (с ответами)
 	FeedbackSpamDays int // обращение, помеченное спамом
 	AppealDays       int // рассмотренная апелляция после окончания санкции
+	NotificationDays int // прочитанное уведомление на сайте (ADR 0092)
 	Batch            int // строк в одном DELETE
 
 	InactiveDays        int // аккаунт зрителя без активности → удаление (ADR 0086)
@@ -36,7 +37,7 @@ type Policy struct {
 
 // Defaults — значения по умолчанию; совпадают с .env.example, юнитом обслуживания и /privacy
 // (internal/deploytest проверяет согласованность).
-var Defaults = Policy{CommentDays: 30, ReportDays: 365, FeedbackDays: 365, FeedbackSpamDays: 30, AppealDays: 365, Batch: 500,
+var Defaults = Policy{CommentDays: 30, ReportDays: 365, FeedbackDays: 365, FeedbackSpamDays: 30, AppealDays: 365, NotificationDays: 90, Batch: 500,
 	InactiveDays: 730, InactiveWarningDays: 30, InactiveWarnLimit: 100}
 
 // maxBatches — предохранитель от бесконечного цикла: остаток доудалит следующая ночь.
@@ -58,6 +59,7 @@ func FromEnv(getenv func(string) string) (Policy, error) {
 		{"RETENTION_FEEDBACK_DAYS", &p.FeedbackDays, 30, 3650},
 		{"RETENTION_FEEDBACK_SPAM_DAYS", &p.FeedbackSpamDays, 7, 3650},
 		{"RETENTION_APPEAL_DAYS", &p.AppealDays, 30, 3650},
+		{"RETENTION_NOTIFICATION_READ_DAYS", &p.NotificationDays, 7, 3650},
 		{"RETENTION_BATCH", &p.Batch, 10, 5000},
 		{"RETENTION_INACTIVE_ACCOUNT_DAYS", &p.InactiveDays, 365, 3650},
 		{"RETENTION_INACTIVE_WARNING_DAYS", &p.InactiveWarningDays, 7, 90},
@@ -136,6 +138,13 @@ var steps = []step{
 		},
 		count: func(q *db.Queries, ctx context.Context, p Policy) (int64, error) {
 			return q.RetentionCountAppeals(ctx, i32(p.AppealDays))
+		}},
+	{kind: "read_notifications",
+		del: func(q *db.Queries, ctx context.Context, p Policy) (int64, error) {
+			return q.RetentionDeleteReadNotifications(ctx, db.RetentionDeleteReadNotificationsParams{Days: i32(p.NotificationDays), Lim: i32(p.Batch)})
+		},
+		count: func(q *db.Queries, ctx context.Context, p Policy) (int64, error) {
+			return q.RetentionCountReadNotifications(ctx, i32(p.NotificationDays))
 		}},
 	// Сначала удаление (предупреждённые в прошлых циклах), затем постановка новых писем: учётка,
 	// которой письмо ставится сегодня, сегодня удалена быть не может (warned_at ещё нет).

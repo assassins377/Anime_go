@@ -35,6 +35,9 @@ templ Layout(p view.Page) {
 						@langSwitch(p, "lang-switch--desktop")
 						if p.Flags.AuthUI {
 							if name := headerViewer(ctx, p); name != "" {
+								if p.Flags.InAppNotifications {
+									@notifBell(view.UnreadNotifications(ctx))
+								}
 								<a class="login account-link" href="/account" title={ name }>{ name }</a>
 							} else {
 								<a class="login" href="/account/login">{ msg(ctx, "nav.login") }</a>
@@ -48,6 +51,14 @@ templ Layout(p view.Page) {
 					@navLink("/genres", msg(ctx, "nav.genres"), p.Section == "genres")
 					if p.Flags.Articles {
 						@navLink("/articles", msg(ctx, "nav.articles"), p.Section == "articles")
+					}
+					if p.Flags.AuthUI && p.Flags.InAppNotifications && headerViewer(ctx, p) != "" {
+						<a class="nav-notif-mobile" href="/account/notifications">
+							{ msg(ctx, "nav.notifications") }
+							if badge := view.NotificationBadge(view.UnreadNotifications(ctx)); badge != "" {
+								<span class="notif-badge">{ badge }</span>
+							}
+						</a>
 					}
 				</nav>
 			</header>
@@ -119,4 +130,13 @@ templ pwaHead(p view.Page) {
 		<meta name="apple-mobile-web-app-capable" content="yes"/>
 		<script src={ view.PWAJS() } defer></script>
 	}
+}
+
+templ notifBell(unread int) {
+	<a class="notif-bell" href="/account/notifications" aria-label={ notifBellAria(ctx, unread) }>
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+		if badge := view.NotificationBadge(unread); badge != "" {
+			<span class="notif-badge" aria-hidden="true">{ badge }</span>
+		}
+	</a>
 }

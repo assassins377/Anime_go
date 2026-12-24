@@ -38,6 +38,7 @@ type Flags struct {
 	TitleFrames          bool // L3: галерея кадров на странице тайтла (ADR 0073)
 	AccountSelfService   bool // L4: выгрузка своих данных и удаление аккаунта (ADR 0087)
 	OAuthLogin           bool // L4: вход через Google, Яндекс ID и VK ID (ADR 0090); кнопки — только у провайдеров с ключами
+	InAppNotifications   bool // L4: уведомления на сайте — колокольчик в шапке и список (ADR 0092)
 }
 
 // Card — карточка тайтла.

@@ -16,6 +16,7 @@ Environment=RETENTION_COMMENT_REPORT_DAYS=365
 Environment=RETENTION_FEEDBACK_DAYS=365
 Environment=RETENTION_FEEDBACK_SPAM_DAYS=30
 Environment=RETENTION_APPEAL_DAYS=365
+Environment=RETENTION_NOTIFICATION_READ_DAYS=90
 Environment=RETENTION_BATCH=500
 # Неактивные аккаунты зрителей (ADR 0086): удаление через 730 суток без входа, письмо за 30 суток,
 # не больше 100 писем за ночь. Персонал (admin_users) не затрагивается.

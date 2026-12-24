@@ -63,8 +63,9 @@ type AccountHome struct {
 	Sanctions        []SanctionNotice
 	// Follows / NotifyOptedOut — список «Следить» и общий отказ от писем (ADR 0052).
 	// Поля заполняются только при включённом флаге episode_notifications.
-	Follows        []AccountFollow
-	NotifyOptedOut bool
+	Follows             []AccountFollow
+	UnreadNotifications int
+	NotifyOptedOut      bool
 	// Поля публичного профиля (ADR 0054); заполняются только при флаге public_profiles.
 	ProfilePublic bool
 	PublicID      string
@@ -287,4 +288,56 @@ type AccountDelete struct {
 	Contact string
 	// NoPassword — аккаунт без пароля (ADR 0090): подтверждение — свежий вход через провайдера.
 	NoPassword bool
+}
+
+type unreadNotificationsKey struct{}
+
+// WithUnreadNotifications — число непрочитанных уведомлений для колокольчика в шапке (ADR 0092).
+func WithUnreadNotifications(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, unreadNotificationsKey{}, n)
+}
+
+// UnreadNotifications — число непрочитанных уведомлений из контекста запроса.
+func UnreadNotifications(ctx context.Context) int {
+	n, _ := ctx.Value(unreadNotificationsKey{}).(int)
+	if n < 0 {
+		return 0
+	}
+	return n
+}
+
+// NotificationBadge — текст бейджа («1»..«99», «99+»); пусто при 0.
+func NotificationBadge(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if n > 99 {
+		return "99+"
+	}
+	return fmt.Sprintf("%d", n)
+}
+
+// NotificationItem — строка списка /account/notifications (ADR 0092).
+type NotificationItem struct {
+	ID            int64
+	Kind          string
+	AnimeSlug     string
+	AnimeTitle    string
+	EpisodeNumber int
+	EpisodeTitle  string
+	URL           string
+	Read          bool
+	When          string
+	WhenISO       string
+}
+
+// AccountNotifications — страница /account/notifications (ADR 0092).
+type AccountNotifications struct {
+	CSRF    string
+	Notice  string
+	Unread  int
+	Page    int
+	HasPrev bool
+	HasNext bool
+	Items   []NotificationItem
 }

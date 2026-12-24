@@ -127,3 +127,20 @@ SELECT at, details FROM admin_audit_log
 WHERE action = 'retention.purge'
 ORDER BY at DESC, id DESC
 LIMIT 1;
+
+-- Прочитанные уведомления на сайте старше срока (ADR 0092). Непрочитанные не трогаются.
+-- name: RetentionDeleteReadNotifications :execrows
+DELETE FROM viewer_notifications
+WHERE id IN (
+  SELECT n.id FROM viewer_notifications n
+  WHERE n.read_at IS NOT NULL
+    AND n.read_at < now() - make_interval(days => sqlc.arg(days)::int)
+  ORDER BY n.id
+  LIMIT sqlc.arg(lim)::int
+  FOR UPDATE SKIP LOCKED
+);
+
+-- name: RetentionCountReadNotifications :one
+SELECT count(*)::bigint FROM viewer_notifications n
+WHERE n.read_at IS NOT NULL
+  AND n.read_at < now() - make_interval(days => sqlc.arg(days)::int);

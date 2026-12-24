@@ -173,3 +173,72 @@ SELECT
     WHERE state IN ('queued', 'sending') AND run_after <= now()
   )), 0)::float8 AS oldest_ready_seconds
 FROM episode_notification_jobs;
+
+-- Уведомления на сайте (ADR 0092, флаг in_app_notifications):
+-- постановка не зависит от подтверждения почты и отказа от писем; защита от дублей — dedupe_key.
+
+-- name: DueInAppEpisodeReleases :many
+SELECT r.episode_id, r.visible_at
+FROM episode_notification_releases r
+JOIN episodes e ON e.id = r.episode_id
+JOIN anime a ON a.id = e.anime_id
+WHERE r.inapp_enqueued_at IS NULL
+  AND r.visible_at <= now()
+  AND e.status = 'published' AND a.status = 'published'
+  AND e.published_at IS NOT NULL AND e.published_at <= now()
+ORDER BY r.visible_at, r.episode_id
+LIMIT sqlc.arg(lim)
+FOR UPDATE OF r SKIP LOCKED;
+
+-- name: FanoutInAppEpisodeNotify :execrows
+INSERT INTO viewer_notifications (user_id, kind, anime_id, episode_id, dedupe_key)
+SELECT f.viewer_id, 'episode_published', e.anime_id, e.id,
+       'ep:' || f.viewer_id::text || ':' || e.id::text
+FROM anime_follows f
+JOIN viewer_users u ON u.id = f.viewer_id
+JOIN episodes e ON e.id = sqlc.arg(episode_id) AND e.anime_id = f.anime_id
+JOIN anime a ON a.id = e.anime_id
+WHERE u.disabled = false
+  AND e.status = 'published' AND a.status = 'published'
+  AND e.published_at IS NOT NULL AND e.published_at <= now()
+  AND EXISTS (
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date
+      AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ','))
+      AND r.territories = 'WW'
+  )
+ON CONFLICT (dedupe_key) DO NOTHING;
+
+-- name: MarkInAppReleaseEnqueued :exec
+UPDATE episode_notification_releases
+SET inapp_enqueued_at = now()
+WHERE episode_id = sqlc.arg(episode_id) AND inapp_enqueued_at IS NULL;
+
+-- name: CountUnreadNotifications :one
+SELECT count(*)::bigint FROM viewer_notifications
+WHERE user_id = sqlc.arg(user_id) AND read_at IS NULL;
+
+-- name: ListViewerNotifications :many
+SELECT n.id, n.kind, n.read_at, n.created_at,
+       a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en,
+       COALESCE(e.number, 0)::int AS episode_number,
+       COALESCE(e.title, '') AS episode_title,
+       COALESCE(e.title_en, '') AS episode_title_en
+FROM viewer_notifications n
+JOIN anime a ON a.id = n.anime_id
+LEFT JOIN episodes e ON e.id = n.episode_id
+WHERE n.user_id = sqlc.arg(user_id)
+ORDER BY n.created_at DESC, n.id DESC
+LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
+
+-- name: MarkNotificationRead :execrows
+UPDATE viewer_notifications
+SET read_at = now()
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND read_at IS NULL;
+
+-- name: MarkAllNotificationsRead :execrows
+UPDATE viewer_notifications
+SET read_at = now()
+WHERE user_id = sqlc.arg(user_id) AND read_at IS NULL;
