@@ -534,9 +534,10 @@ type EpisodeNotificationJob struct {
 }
 
 type EpisodeNotificationRelease struct {
-	EpisodeID  int64
-	VisibleAt  pgtype.Timestamptz
-	EnqueuedAt pgtype.Timestamptz
+	EpisodeID       int64
+	VisibleAt       pgtype.Timestamptz
+	EnqueuedAt      pgtype.Timestamptz
+	InappEnqueuedAt pgtype.Timestamptz
 }
 
 type FeedbackMessage struct {
@@ -699,6 +700,17 @@ type ViewerInvite struct {
 	UsedAt    pgtype.Timestamptz
 	RevokedAt pgtype.Timestamptz
 	UserID    pgtype.Int8
+}
+
+type ViewerNotification struct {
+	ID        int64
+	UserID    int64
+	Kind      string
+	AnimeID   int64
+	EpisodeID pgtype.Int8
+	DedupeKey string
+	ReadAt    pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
 }
 
 type ViewerOauthIdentity struct {

@@ -200,3 +200,10 @@ flags:
     exception: docs/adr/0091-oauth-login-flag-exception.md
     exception_until: "2027-02-11"
     element: "Вход через Google, Яндекс ID и VK ID: кнопки на входе и регистрации, привязка и отвязка в аккаунте"
+  in_app_notifications:
+    level: L4
+    # Включён до приёмки L3 по письменному исключению (docs/spec/rules.md, раздел 1): ADR 0093.
+    default: true
+    exception: docs/adr/0093-in-app-notifications-flag-exception.md
+    exception_until: "2027-02-11"
+    element: "Уведомления на сайте: колокольчик в шапке со счётчиком непрочитанных и страница /account/notifications"

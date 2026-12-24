@@ -520,6 +520,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 		if err := fillAccountFollows(c, d, vf, s.UserID, &h); err != nil {
 			return err
 		}
+		fillAccountNotifications(c, d, vf, s.UserID, &h)
 		fillAccountProfile(c, d, vf, token(c), &h)
 		fillOAuth(c, vf, d, token(c), &h)
 		pg := page(lt(c, "page.account"))
@@ -619,6 +620,7 @@ func registerViewer(e *echo.Echo, vf view.Flags, d Deps) {
 	registerProgress(e, vf, d, mw, csrfTok)
 	registerRatings(e, vf, d, mw)
 	registerFollows(e, vf, d, mw)
+	registerInAppNotifications(e, vf, d, mw)
 	registerFavorites(e, vf, d, mw)
 	registerWatchlist(e, vf, d, mw)
 	registerSelfService(e, vf, d, mw, showHome)
@@ -867,6 +869,14 @@ func headerViewer(d Deps) echo.MiddlewareFunc {
 					h.Set("Cache-Control", "private, no-store")
 				}
 				ctx := view.WithViewerName(c.Request().Context(), adminDisplayName(s))
+				if d.Flags.Enabled("in_app_notifications") && d.Notifications != nil {
+					tctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+					n, err := d.Notifications.UnreadCount(tctx, s.UserID)
+					cancel()
+					if err == nil && n > 0 {
+						ctx = view.WithUnreadNotifications(ctx, n)
+					}
+				}
 				if d.Moderation != nil {
 					tctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
 					notices, err := d.Moderation.Active(tctx, s.UserID)

@@ -125,7 +125,7 @@ func TestPrivacyRetentionDefaults(t *testing.T) {
 	want := map[string]int{
 		"RETENTION_COMMENT_DELETED_DAYS": d.CommentDays, "RETENTION_COMMENT_REPORT_DAYS": d.ReportDays,
 		"RETENTION_FEEDBACK_DAYS": d.FeedbackDays, "RETENTION_FEEDBACK_SPAM_DAYS": d.FeedbackSpamDays,
-		"RETENTION_APPEAL_DAYS": d.AppealDays, "RETENTION_BATCH": d.Batch,
+		"RETENTION_APPEAL_DAYS": d.AppealDays, "RETENTION_NOTIFICATION_READ_DAYS": d.NotificationDays, "RETENTION_BATCH": d.Batch,
 		"RETENTION_INACTIVE_ACCOUNT_DAYS": d.InactiveDays, "RETENTION_INACTIVE_WARNING_DAYS": d.InactiveWarningDays,
 		"RETENTION_INACTIVE_WARN_LIMIT": d.InactiveWarnLimit,
 	}
@@ -143,7 +143,7 @@ func TestPrivacyRetentionDefaults(t *testing.T) {
 		t.Error("тестовый сдвиг часов не должен быть в юните обслуживания")
 	}
 	// Значения по умолчанию, прописанные в /privacy словами (30 суток / 1 год).
-	if d.CommentDays != 30 || d.FeedbackSpamDays != 30 || d.ReportDays != 365 || d.FeedbackDays != 365 || d.AppealDays != 365 ||
+	if d.CommentDays != 30 || d.FeedbackSpamDays != 30 || d.ReportDays != 365 || d.FeedbackDays != 365 || d.AppealDays != 365 || d.NotificationDays != 90 ||
 		d.InactiveDays != 730 || d.InactiveWarningDays != 30 {
 		t.Fatalf("значения по умолчанию изменились — перепишите /privacy и этот тест: %+v", d)
 	}
@@ -157,6 +157,7 @@ func TestPrivacyRetentionDefaults(t *testing.T) {
 		"файлы аватаров, на которые не ссылается ни один аккаунт",
 		"Аккаунт, в который не входили 2 года (730 суток), удаляется",
 		"За 30 суток до удаления на адрес аккаунта отправляется одно письмо-предупреждение",
+		"прочитанные уведомления удаляются ночным обслуживанием через 90 суток",
 	} {
 		if !strings.Contains(priv, phrase) {
 			t.Errorf("/privacy: нет %q", phrase)

@@ -39,6 +39,10 @@ type Service struct {
 	BaseURL string
 	// MinInterval — пауза между отправками (по умолчанию 1 с, чтобы не перегружать SMTP).
 	MinInterval time.Duration
+	// EmailOff — отключить почтовую рассылку (когда episode_notifications выключен, а in_app_notifications включён).
+	EmailOff bool
+	// InAppOn — включить постановку уведомлений на сайте (флаг in_app_notifications, ADR 0092).
+	InAppOn bool
 	// Now / Sleep — для тестов (иначе time.Now / time.Sleep).
 	Now   func() time.Time
 	Sleep func(time.Duration)
@@ -48,13 +52,14 @@ type Service struct {
 }
 
 const (
-	maxAttempts = 8
-	pollIdle    = 2 * time.Second
-	fanoutLimit = 20
-	maxErrLen   = 500
-	unsubPath   = "/account/notifications/unsubscribe"
-	auditActor  = "notify-worker"
-	auditAction = "episode.notify"
+	maxAttempts      = 8
+	pollIdle         = 2 * time.Second
+	fanoutLimit      = 20
+	maxErrLen        = 500
+	unsubPath        = "/account/notifications/unsubscribe"
+	auditActor       = "notify-worker"
+	auditAction      = "episode.notify"
+	auditInAppAction = "episode.notify_inapp"
 )
 
 // ErrNotFound — тайтл не опубликован или slug неверен.
@@ -347,18 +352,144 @@ func (s *Service) throttle() {
 	s.last = now
 }
 
+// FanoutInAppDue создаёт уведомления на сайте по сериям, которые уже видны публике (ADR 0092).
+// Не зависит от подтверждения почты и отказа от писем; идемпотентно по dedupe_key.
+func (s *Service) FanoutInAppDue(ctx context.Context) (int, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	q := db.New(tx)
+	due, err := q.DueInAppEpisodeReleases(ctx, fanoutLimit)
+	if err != nil {
+		return 0, err
+	}
+	var total int
+	for _, r := range due {
+		n, err := q.FanoutInAppEpisodeNotify(ctx, r.EpisodeID)
+		if err != nil {
+			return total, err
+		}
+		if err := q.MarkInAppReleaseEnqueued(ctx, r.EpisodeID); err != nil {
+			return total, err
+		}
+		if n > 0 {
+			if err := manage.Audit(ctx, q, manage.Actor{Name: auditActor}, auditInAppAction, "episode", r.EpisodeID, map[string]any{"created": n}); err != nil {
+				return total, err
+			}
+		}
+		total += int(n)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return total, nil
+}
+
+// UnreadCount — число непрочитанных уведомлений на сайте у зрителя.
+func (s *Service) UnreadCount(ctx context.Context, userID int64) (int, error) {
+	n, err := db.New(s.DB).CountUnreadNotifications(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	return int(n), nil
+}
+
+// ListNotifications — страница уведомлений зрителя (новейшие сверху).
+func (s *Service) ListNotifications(ctx context.Context, userID int64, page, perPage int, lang i18n.Lang) ([]view.NotificationItem, bool, error) {
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 || perPage > 100 {
+		perPage = 20
+	}
+	off := int32((page - 1) * perPage) //nolint:gosec // page ограничен хэндлером
+	lim := int32(perPage + 1)          //nolint:gosec // perPage <= 100
+	rows, err := db.New(s.DB).ListViewerNotifications(ctx, db.ListViewerNotificationsParams{
+		UserID: userID,
+		Off:    off,
+		Lim:    lim,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	hasMore := len(rows) > perPage
+	if hasMore {
+		rows = rows[:perPage]
+	}
+	out := make([]view.NotificationItem, 0, len(rows))
+	for _, r := range rows {
+		title := r.AnimeTitle
+		if lang == i18n.EN && r.AnimeTitleEn != "" {
+			title = r.AnimeTitleEn
+		}
+		epTitle := r.EpisodeTitle
+		if lang == i18n.EN && r.EpisodeTitleEn != "" {
+			epTitle = r.EpisodeTitleEn
+		}
+		u := "/anime/" + r.AnimeSlug
+		if r.EpisodeNumber > 0 {
+			u = u + "/episodes/" + strconv.Itoa(int(r.EpisodeNumber))
+		}
+		var when, whenISO string
+		if r.CreatedAt.Valid {
+			t := r.CreatedAt.Time.UTC()
+			when = t.Format("02.01.2006 15:04 UTC")
+			whenISO = t.Format(time.RFC3339)
+		}
+		out = append(out, view.NotificationItem{
+			ID:            r.ID,
+			Kind:          r.Kind,
+			AnimeSlug:     r.AnimeSlug,
+			AnimeTitle:    title,
+			EpisodeNumber: int(r.EpisodeNumber),
+			EpisodeTitle:  epTitle,
+			URL:           u,
+			Read:          r.ReadAt.Valid,
+			When:          when,
+			WhenISO:       whenISO,
+		})
+	}
+	return out, hasMore, nil
+}
+
+// MarkRead отмечает одно уведомление прочитанным (только своё).
+func (s *Service) MarkRead(ctx context.Context, userID, id int64) error {
+	_, err := db.New(s.DB).MarkNotificationRead(ctx, db.MarkNotificationReadParams{
+		ID:     id,
+		UserID: userID,
+	})
+	return err
+}
+
+// MarkAllRead отмечает все непрочитанные уведомления зрителя прочитанными.
+func (s *Service) MarkAllRead(ctx context.Context, userID int64) error {
+	_, err := db.New(s.DB).MarkAllNotificationsRead(ctx, userID)
+	return err
+}
+
 // Run — цикл воркера до отмены контекста. Ошибки пишутся в журнал без PII.
 func (s *Service) Run(ctx context.Context) {
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		if _, err := s.FanoutDue(ctx); err != nil && ctx.Err() == nil {
-			slogNotify("рассылка: постановка в очередь", err)
+		if s.InAppOn {
+			if _, err := s.FanoutInAppDue(ctx); err != nil && ctx.Err() == nil {
+				slogNotify("уведомления на сайте: постановка", err)
+			}
 		}
-		did, err := s.ProcessOne(ctx)
-		if err != nil && ctx.Err() == nil {
-			slogNotify("рассылка: обработка задания", err)
+		var did bool
+		if !s.EmailOff {
+			if _, err := s.FanoutDue(ctx); err != nil && ctx.Err() == nil {
+				slogNotify("рассылка: постановка в очередь", err)
+			}
+			var err error
+			did, err = s.ProcessOne(ctx)
+			if err != nil && ctx.Err() == nil {
+				slogNotify("рассылка: обработка задания", err)
+			}
 		}
 		if !did {
 			s.pause(pollIdle)

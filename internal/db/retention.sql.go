@@ -103,6 +103,19 @@ func (q *Queries) RetentionCountFeedbackSpam(ctx context.Context, days int32) (i
 	return column_1, err
 }
 
+const retentionCountReadNotifications = `-- name: RetentionCountReadNotifications :one
+SELECT count(*)::bigint FROM viewer_notifications n
+WHERE n.read_at IS NOT NULL
+  AND n.read_at < now() - make_interval(days => $1::int)
+`
+
+func (q *Queries) RetentionCountReadNotifications(ctx context.Context, days int32) (int64, error) {
+	row := q.db.QueryRow(ctx, retentionCountReadNotifications, days)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const retentionCountReports = `-- name: RetentionCountReports :one
 SELECT count(*)::bigint FROM comment_reports r
 WHERE r.status <> 'open' AND r.handled_at IS NOT NULL
@@ -254,6 +267,32 @@ type RetentionDeleteFeedbackSpamParams struct {
 // Обращение, помеченное спамом, через короткий срок после пометки.
 func (q *Queries) RetentionDeleteFeedbackSpam(ctx context.Context, arg RetentionDeleteFeedbackSpamParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retentionDeleteFeedbackSpam, arg.Days, arg.Lim)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const retentionDeleteReadNotifications = `-- name: RetentionDeleteReadNotifications :execrows
+DELETE FROM viewer_notifications
+WHERE id IN (
+  SELECT n.id FROM viewer_notifications n
+  WHERE n.read_at IS NOT NULL
+    AND n.read_at < now() - make_interval(days => $1::int)
+  ORDER BY n.id
+  LIMIT $2::int
+  FOR UPDATE SKIP LOCKED
+)
+`
+
+type RetentionDeleteReadNotificationsParams struct {
+	Days int32
+	Lim  int32
+}
+
+// Прочитанные уведомления на сайте старше срока (ADR 0092). Непрочитанные не трогаются.
+func (q *Queries) RetentionDeleteReadNotifications(ctx context.Context, arg RetentionDeleteReadNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retentionDeleteReadNotifications, arg.Days, arg.Lim)
 	if err != nil {
 		return 0, err
 	}

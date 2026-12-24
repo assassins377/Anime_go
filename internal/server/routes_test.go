@@ -99,6 +99,9 @@ func TestRoutesMatchMatrix(t *testing.T) {
 	if fl.Enabled("episode_notifications") {
 		adminDeps.Follows = &fakeFollows{}
 	}
+	if fl.Enabled("in_app_notifications") {
+		adminDeps.Notifications = newFakeNotifications()
+	}
 	if fl.Enabled("view_stats") {
 		adminDeps.ViewStats = fakeViewStats{}
 	}

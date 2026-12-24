@@ -106,8 +106,11 @@ var expectedAppPrivs = map[string]string{
 	"table:anime_view_daily":  "SELECT,INSERT,DELETE", // + UPDATE (views)
 	// Письма о новых сериях (00035, ADR 0052): подписка — своя строка INSERT/DELETE; очередь без DELETE;
 	// UPDATE только перечисленных колонок; releases — UPDATE (enqueued_at).
-	"table:anime_follows":                       "SELECT,INSERT,DELETE",
-	"table:episode_notification_releases":       "SELECT,INSERT", // + UPDATE (enqueued_at)
+	"table:anime_follows":                 "SELECT,INSERT,DELETE",
+	"table:episode_notification_releases": "SELECT,INSERT", // + UPDATE (enqueued_at, inapp_enqueued_at)
+	// Уведомления на сайте (00048, ADR 0092): SELECT, INSERT и UPDATE (read_at); без DELETE.
+	"table:viewer_notifications":                "SELECT,INSERT",
+	"sequence:viewer_notifications_id_seq":      "",
 	"table:episode_notification_jobs":           "SELECT,INSERT", // + UPDATE (state, attempts, run_after, last_error, unsub_token_hash, sent_at, updated_at)
 	"sequence:episode_notification_jobs_id_seq": "",
 	// Избранное (00037, ADR 0056): строки только INSERT/SELECT/DELETE; UPDATE (favorites_public) на viewer_users.
@@ -354,7 +357,10 @@ func TestAppRoleRuntime(t *testing.T) {
 		`DELETE FROM episode_notification_jobs`, `TRUNCATE episode_notification_jobs`,
 		`DELETE FROM episode_notification_releases`, `TRUNCATE episode_notification_releases`,
 		`UPDATE episode_notification_jobs SET created_at = now()`,
-		`UPDATE episode_notification_releases SET visible_at = now()`)
+		`UPDATE episode_notification_releases SET visible_at = now()`,
+		// Уведомления на сайте (00048): без DELETE/TRUNCATE, UPDATE только read_at.
+		`DELETE FROM viewer_notifications`, `TRUNCATE viewer_notifications`,
+		`UPDATE viewer_notifications SET created_at = now()`)
 	for _, sql := range forbidden {
 		tx, err := pool.Begin(ctx)
 		if err != nil {

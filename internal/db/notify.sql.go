@@ -74,6 +74,18 @@ func (q *Queries) ClearEpisodeNotifyOptOut(ctx context.Context, id int64) error 
 	return err
 }
 
+const countUnreadNotifications = `-- name: CountUnreadNotifications :one
+SELECT count(*)::bigint FROM viewer_notifications
+WHERE user_id = $1 AND read_at IS NULL
+`
+
+func (q *Queries) CountUnreadNotifications(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnreadNotifications, userID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const dueEpisodeReleases = `-- name: DueEpisodeReleases :many
 SELECT r.episode_id, r.visible_at
 FROM episode_notification_releases r
@@ -102,6 +114,48 @@ func (q *Queries) DueEpisodeReleases(ctx context.Context, lim int32) ([]DueEpiso
 	items := []DueEpisodeReleasesRow{}
 	for rows.Next() {
 		var i DueEpisodeReleasesRow
+		if err := rows.Scan(&i.EpisodeID, &i.VisibleAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dueInAppEpisodeReleases = `-- name: DueInAppEpisodeReleases :many
+
+SELECT r.episode_id, r.visible_at
+FROM episode_notification_releases r
+JOIN episodes e ON e.id = r.episode_id
+JOIN anime a ON a.id = e.anime_id
+WHERE r.inapp_enqueued_at IS NULL
+  AND r.visible_at <= now()
+  AND e.status = 'published' AND a.status = 'published'
+  AND e.published_at IS NOT NULL AND e.published_at <= now()
+ORDER BY r.visible_at, r.episode_id
+LIMIT $1
+FOR UPDATE OF r SKIP LOCKED
+`
+
+type DueInAppEpisodeReleasesRow struct {
+	EpisodeID int64
+	VisibleAt pgtype.Timestamptz
+}
+
+// Уведомления на сайте (ADR 0092, флаг in_app_notifications):
+// постановка не зависит от подтверждения почты и отказа от писем; защита от дублей — dedupe_key.
+func (q *Queries) DueInAppEpisodeReleases(ctx context.Context, lim int32) ([]DueInAppEpisodeReleasesRow, error) {
+	rows, err := q.db.Query(ctx, dueInAppEpisodeReleases, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DueInAppEpisodeReleasesRow{}
+	for rows.Next() {
+		var i DueInAppEpisodeReleasesRow
 		if err := rows.Scan(&i.EpisodeID, &i.VisibleAt); err != nil {
 			return nil, err
 		}
@@ -180,6 +234,36 @@ ON CONFLICT (viewer_id, episode_id) DO NOTHING
 
 func (q *Queries) FanoutEpisodeNotify(ctx context.Context, episodeID int64) (int64, error) {
 	result, err := q.db.Exec(ctx, fanoutEpisodeNotify, episodeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const fanoutInAppEpisodeNotify = `-- name: FanoutInAppEpisodeNotify :execrows
+INSERT INTO viewer_notifications (user_id, kind, anime_id, episode_id, dedupe_key)
+SELECT f.viewer_id, 'episode_published', e.anime_id, e.id,
+       'ep:' || f.viewer_id::text || ':' || e.id::text
+FROM anime_follows f
+JOIN viewer_users u ON u.id = f.viewer_id
+JOIN episodes e ON e.id = $1 AND e.anime_id = f.anime_id
+JOIN anime a ON a.id = e.anime_id
+WHERE u.disabled = false
+  AND e.status = 'published' AND a.status = 'published'
+  AND e.published_at IS NOT NULL AND e.published_at <= now()
+  AND EXISTS (
+    SELECT 1 FROM content_rights r
+    WHERE r.anime_id = e.anime_id AND (r.episode_id IS NULL OR r.episode_id = e.id)
+      AND r.state = 'approved' AND r.valid_from <= current_date
+      AND (r.valid_until IS NULL OR r.valid_until >= current_date)
+      AND 'stream' = ANY (string_to_array(r.uses, ','))
+      AND r.territories = 'WW'
+  )
+ON CONFLICT (dedupe_key) DO NOTHING
+`
+
+func (q *Queries) FanoutInAppEpisodeNotify(ctx context.Context, episodeID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, fanoutInAppEpisodeNotify, episodeID)
 	if err != nil {
 		return 0, err
 	}
@@ -350,6 +434,70 @@ func (q *Queries) ListViewerFollows(ctx context.Context, viewerID int64) ([]List
 	return items, nil
 }
 
+const listViewerNotifications = `-- name: ListViewerNotifications :many
+SELECT n.id, n.kind, n.read_at, n.created_at,
+       a.slug AS anime_slug, a.title AS anime_title, a.title_en AS anime_title_en,
+       COALESCE(e.number, 0)::int AS episode_number,
+       COALESCE(e.title, '') AS episode_title,
+       COALESCE(e.title_en, '') AS episode_title_en
+FROM viewer_notifications n
+JOIN anime a ON a.id = n.anime_id
+LEFT JOIN episodes e ON e.id = n.episode_id
+WHERE n.user_id = $1
+ORDER BY n.created_at DESC, n.id DESC
+LIMIT $3::int OFFSET $2::int
+`
+
+type ListViewerNotificationsParams struct {
+	UserID int64
+	Off    int32
+	Lim    int32
+}
+
+type ListViewerNotificationsRow struct {
+	ID             int64
+	Kind           string
+	ReadAt         pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	AnimeSlug      string
+	AnimeTitle     string
+	AnimeTitleEn   string
+	EpisodeNumber  int32
+	EpisodeTitle   string
+	EpisodeTitleEn string
+}
+
+func (q *Queries) ListViewerNotifications(ctx context.Context, arg ListViewerNotificationsParams) ([]ListViewerNotificationsRow, error) {
+	rows, err := q.db.Query(ctx, listViewerNotifications, arg.UserID, arg.Off, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListViewerNotificationsRow{}
+	for rows.Next() {
+		var i ListViewerNotificationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ReadAt,
+			&i.CreatedAt,
+			&i.AnimeSlug,
+			&i.AnimeTitle,
+			&i.AnimeTitleEn,
+			&i.EpisodeNumber,
+			&i.EpisodeTitle,
+			&i.EpisodeTitleEn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lookupNotifyUnsub = `-- name: LookupNotifyUnsub :one
 SELECT j.id, j.viewer_id, e.anime_id, a.slug, a.title, a.title_en
 FROM episode_notification_jobs j
@@ -379,6 +527,50 @@ func (q *Queries) LookupNotifyUnsub(ctx context.Context, tokenHash []byte) (Look
 		&i.TitleEn,
 	)
 	return i, err
+}
+
+const markAllNotificationsRead = `-- name: MarkAllNotificationsRead :execrows
+UPDATE viewer_notifications
+SET read_at = now()
+WHERE user_id = $1 AND read_at IS NULL
+`
+
+func (q *Queries) MarkAllNotificationsRead(ctx context.Context, userID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, markAllNotificationsRead, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markInAppReleaseEnqueued = `-- name: MarkInAppReleaseEnqueued :exec
+UPDATE episode_notification_releases
+SET inapp_enqueued_at = now()
+WHERE episode_id = $1 AND inapp_enqueued_at IS NULL
+`
+
+func (q *Queries) MarkInAppReleaseEnqueued(ctx context.Context, episodeID int64) error {
+	_, err := q.db.Exec(ctx, markInAppReleaseEnqueued, episodeID)
+	return err
+}
+
+const markNotificationRead = `-- name: MarkNotificationRead :execrows
+UPDATE viewer_notifications
+SET read_at = now()
+WHERE id = $1 AND user_id = $2 AND read_at IS NULL
+`
+
+type MarkNotificationReadParams struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markNotificationRead, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const markReleaseEnqueued = `-- name: MarkReleaseEnqueued :exec

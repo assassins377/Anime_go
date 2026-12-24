@@ -277,6 +277,16 @@ templ AccountHomePage(p view.Page, h view.AccountHome) {
 					</form>
 				}
 			}
+			if p.Flags.InAppNotifications {
+				<h2>{ msg(ctx, "page.notifications") }</h2>
+				<p>
+					<a href="/account/notifications">{ msg(ctx, "notif.account_open") }</a>
+					if badge := view.NotificationBadge(h.UnreadNotifications); badge != "" {
+						<span class="notif-badge">{ badge }</span>
+					}
+					{ " " }{ msg(ctx, "notif.account_hint") }
+				</p>
+			}
 			<h2>{ msg(ctx, "account.history") }</h2>
 			<p><a href="/account/history">{ msg(ctx, "account.open_history") }</a> { msg(ctx, "account.history_hint") }</p>
 			if p.Flags.EpisodeNotifications {
@@ -662,9 +672,10 @@ templ accountOAuth(h view.AccountHome) {
 			<ul class="account-oauth-list">
 				for _, l := range h.OAuthLinked {
 					<li class="account-oauth-item">
-						<div><strong>{ l.Label }</strong>
+						<div>
+							<strong>{ l.Label }</strong>
 							if l.Email != "" {
-								<span class="meta"> · { l.Email }</span>
+								<span class="meta">· { l.Email }</span>
 							}
 							<div class="meta">{ msg(ctx, "oauth.since") } <time>{ l.Since }</time> UTC</div>
 						</div>
@@ -715,6 +726,77 @@ templ AccountOAuthComplete(p view.Page, m view.OAuthComplete) {
 					<button type="submit">{ msg(ctx, "account.create") }</button>
 				</form>
 				<p class="account-links"><a href="/account/login">{ msg(ctx, "delete.cancel") }</a></p>
+			}
+		</div>
+	}
+}
+
+templ AccountNotificationsPage(p view.Page, m view.AccountNotifications) {
+	@Layout(p) {
+		<div class="auth-box account-box notif-box">
+			<p class="account-links"><a href="/account">{ msg(ctx, "account.back") }</a></p>
+			<div class="notif-toolbar">
+				<h1>{ msg(ctx, "page.notifications") }</h1>
+				if m.Unread > 0 {
+					<form method="post" action="/account/notifications/read-all" class="inline-form">
+						<input type="hidden" name="_csrf" value={ m.CSRF }/>
+						<button type="submit" class="auth-secondary">{ msg(ctx, "notif.mark_all_read") }</button>
+					</form>
+				}
+			</div>
+			if m.Notice != "" {
+				<p class="admin-notice" role="status">{ m.Notice }</p>
+			}
+			if len(m.Items) == 0 {
+				<p class="meta">{ msg(ctx, "notif.empty") }</p>
+			} else {
+				<ul class="notif-list">
+					for _, n := range m.Items {
+						<li class={ "notif-item", templ.KV("notif-item--unread", !n.Read) }>
+							<div class="notif-item-main">
+								<a class="notif-item-link" href={ templ.SafeURL(n.URL) }>
+									<strong>{ n.AnimeTitle }</strong>
+									if n.EpisodeNumber > 0 {
+										<span>— { msg(ctx, "notif.episode_published", n.EpisodeNumber) }</span>
+									}
+									if n.EpisodeTitle != "" {
+										<span>: { n.EpisodeTitle }</span>
+									}
+								</a>
+								<div class="notif-item-meta meta">
+									if !n.Read {
+										<span class="notif-state">{ msg(ctx, "notif.unread_label") }</span>
+									} else {
+										<span>{ msg(ctx, "notif.read_label") }</span>
+									}
+									if n.When != "" {
+										<time datetime={ n.WhenISO }>{ n.When }</time>
+									}
+								</div>
+							</div>
+							if !n.Read {
+								<form method="post" action={ templ.SafeURL(fmt.Sprintf("/account/notifications/%d/read", n.ID)) } class="inline-form">
+									<input type="hidden" name="_csrf" value={ m.CSRF }/>
+									if m.Page > 1 {
+										<input type="hidden" name="page" value={ strconv.Itoa(m.Page) }/>
+									}
+									<button type="submit" class="auth-secondary">{ msg(ctx, "notif.mark_read") }</button>
+								</form>
+							}
+						</li>
+					}
+				</ul>
+				if m.HasPrev || m.HasNext {
+					<nav class="notif-pager" aria-label={ msg(ctx, "page.notifications") }>
+						if m.HasPrev {
+							<a href={ templ.SafeURL(fmt.Sprintf("/account/notifications?page=%d", m.Page-1)) }>{ msg(ctx, "notif.page_prev") }</a>
+						}
+						<span class="meta">{ msg(ctx, "notif.page_num", m.Page) }</span>
+						if m.HasNext {
+							<a href={ templ.SafeURL(fmt.Sprintf("/account/notifications?page=%d", m.Page+1)) }>{ msg(ctx, "notif.page_next") }</a>
+						}
+					</nav>
+				}
 			}
 		</div>
 	}

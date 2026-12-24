@@ -1,0 +1,22 @@
+/* Уведомления на сайте (ADR 0092, флаг in_app_notifications). */
+.notif-bell{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;padding:var(--space-2);border-radius:var(--radius-pill);background:var(--color-chip);color:var(--color-text);text-decoration:none}
+.notif-bell:hover{background:var(--color-chip-hover)}
+.notif-bell svg{width:20px;height:20px;display:block}
+.notif-badge{display:inline-flex;align-items:center;justify-content:center;min-width:1.25rem;height:1.25rem;padding:0 5px;border-radius:var(--radius-pill);background:var(--color-primary);color:#fff;font-size:.75rem;font-weight:700;line-height:1;margin-left:var(--space-1)}
+.notif-bell .notif-badge{position:absolute;top:-4px;right:-4px;margin-left:0}
+.nav-notif-mobile{display:none}
+@media (max-width:720px){.nav-notif-mobile{display:inline-flex;align-items:center;gap:var(--space-2)}}
+.notif-box{max-width:680px}
+.notif-toolbar{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;justify-content:space-between;margin-bottom:var(--space-4)}
+.notif-toolbar h1{margin:0}
+.notif-list{list-style:none;margin:var(--space-3) 0;padding:0;display:grid;gap:var(--space-2)}
+.notif-item{display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;padding:var(--space-3);border:1px solid var(--color-line);border-radius:var(--radius-md)}
+.notif-item--unread{border-color:var(--color-primary);background:var(--color-chip)}
+.notif-item-main{min-width:0;display:grid;gap:var(--space-1)}
+.notif-item-link{text-decoration:none;color:var(--color-text);overflow-wrap:anywhere}
+.notif-item-link:hover{text-decoration:underline}
+.notif-item-meta{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;font-size:var(--fs-sm)}
+.notif-state{font-weight:700;color:var(--color-primary)}
+.notif-pager{display:flex;flex-wrap:wrap;gap:var(--space-4);align-items:center;justify-content:space-between;margin-top:var(--space-4)}
+.notif-pager a{display:inline-flex;align-items:center;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-pill);background:var(--color-chip);text-decoration:none}
+@media (max-width:520px){.notif-item{flex-direction:column;align-items:stretch}.notif-item .inline-form button{width:100%;min-height:44px}}

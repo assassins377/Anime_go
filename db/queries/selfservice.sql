@@ -58,6 +58,10 @@ SELECT
         SELECT a.slug AS anime, e.number AS episode, j.state, j.created_at, j.sent_at
         FROM episode_notification_jobs j JOIN episodes e ON e.id = j.episode_id JOIN anime a ON a.id = e.anime_id
         WHERE j.viewer_id = sqlc.arg(viewer_id) ORDER BY j.id DESC LIMIT sqlc.arg(lim)::int) x), '[]'::jsonb),
+    'in_app_notifications', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC) FROM (
+        SELECT n.kind, a.slug AS anime, e.number AS episode, n.read_at, n.created_at
+        FROM viewer_notifications n JOIN anime a ON a.id = n.anime_id LEFT JOIN episodes e ON e.id = n.episode_id
+        WHERE n.user_id = sqlc.arg(viewer_id) ORDER BY n.id DESC LIMIT sqlc.arg(lim)::int) x), '[]'::jsonb),
     'ratings', coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.updated_at DESC) FROM (
         SELECT a.slug AS anime, a.title, r.score, r.created_at, r.updated_at
         FROM anime_ratings r JOIN anime a ON a.id = r.anime_id
@@ -112,6 +116,7 @@ SELECT
       'episode_comments', (SELECT count(*) FROM episode_comments c WHERE c.viewer_id = sqlc.arg(viewer_id)),
       'article_comments', (SELECT count(*) FROM article_comments c WHERE c.viewer_id = sqlc.arg(viewer_id)),
       'episode_notifications', (SELECT count(*) FROM episode_notification_jobs j WHERE j.viewer_id = sqlc.arg(viewer_id)),
+      'in_app_notifications', (SELECT count(*) FROM viewer_notifications n WHERE n.user_id = sqlc.arg(viewer_id)),
       'account_events', (SELECT count(*) FROM admin_audit_log l
                          WHERE l.object_type IN ('viewer', 'viewer_user') AND l.object_id = sqlc.arg(viewer_id)))
   )::jsonb AS data,

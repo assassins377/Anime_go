@@ -14,7 +14,7 @@ func TestFromEnvDefaults(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if Defaults.CommentDays != 30 || Defaults.ReportDays != 365 || Defaults.FeedbackDays != 365 ||
-		Defaults.FeedbackSpamDays != 30 || Defaults.AppealDays != 365 || Defaults.Batch != 500 ||
+		Defaults.FeedbackSpamDays != 30 || Defaults.AppealDays != 365 || Defaults.NotificationDays != 90 || Defaults.Batch != 500 ||
 		Defaults.InactiveDays != 730 || Defaults.InactiveWarningDays != 30 || Defaults.InactiveWarnLimit != 100 {
 		t.Fatalf("значения по умолчанию изменились — обнови /privacy, .env.example и юнит: %+v", Defaults)
 	}
@@ -27,7 +27,7 @@ func TestFromEnvOverrideAndBounds(t *testing.T) {
 	}
 	for k, v := range map[string]string{
 		"RETENTION_COMMENT_DELETED_DAYS": "6", "RETENTION_COMMENT_REPORT_DAYS": "29", "RETENTION_FEEDBACK_DAYS": "0",
-		"RETENTION_FEEDBACK_SPAM_DAYS": "-1", "RETENTION_APPEAL_DAYS": "x", "RETENTION_BATCH": "9999",
+		"RETENTION_FEEDBACK_SPAM_DAYS": "-1", "RETENTION_APPEAL_DAYS": "x", "RETENTION_NOTIFICATION_READ_DAYS": "6", "RETENTION_BATCH": "9999",
 		"RETENTION_INACTIVE_ACCOUNT_DAYS": "364", "RETENTION_INACTIVE_WARNING_DAYS": "6", "RETENTION_INACTIVE_WARN_LIMIT": "0",
 	} {
 		if _, err := FromEnv(env(map[string]string{k: v})); err == nil || !strings.Contains(err.Error(), k) {

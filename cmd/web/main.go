@@ -236,15 +236,22 @@ func run() error {
 			if sender != nil {
 				go (&inactive.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}).Run(ctx)
 			}
-			if fl.Enabled("episode_notifications") {
-				ns := &notify.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL}
-				deps.Follows = ns
+			epEmail := fl.Enabled("episode_notifications")
+			epInApp := fl.Enabled("in_app_notifications")
+			if epEmail || epInApp {
+				ns := &notify.Service{DB: pool, Mail: sender, BaseURL: cfg.BaseURL, EmailOff: !epEmail, InAppOn: epInApp}
+				if epEmail {
+					deps.Follows = ns
+				}
+				if epInApp {
+					deps.Notifications = ns
+				}
 				if cat, ok := deps.AdminCatalog.(manage.Service); ok {
 					cat.OnEpisodePublished = ns.RecordRelease
 					deps.AdminCatalog = cat
 				}
 				go ns.Run(ctx)
-				slog.Info("рассылка писем о сериях", "mail", sender != nil)
+				slog.Info("уведомления о сериях", "email", epEmail, "in_app", epInApp, "mail", sender != nil)
 			}
 			deps.Moderation = ms
 			deps.Comments = comment.Service{DB: pool, Muted: muted}
